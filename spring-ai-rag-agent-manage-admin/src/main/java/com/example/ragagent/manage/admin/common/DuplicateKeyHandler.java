@@ -11,6 +11,6 @@ public class DuplicateKeyHandler {
 
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<Result<Void>> handleDuplicate(DuplicateKeyException e) {
-        return ResponseEntity.status(409).body(Result.error(409, "用户名已存在"));
+        return ResponseEntity.status(409).body(Result.error(409, "数据已存在"));
     }
 }
