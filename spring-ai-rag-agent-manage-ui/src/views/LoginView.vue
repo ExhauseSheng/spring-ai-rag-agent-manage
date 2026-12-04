@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { useUserStore } from '@/stores/user'
+import { ApiError } from '@/api/http'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 
 const formRef = ref<FormInstance>()
+const loading = ref(false)
 const form = reactive({
   username: '',
   password: '',
@@ -18,14 +21,24 @@ const rules: FormRules = {
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 }
 
-function handleLogin() {
-  formRef.value?.validate((valid) => {
-    if (!valid) return
-    // 演示模式：不调用任何接口，校验通过即登录
-    userStore.login(form.username)
-    ElMessage.success('演示模式：登录成功（未连接后端）')
-    router.push('/')
-  })
+async function handleLogin() {
+  const valid = await formRef.value?.validate().catch(() => false)
+  if (!valid) return
+  loading.value = true
+  try {
+    await userStore.login(form.username, form.password)
+    ElMessage.success('登录成功')
+    const redirect = (route.query.redirect as string) || '/'
+    router.push(redirect)
+  } catch (e) {
+    if (e instanceof ApiError) {
+      ElMessage.error(e.message)
+    } else {
+      ElMessage.error('登录失败')
+    }
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
@@ -35,13 +48,6 @@ function handleLogin() {
       <template #header>
         <div class="login-title">知识库管理平台</div>
       </template>
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        title="演示模式：任意非空用户名/密码均可登录，不连接后端"
-        class="login-alert"
-      />
       <el-form
         ref="formRef"
         :model="form"
@@ -62,7 +68,7 @@ function handleLogin() {
             @keyup.enter="handleLogin"
           />
         </el-form-item>
-        <el-button type="primary" size="large" class="login-btn" @click="handleLogin">
+        <el-button type="primary" size="large" class="login-btn" :loading="loading" @click="handleLogin">
           登 录
         </el-button>
       </el-form>
@@ -85,9 +91,6 @@ function handleLogin() {
   text-align: center;
   font-size: 18px;
   font-weight: 600;
-}
-.login-alert {
-  margin-bottom: 16px;
 }
 .login-btn {
   width: 100%;

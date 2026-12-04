@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
+import { getToken } from '@/api/http'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -61,9 +62,13 @@ router.beforeEach((to) => {
   const title = to.meta.title as string | undefined
   document.title = title ? `${title} - 知识库管理平台` : '知识库管理平台'
 
-  // 简单守卫：除登录页外，未登录（无 mock token）跳登录页。
-  // 为演示方便，首次访问时若无 store 状态，允许直接进入（仅登录页表单会写入 token）。
-  // 这里只拦截显式的 logout 之后场景由调用方处理，不做硬跳转，避免刷新丢状态。
+  const hasToken = !!getToken()
+  if (to.name !== 'login' && !hasToken) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  if (to.name === 'login' && hasToken) {
+    return { name: 'home' }
+  }
   return true
 })
 

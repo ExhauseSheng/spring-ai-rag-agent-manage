@@ -26,9 +26,9 @@ function activeMenu(): string {
   return route.path
 }
 
-function handleLogout() {
-  userStore.logout()
-  ElMessage.success('已退出登录（演示模式）')
+async function handleLogout() {
+  await userStore.logout()
+  ElMessage.success('已退出登录')
   router.push('/login')
 }
 </script>
@@ -55,7 +55,7 @@ function handleLogout() {
       <el-header class="header" height="56px">
         <div class="header-left">{{ route.meta.title ?? '' }}</div>
         <div class="header-right">
-          <span class="user-name">{{ userStore.nickname || '演示用户' }}</span>
+          <span class="user-name">{{ userStore.user?.nickname || userStore.user?.username || '用户' }}</span>
           <el-button type="primary" link @click="handleLogout">退出登录</el-button>
         </div>
       </el-header>
