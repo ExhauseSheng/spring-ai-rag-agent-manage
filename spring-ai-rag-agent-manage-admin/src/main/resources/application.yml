@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: spring-ai-rag-agent-manage
+  # 未显式指定 profile 时默认走 local（IDE 直接点运行也能加载 application-local.yml）。
+  # 部署/测试如需其它环境，显式设置 spring.profiles.active 即可覆盖（测试用 @ActiveProfiles("test") 不受影响）。
+  profiles:
+    default: local
   ai:
     ollama:
       base-url: http://localhost:11434
