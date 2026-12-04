@@ -1,0 +1,9 @@
+# 复制本文件为 application-local.yml（已被 gitignore，不会提交）
+# 启动时通过 --spring.profiles.active=local 或 SPRING_PROFILES_ACTIVE=local 加载
+spring:
+  datasource:
+    username: root
+    password: root
+  data:
+    redis:
+      password: root

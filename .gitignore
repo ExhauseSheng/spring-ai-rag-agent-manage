@@ -1,0 +1,17 @@
+target/
+*.log
+*.iml
+.idea/
+.vscode/
+.DS_Store
+
+# frontend
+node_modules/
+dist/
+
+# local secrets (copy application-local.yml.example → application-local.yml)
+**/application-local.yml
+!**/application-local.yml.example
+
+# sdd workspace
+.superpowers/
