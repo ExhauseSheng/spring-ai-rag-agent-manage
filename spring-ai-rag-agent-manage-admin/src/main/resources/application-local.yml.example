@@ -2,8 +2,19 @@
 # 启动时通过 --spring.profiles.active=local 或 SPRING_PROFILES_ACTIVE=local 加载
 spring:
   datasource:
+    url: jdbc:mysql://localhost:3306/spring_ai_rag_agent_manage?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: root
     password: root
+  flyway:
+    enabled: true
   data:
     redis:
+      host: localhost
+      port: 6379
       password: root
+
+app:
+  auth:
+    jwt-secret: change-me-to-a-random-32+-byte-secret-in-real-env
+    token-ttl: 24h
+    default-password: admin123

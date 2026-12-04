@@ -1,0 +1,19 @@
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/spring_ai_rag_agent_manage_test?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: root
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: root
+      database: 1
+
+app:
+  auth:
+    jwt-secret: test-only-secret-key-0123456789abcdef0123456789abcdef
+    token-ttl: 24h
+    default-password: admin123
