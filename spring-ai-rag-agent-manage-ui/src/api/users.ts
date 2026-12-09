@@ -16,21 +16,22 @@ export function createUser(data: Required<Pick<UserUpsert, 'username' | 'passwor
   return request<UserView>('/api/users', { method: 'POST', body: JSON.stringify(data) })
 }
 
-export function updateUser(id: number, data: UserUpsert): Promise<UserView> {
+// id 统一为 string：雪花 id 超出 JS 安全整数范围，必须原样透传（M1-001）
+export function updateUser(id: string, data: UserUpsert): Promise<UserView> {
   return request<UserView>(`/api/users/${id}`, { method: 'PUT', body: JSON.stringify(data) })
 }
 
-export function resetPassword(id: number): Promise<void> {
+export function resetPassword(id: string): Promise<void> {
   return request<void>(`/api/users/${id}/reset-password`, { method: 'PUT' })
 }
 
-export function updateUserStatus(id: number, status: 0 | 1): Promise<void> {
+export function updateUserStatus(id: string, status: 0 | 1): Promise<void> {
   return request<void>(`/api/users/${id}/status`, {
     method: 'PUT',
     body: JSON.stringify({ status }),
   })
 }
 
-export function deleteUser(id: number): Promise<void> {
+export function deleteUser(id: string): Promise<void> {
   return request<void>(`/api/users/${id}`, { method: 'DELETE' })
 }

@@ -1,0 +1,166 @@
+package com.example.ragagent.manage.admin.document.parse;
+
+import java.io.InputStream;
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.example.ragagent.manage.admin.chunk.ParsedDocument;
+import com.example.ragagent.manage.admin.chunk.SplitChunk;
+import com.example.ragagent.manage.admin.chunk.SplitParams;
+import com.example.ragagent.manage.admin.chunk.SplitStrategyFactory;
+import com.example.ragagent.manage.admin.chunk.SplitStrategyType;
+import com.example.ragagent.manage.admin.document.DocumentChunkMapper;
+import com.example.ragagent.manage.admin.document.DocumentMapper;
+import com.example.ragagent.manage.admin.document.ParseStatus;
+import com.example.ragagent.manage.admin.document.entity.DocumentChunk;
+import com.example.ragagent.manage.admin.document.entity.KbDocument;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.example.ragagent.manage.admin.storage.StorageService;
+
+/**
+ * 异步解析任务（技术报告 §3.4：@Async 线程池 + MySQL 状态字段 + 前端轮询，无 MQ）。
+ *
+ * <p>管线：加载文档 → StorageService 读原件 → 结构化提取 → 策略切分 →
+ * 事务内替换旧分段并落状态。失败隔离：单文档异常只影响自身状态，
+ * 不影响同批其它文档（每文档独立提交一个异步任务）。</p>
+ *
+ * <p>状态机守卫（并发防线）：
+ * <ul>
+ *   <li>任务启动时文档必须仍为 PARSING，否则丢弃（可能已被删除/重复触发）</li>
+ *   <li>成功/失败落库用 "WHERE status='PARSING'" 条件更新——
+ *       若期间状态被并发改动（如二次重解析），本次结果不覆盖，避免状态回跳</li>
+ * </ul></p>
+ */
+@Service
+public class ParseTaskService {
+
+    private static final Logger log = LoggerFactory.getLogger(ParseTaskService.class);
+
+    private final DocumentMapper documentMapper;
+    private final DocumentChunkMapper chunkMapper;
+    private final StorageService storageService;
+    private final DocumentStructureParser structureParser;
+    private final SplitStrategyFactory strategyFactory;
+    private final TransactionTemplate txTemplate;
+
+    public ParseTaskService(DocumentMapper documentMapper, DocumentChunkMapper chunkMapper,
+                            StorageService storageService, DocumentStructureParser structureParser,
+                            SplitStrategyFactory strategyFactory, TransactionTemplate txTemplate) {
+        this.documentMapper = documentMapper;
+        this.chunkMapper = chunkMapper;
+        this.storageService = storageService;
+        this.structureParser = structureParser;
+        this.strategyFactory = strategyFactory;
+        this.txTemplate = txTemplate;
+    }
+
+    /**
+     * 提交解析任务（上传/重新解析后调用）。@Async 使调用立即返回，
+     * 前端轮询 status 直到终态。
+     */
+    @Async("parseExecutor")
+    public void submit(Long docId) {
+        try {
+            doParse(docId);
+        } catch (Exception e) {
+            // 顶层兜底：任何未捕获异常都必须落到 FAILED，否则文档会永远卡在"解析中"
+            log.error("解析任务顶层异常 docId={}", docId, e);
+            markFailed(docId, truncate(e.getMessage()));
+        }
+    }
+
+    private void doParse(Long docId) {
+        KbDocument doc = documentMapper.selectById(docId);
+        if (doc == null || !ParseStatus.PARSING.name().equals(doc.getStatus())) {
+            log.warn("解析任务丢弃（文档不存在或状态已变化）docId={}", docId);
+            return;
+        }
+        long begin = System.currentTimeMillis();
+        try {
+            // ① 读原件 ② 结构化提取
+            ParsedDocument parsed;
+            try (InputStream in = storageService.load(doc.getStoredPath())) {
+                parsed = structureParser.parse(doc.getExt(), in);
+            }
+            // ③ 策略切分（文档记住自己的策略与参数——重解析沿用，改库默认不影响）
+            SplitStrategyType type = SplitStrategyType.from(doc.getSplitStrategy());
+            SplitParams params = SplitParams.of(
+                    doc.getSplitTargetLength() == null ? 500 : doc.getSplitTargetLength(),
+                    doc.getSplitOverlap() == null ? 50 : doc.getSplitOverlap(),
+                    doc.getSplitHeadingLevel() == null ? 2 : doc.getSplitHeadingLevel());
+            List<SplitChunk> chunks = strategyFactory.split(type, parsed, params);
+            // ④ 事务内替换旧分段 + 状态落 SUCCESS（重新解析旧分段被完全替换，无残留）。
+            // 用 TransactionTemplate 而非 @Transactional：同类自调用不走代理，注解会静默失效
+            txTemplate.executeWithoutResult(status -> replaceChunksAndComplete(docId, parsed, chunks));
+            log.info("解析完成 docId={} strategy={} chunks={} costMs={}",
+                    docId, type, chunks.size(), System.currentTimeMillis() - begin);
+        } catch (Exception e) {
+            log.warn("解析失败 docId={} reason={}", docId, e.getMessage());
+            markFailed(docId, truncate(e.getMessage()));
+        }
+    }
+
+    /**
+     * 替换分段并置 SUCCESS（须在 txTemplate 事务内调用）。
+     * "删旧 + 插新 + 改状态"原子——中途失败回滚后仍保持原状态与原分段（不出现半替换）。
+     */
+    private void replaceChunksAndComplete(Long docId, ParsedDocument parsed, List<SplitChunk> chunks) {
+        // 守卫：仅 PARSING 状态可完成（防重复任务并发覆盖）
+        int updated = documentMapper.update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<KbDocument>()
+                        .eq(KbDocument::getId, docId)
+                        .eq(KbDocument::getStatus, ParseStatus.PARSING.name())
+                        .set(KbDocument::getStatus, ParseStatus.SUCCESS.name())
+                        .set(KbDocument::getFailReason, null));
+        if (updated == 0) {
+            log.warn("解析完成被丢弃（状态已非解析中）docId={}", docId);
+            return;
+        }
+        // 全量替换：先删该文档全部旧分段（重解析无残留的实现点）
+        chunkMapper.delete(new LambdaQueryWrapper<DocumentChunk>().eq(DocumentChunk::getDocId, docId));
+        int seq = 1;
+        for (SplitChunk c : chunks) {
+            DocumentChunk row = new DocumentChunk();
+            row.setDocId(docId);
+            row.setSeq(seq++);
+            row.setContent(c.content());
+            row.setCharCount(c.content().length());
+            row.setSourceRef(sourceRefOf(parsed, c));
+            chunkMapper.insert(row);
+        }
+    }
+
+    /** 按分段起始偏移回填来源位置（章节标题链 / 第N页 / null→显示 -）。 */
+    private String sourceRefOf(ParsedDocument parsed, SplitChunk c) {
+        ParsedDocument.Section section = parsed.locate(c.startOffset());
+        return section == null ? null : section.sourceRef();
+    }
+
+    /** 条件更新置 FAILED（WHERE status='PARSING'，防覆盖非解析中状态）。 */
+    private void markFailed(Long docId, String reason) {
+        try {
+            documentMapper.update(null,
+                    new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<KbDocument>()
+                            .eq(KbDocument::getId, docId)
+                            .eq(KbDocument::getStatus, ParseStatus.PARSING.name())
+                            .set(KbDocument::getStatus, ParseStatus.FAILED.name())
+                            .set(KbDocument::getFailReason, reason));
+        } catch (Exception e) {
+            log.error("落失败状态异常 docId={}", docId, e);
+        }
+    }
+
+    /** 失败原因截断到列宽（fail_reason VARCHAR(500)），空消息给通用文案。 */
+    private static String truncate(String msg) {
+        if (msg == null || msg.isBlank()) {
+            return "解析失败";
+        }
+        String oneLine = msg.replaceAll("\\s+", " ").trim();
+        return oneLine.length() <= 500 ? oneLine : oneLine.substring(0, 500);
+    }
+}

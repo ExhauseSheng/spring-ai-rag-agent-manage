@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
   createUser,
@@ -19,7 +19,8 @@ const loading = ref(false)
 
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
-const editingId = ref<number | null>(null)
+// 编辑目标 id 为雪花 Long，后端以字符串下发，这里统一 string 透传（M1-001）
+const editingId = ref<string | null>(null)
 const formRef = ref<FormInstance>()
 const submitting = ref(false)
 
@@ -58,6 +59,8 @@ function openCreate() {
   form.nickname = ''
   form.role = 'USER'
   dialogVisible.value = true
+  // 修复缺陷 M1-003：重开弹窗时清除上一次残留的校验错误提示，避免误导用户
+  nextTick(() => formRef.value?.clearValidate())
 }
 
 function openEdit(row: UserView) {
@@ -68,6 +71,8 @@ function openEdit(row: UserView) {
   form.nickname = row.nickname || ''
   form.role = row.role
   dialogVisible.value = true
+  // 修复缺陷 M1-003：重开弹窗时清除上一次残留的校验错误提示，避免误导用户
+  nextTick(() => formRef.value?.clearValidate())
 }
 
 async function submit() {

@@ -32,6 +32,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '文档管理' },
       },
       {
+        // 文档详情-分段管理（功能设计 3.1 路由约定）
+        path: 'knowledge/:id/documents/:docId/chunks',
+        name: 'document-chunks',
+        component: () => import('@/views/knowledge/ChunkListView.vue'),
+        meta: { title: '分段管理' },
+      },
+      {
         path: 'chat-test',
         name: 'chat-test',
         component: () => import('@/views/ChatTestView.vue'),

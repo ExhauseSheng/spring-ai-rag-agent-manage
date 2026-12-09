@@ -10,7 +10,8 @@
 - Spring Boot 4.2.0（Spring Security 7、Flyway、MyBatis-Plus 3.5.19）
 - Spring AI 2.1.0
 - MySQL + Redis（JWT 注销黑名单）
-- 本地大模型：Ollama（`qwen3:8b`，RAG 阶段接入）
+- 对话/摘要大模型：**Ollama + DeepSeek 双模型共存**，环境变量 `LLM_PROVIDER` 切换（**默认 `deepseek`**，云端 `deepseek-chat` 需 `DEEPSEEK_API_KEY`；设 `LLM_PROVIDER=ollama` 用本地 `qwen3:8b`）
+- 向量模型：Ollama（`qwen3-embedding:0.6b`，始终使用，不受 `LLM_PROVIDER` 影响）
 - 前端：Vue 3 + Vite + TypeScript + Element Plus
 
 ## 模块
@@ -25,7 +26,8 @@
 
 - MySQL `localhost:3306`（账号 `root/root`，首次启动自动建库 `spring_ai_rag_agent_manage`）
 - Redis `localhost:6379`（密码 `root`）
-- Ollama `localhost:11434`（M1 未强依赖；RAG 阶段需要 `qwen3:8b` / `qwen3-embedding:0.6b`）
+- Ollama `localhost:11434`（M1 未强依赖；RAG 阶段向量检索**始终**需要 `qwen3-embedding:0.6b`；`LLM_PROVIDER=ollama` 时对话还需 `qwen3:8b`）
+- DeepSeek API Key（**默认对话方**需要，配置到 `application-local.yml` 或环境变量 `DEEPSEEK_API_KEY`；仅用 `LLM_PROVIDER=ollama` 时可不配）
 
 ## 启动
 

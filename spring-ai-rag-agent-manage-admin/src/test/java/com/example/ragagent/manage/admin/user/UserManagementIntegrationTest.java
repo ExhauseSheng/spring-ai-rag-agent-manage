@@ -66,7 +66,7 @@ class UserManagementIntegrationTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.username").value(username))
                 .andReturn();
-        Long id = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
+        String id = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
 
         mockMvc.perform(get("/api/users").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
@@ -192,16 +192,17 @@ class UserManagementIntegrationTest {
                         .content("{\"username\":\"" + username + "\",\"password\":\"pass1234\",\"role\":\"USER\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        Long id = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
+        String id = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
 
+        // id 从 JSON 字符串读出，写库前显式还原为 Long，保证 JDBC 参数类型稳定
         jdbc.update("INSERT INTO kb_authorization (id, kb_id, user_id) VALUES (?, ?, ?)",
-                System.nanoTime(), 1L, id);
+                System.nanoTime(), 1L, Long.parseLong(id));
 
         mockMvc.perform(delete("/api/users/" + id).header("Authorization", bearer(token)))
                 .andExpect(status().isOk());
 
         Integer remaining = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM kb_authorization WHERE user_id=?", Integer.class, id);
+                "SELECT COUNT(*) FROM kb_authorization WHERE user_id=?", Integer.class, Long.parseLong(id));
         org.assertj.core.api.Assertions.assertThat(remaining).isEqualTo(0);
     }
 
@@ -215,7 +216,7 @@ class UserManagementIntegrationTest {
                         .content("{\"username\":\"" + username + "\",\"password\":\"" + oldPassword + "\",\"role\":\"USER\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        Long id = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
+        String id = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
 
         mockMvc.perform(put("/api/users/" + id + "/reset-password").header("Authorization", bearer(token)))
                 .andExpect(status().isOk());

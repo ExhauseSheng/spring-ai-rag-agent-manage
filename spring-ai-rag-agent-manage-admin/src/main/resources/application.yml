@@ -8,9 +8,28 @@ spring:
   # 部署/测试如需其它环境，显式设置 spring.profiles.active 即可覆盖（测试用 @ActiveProfiles("test") 不受影响）。
   profiles:
     default: local
+  # M2 文档上传：单文件 50MB、单次最多 10 个（功能设计 4.2 上传规则）。
+  # 服务端硬限制，前端另有一道预检（双保险，curl 直调也越不过）。
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 550MB   # 10 × 50MB + 余量，避免请求级先于文件级报错
   ai:
     ollama:
       base-url: http://localhost:11434
       chat:
         options:
           model: "qwen3:8b"
+
+# 文件存储（技术报告 §3.3）：接口抽象 + MinIO 主实现 + 本地磁盘兜底。
+# MinIO 部署前（当前阶段）local profile 用 type=local；MinIO 就绪后改 minio 即可，代码零改动。
+app:
+  storage:
+    type: minio            # minio | local（local 兜底见 application-local.yml）
+    minio:
+      endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+      access-key: ${MINIO_ACCESS_KEY:minioadmin}
+      secret-key: ${MINIO_SECRET_KEY:minioadmin}
+      bucket: kb-documents
+    local:
+      base-dir: ./data/kb-documents   # local 兜底的磁盘目录（相对运行目录）

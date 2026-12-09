@@ -73,7 +73,7 @@ class KnowledgeBaseCrudTest {
                 .andExpect(jsonPath("$.data.docCount").value(0))
                 .andExpect(jsonPath("$.data.chunkCount").value(0))
                 .andReturn();
-        Long id = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
+        String id = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
 
         mockMvc.perform(get("/api/knowledge-bases").header("Authorization", token))
                 .andExpect(status().isOk())
@@ -174,7 +174,7 @@ class KnowledgeBaseCrudTest {
                         .content("{\"name\":\"" + uniqueKbName() + "\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        Long id = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
+        String id = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
 
         mockMvc.perform(put("/api/knowledge-bases/" + id).header("Authorization", userTok)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"hacked\"}"))
@@ -193,7 +193,7 @@ class KnowledgeBaseCrudTest {
         MvcResult me = mockMvc.perform(get("/api/auth/me").header("Authorization", userTok))
                 .andExpect(status().isOk())
                 .andReturn();
-        Long userId = JsonPath.read(me.getResponse().getContentAsString(), "$.data.id");
+        String userId = JsonPath.read(me.getResponse().getContentAsString(), "$.data.id");
 
         String kbA = uniqueKbName();
         String kbB = uniqueKbName();
@@ -201,7 +201,7 @@ class KnowledgeBaseCrudTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + kbA + "\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
-        Long idA = JsonPath.read(createdA.getResponse().getContentAsString(), "$.data.id");
+        String idA = JsonPath.read(createdA.getResponse().getContentAsString(), "$.data.id");
         mockMvc.perform(post("/api/knowledge-bases").header("Authorization", adminTok)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + kbB + "\"}"))
                 .andExpect(status().isOk());
@@ -211,8 +211,9 @@ class KnowledgeBaseCrudTest {
                 .andExpect(jsonPath("$.data[?(@.name == '" + kbA + "')]").doesNotExist())
                 .andExpect(jsonPath("$.data[?(@.name == '" + kbB + "')]").doesNotExist());
 
+        // id 从 JSON 字符串读出，写库前显式还原为 Long，保证 JDBC 参数类型稳定
         jdbc.update("INSERT INTO kb_authorization (id, kb_id, user_id) VALUES (?, ?, ?)",
-                System.nanoTime(), idA, userId);
+                System.nanoTime(), Long.parseLong(idA), Long.parseLong(userId));
 
         mockMvc.perform(get("/api/knowledge-bases").header("Authorization", userTok))
                 .andExpect(status().isOk())

@@ -1,6 +1,8 @@
 package com.example.ragagent.manage.admin.knowledge;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -12,38 +14,59 @@ import com.example.ragagent.manage.admin.common.BizException;
 import com.example.ragagent.manage.admin.knowledge.dto.KbUpsertRequest;
 import com.example.ragagent.manage.admin.knowledge.dto.KbView;
 import com.example.ragagent.manage.admin.knowledge.entity.KnowledgeBase;
+import com.example.ragagent.manage.admin.storage.StorageService;
 
+/**
+ * 知识库管理（M1 CRUD + M2 增量：默认分段策略、真实计数、删除级联文档与分段）。
+ */
 @Service
 public class KnowledgeBaseService {
 
     private final KnowledgeBaseMapper kbMapper;
     private final JdbcTemplate jdbc;
+    private final StorageService storageService;
 
-    public KnowledgeBaseService(KnowledgeBaseMapper kbMapper, JdbcTemplate jdbc) {
+    public KnowledgeBaseService(KnowledgeBaseMapper kbMapper, JdbcTemplate jdbc,
+                                StorageService storageService) {
         this.kbMapper = kbMapper;
         this.jdbc = jdbc;
+        this.storageService = storageService;
     }
 
     public List<KbView> list(boolean isAdmin, String search) {
+        List<KnowledgeBase> rows;
         if (isAdmin) {
             LambdaQueryWrapper<KnowledgeBase> qw = new LambdaQueryWrapper<>();
             if (search != null && !search.isBlank()) {
                 qw.like(KnowledgeBase::getName, search.trim());
             }
             qw.orderByDesc(KnowledgeBase::getCreatedAt);
-            return kbMapper.selectList(qw).stream().map(KbView::from).toList();
+            rows = kbMapper.selectList(qw);
+        } else {
+            Long uid = currentUid();
+            StringBuilder sql = new StringBuilder(
+                    "SELECT kb.* FROM knowledge_base kb JOIN kb_authorization a ON a.kb_id = kb.id AND a.user_id = ? ");
+            if (search != null && !search.isBlank()) {
+                sql.append("WHERE kb.name LIKE ? ");
+            }
+            sql.append("ORDER BY kb.created_at DESC");
+            rows = search == null || search.isBlank()
+                    ? jdbc.query(sql.toString(), (rs, n) -> mapRow(rs), uid)
+                    : jdbc.query(sql.toString(), (rs, n) -> mapRow(rs), uid, "%" + search.trim() + "%");
         }
-        Long uid = currentUid();
-        StringBuilder sql = new StringBuilder(
-                "SELECT kb.* FROM knowledge_base kb JOIN kb_authorization a ON a.kb_id = kb.id AND a.user_id = ? ");
-        if (search != null && !search.isBlank()) {
-            sql.append("WHERE kb.name LIKE ? ");
-        }
-        sql.append("ORDER BY kb.created_at DESC");
-        List<KnowledgeBase> rows = search == null || search.isBlank()
-                ? jdbc.query(sql.toString(), (rs, n) -> mapRow(rs), uid)
-                : jdbc.query(sql.toString(), (rs, n) -> mapRow(rs), uid, "%" + search.trim() + "%");
-        return rows.stream().map(KbView::from).toList();
+        // 批量统计文档数/分段数（M2 起为真实值；两条 GROUP BY 避免 N+1）
+        Map<Long, Integer> docCounts = countByKb("SELECT kb_id, COUNT(*) FROM document GROUP BY kb_id");
+        Map<Long, Integer> chunkCounts = new HashMap<>();
+        jdbc.query("SELECT d.kb_id, COUNT(c.id) FROM document d "
+                        + "LEFT JOIN document_chunk c ON c.doc_id = d.id GROUP BY d.kb_id",
+                rs -> {
+                    chunkCounts.put(rs.getLong(1), rs.getInt(2));
+                });
+        return rows.stream()
+                .map(kb -> KbView.from(kb,
+                        docCounts.getOrDefault(kb.getId(), 0),
+                        chunkCounts.getOrDefault(kb.getId(), 0)))
+                .toList();
     }
 
     public KbView create(KbUpsertRequest request) {
@@ -56,6 +79,7 @@ public class KnowledgeBaseService {
         KnowledgeBase kb = new KnowledgeBase();
         kb.setName(request.name().trim());
         kb.setDescription(request.description());
+        applyDefaultStrategy(kb, request);
         kb.setCreatedBy(currentUid());
         kbMapper.insert(kb);
         return KbView.from(kb);
@@ -73,15 +97,44 @@ public class KnowledgeBaseService {
         }
         kb.setName(newName);
         kb.setDescription(request.description());
+        applyDefaultStrategy(kb, request);
         kbMapper.updateById(kb);
-        return KbView.from(kb);
+        // 带回真实计数（编辑响应与列表口径一致）
+        int docs = countOne("SELECT COUNT(*) FROM document WHERE kb_id = ?", id);
+        int chunks = countOne(
+                "SELECT COUNT(*) FROM document_chunk c JOIN document d ON d.id = c.doc_id WHERE d.kb_id = ?", id);
+        return KbView.from(kb, docs, chunks);
     }
 
+    /**
+     * 删除知识库：级联清除授权 + 文档 + 分段 + 存储对象（功能设计 4.1
+     * "将同时删除其下全部文档与分段"）。解析中的文档不拦截——库删除是用户
+     * 明确的最高优先级意图，异步任务发现文档不存在会自行丢弃（ParseTaskService 守卫）。
+     */
     @Transactional
     public void delete(Long id) {
         require(id);
-        kbMapper.deleteById(id);
+        // 先取全部 objectKey（删记录后就查不到了）
+        List<String> objectKeys = jdbc.queryForList(
+                "SELECT stored_path FROM document WHERE kb_id = ?", String.class, id);
+
+        jdbc.update("DELETE FROM document_chunk WHERE doc_id IN "
+                + "(SELECT id FROM document WHERE kb_id = ?)", id);
+        jdbc.update("DELETE FROM document WHERE kb_id = ?", id);
         jdbc.update("DELETE FROM kb_authorization WHERE kb_id = ?", id);
+        kbMapper.deleteById(id);
+
+        // 存储对象删除放事务末尾尽力而为：失败仅孤儿文件（可人工清理），不回滚库删除
+        for (String key : objectKeys) {
+            if (key == null || key.isBlank()) {
+                continue;
+            }
+            try {
+                storageService.delete(key);
+            } catch (Exception ignored) {
+                // 见上：不阻断
+            }
+        }
     }
 
     private void validate(KbUpsertRequest request) {
@@ -94,6 +147,30 @@ public class KnowledgeBaseService {
         if (request.description() != null && request.description().length() > 500) {
             throw new BizException(400, "描述最长500字符");
         }
+        // 策略参数越界 → 400 携带范围文案（复用 SplitParams 断言，与上传接口同源）
+        request.resolvedParams();
+    }
+
+    /** 写入库级默认策略（策略名规范化 + 参数断言已在 validate 完成）。 */
+    private void applyDefaultStrategy(KnowledgeBase kb, KbUpsertRequest request) {
+        kb.setDefaultStrategy(request.resolvedStrategy());
+        var p = request.resolvedParams();
+        kb.setDefaultTargetLength(p.targetLength());
+        kb.setDefaultOverlap(p.overlap());
+        kb.setDefaultHeadingLevel(p.headingLevel());
+    }
+
+    private Map<Long, Integer> countByKb(String sql) {
+        Map<Long, Integer> out = new HashMap<>();
+        jdbc.query(sql, rs -> {
+            out.put(rs.getLong(1), rs.getInt(2));
+        });
+        return out;
+    }
+
+    private int countOne(String sql, Long id) {
+        Integer n = jdbc.queryForObject(sql, Integer.class, id);
+        return n == null ? 0 : n;
     }
 
     private KnowledgeBase require(Long id) {
@@ -110,6 +187,11 @@ public class KnowledgeBaseService {
         kb.setName(rs.getString("name"));
         kb.setDescription(rs.getString("description"));
         kb.setCreatedBy(rs.getLong("created_by"));
+        // M2 新列：老数据可能为 NULL，读取时兜底
+        kb.setDefaultStrategy(rs.getString("default_strategy"));
+        kb.setDefaultTargetLength((Integer) rs.getObject("default_target_length"));
+        kb.setDefaultOverlap((Integer) rs.getObject("default_overlap"));
+        kb.setDefaultHeadingLevel((Integer) rs.getObject("default_heading_level"));
         java.sql.Timestamp createdAt = rs.getTimestamp("created_at");
         if (createdAt != null) {
             kb.setCreatedAt(createdAt.toLocalDateTime());

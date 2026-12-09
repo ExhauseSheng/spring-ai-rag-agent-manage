@@ -6,7 +6,8 @@ export interface ApiResult<T> {
 }
 
 export interface UserView {
-  id: number
+  /** 雪花 id 为 19 位 Long，后端以 JSON 字符串输出以避免 JS 精度丢失（M1-001） */
+  id: string
   username: string
   nickname: string | null
   role: 'ADMIN' | 'USER'

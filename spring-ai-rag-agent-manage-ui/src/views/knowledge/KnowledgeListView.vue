@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
@@ -26,10 +26,19 @@ const search = ref('')
 // ---- 新建/编辑 dialog ----
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
-const editingId = ref<number | null>(null)
+// 编辑目标 id 为雪花 Long，后端以字符串下发，这里统一 string 透传（M1-001）
+const editingId = ref<string | null>(null)
 const formRef = ref<FormInstance>()
 const submitting = ref(false)
-const form = reactive({ name: '', description: '' })
+// M2：库级默认分段策略（上传弹窗带出，仅影响新上传文档——功能设计 4.1 表单"分段策略"列）
+const form = reactive({
+  name: '',
+  description: '',
+  defaultStrategy: 'RECURSIVE_SEPARATOR',
+  defaultTargetLength: 500,
+  defaultOverlap: 50,
+  defaultHeadingLevel: 2,
+})
 const rules: FormRules = {
   name: [
     { required: true, message: '请输入知识库名称', trigger: 'blur' },
@@ -38,13 +47,25 @@ const rules: FormRules = {
   description: [{ max: 500, message: '描述最长500字符', trigger: 'blur' }],
 }
 
+// 策略选项与参数联动（与上传弹窗同源的 4 种策略，功能设计 4.2 参数表）
+const STRATEGY_OPTIONS: { value: string; label: string }[] = [
+  { value: 'RECURSIVE_SEPARATOR', label: '递归分隔符（默认）' },
+  { value: 'FIXED_LENGTH', label: '固定长度' },
+  { value: 'PARAGRAPH', label: '按段落' },
+  { value: 'HEADING', label: '按标题层级' },
+]
+const showLengthParams = computed(
+  () => form.defaultStrategy === 'RECURSIVE_SEPARATOR' || form.defaultStrategy === 'FIXED_LENGTH',
+)
+
 // ---- 授权 dialog ----
 const authVisible = ref(false)
 const authKb = ref<KbView | null>(null)
 const authLoading = ref(false)
 const authSaving = ref(false)
 const allUsers = ref<UserView[]>([])
-const checkedUserIds = ref<number[]>([])
+// 授权勾选的 userId 同为雪花 Long，统一 string，避免圆整后保存到错误用户（M1-001）
+const checkedUserIds = ref<string[]>([])
 
 async function load() {
   loading.value = true
@@ -66,7 +87,14 @@ function openCreate() {
   editingId.value = null
   form.name = ''
   form.description = ''
+  // 新建默认：递归分隔符 500/50/2 级（功能设计 4.2 默认值）
+  form.defaultStrategy = 'RECURSIVE_SEPARATOR'
+  form.defaultTargetLength = 500
+  form.defaultOverlap = 50
+  form.defaultHeadingLevel = 2
   dialogVisible.value = true
+  // 修复缺陷 M1-003：重开弹窗时清除上一次残留的校验错误提示，避免误导用户
+  nextTick(() => formRef.value?.clearValidate())
 }
 
 function openEdit(row: KbView) {
@@ -74,7 +102,14 @@ function openEdit(row: KbView) {
   editingId.value = row.id
   form.name = row.name
   form.description = row.description || ''
+  // 带出库当前默认策略（M2）
+  form.defaultStrategy = row.defaultStrategy || 'RECURSIVE_SEPARATOR'
+  form.defaultTargetLength = row.defaultTargetLength
+  form.defaultOverlap = row.defaultOverlap
+  form.defaultHeadingLevel = row.defaultHeadingLevel
   dialogVisible.value = true
+  // 修复缺陷 M1-003：重开弹窗时清除上一次残留的校验错误提示，避免误导用户
+  nextTick(() => formRef.value?.clearValidate())
 }
 
 async function submit() {
@@ -82,11 +117,20 @@ async function submit() {
   if (!valid) return
   submitting.value = true
   try {
+    // 策略参数随表单一并提交（字段名与后端 KbUpsertRequest 对齐；后端断言范围，越界给 400 文案）
+    const payload = {
+      name: form.name,
+      description: form.description || undefined,
+      defaultStrategy: form.defaultStrategy,
+      defaultTargetLength: form.defaultTargetLength,
+      defaultOverlap: form.defaultOverlap,
+      defaultHeadingLevel: form.defaultHeadingLevel,
+    }
     if (dialogMode.value === 'create') {
-      await createKb({ name: form.name, description: form.description || undefined })
+      await createKb(payload)
       ElMessage.success('创建成功')
     } else if (editingId.value != null) {
-      await updateKb(editingId.value, { name: form.name, description: form.description || undefined })
+      await updateKb(editingId.value, payload)
       ElMessage.success('保存成功')
     }
     dialogVisible.value = false
@@ -101,7 +145,7 @@ async function submit() {
 async function handleDelete(row: KbView) {
   try {
     await ElMessageBox.confirm(
-      `确认删除知识库「${row.name}」？将同时删除其下全部授权（文档与分段删除在 M2 接入）。`,
+      `确认删除知识库「${row.name}」？将同时删除其下全部授权，以及其下全部文档与分段。`,
       '删除知识库',
       { type: 'warning' },
     )
@@ -179,6 +223,7 @@ onMounted(load)
           <template #default="{ row }">{{ row.description || '-' }}</template>
         </el-table-column>
         <el-table-column prop="docCount" label="文档数" width="90" align="center" />
+        <el-table-column prop="chunkCount" label="分段数" width="90" align="center" />
         <el-table-column label="创建时间" width="180">
           <template #default="{ row }">{{ (row.createdAt || '').replace('T', ' ').slice(0, 19) }}</template>
         </el-table-column>
@@ -213,6 +258,39 @@ onMounted(load)
             maxlength="500"
           />
         </el-form-item>
+        <!-- M2：库级默认分段策略（上传弹窗带出；改此默认只影响新上传文档） -->
+        <el-form-item label="默认分段策略">
+          <el-select v-model="form.defaultStrategy" class="strategy-select">
+            <el-option
+              v-for="opt in STRATEGY_OPTIONS"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="showLengthParams" label="目标长度">
+          <el-input-number v-model="form.defaultTargetLength" :min="100" :max="2000" />
+          <span class="param-range">100~2000 字</span>
+        </el-form-item>
+        <el-form-item v-if="showLengthParams" label="重叠长度">
+          <el-input-number v-model="form.defaultOverlap" :min="0" :max="500" />
+          <span class="param-range">0~500 字，且小于目标长度</span>
+        </el-form-item>
+        <el-form-item
+          v-if="form.defaultStrategy === 'PARAGRAPH'"
+          label="最大段长"
+        >
+          <el-input-number v-model="form.defaultTargetLength" :min="100" :max="2000" />
+          <span class="param-range">100~2000 字</span>
+        </el-form-item>
+        <el-form-item
+          v-if="form.defaultStrategy === 'HEADING'"
+          label="切分层级"
+        >
+          <el-input-number v-model="form.defaultHeadingLevel" :min="1" :max="6" />
+          <span class="param-range">1~6 级（默认到二级标题）</span>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -245,5 +323,13 @@ onMounted(load)
 }
 .auth-item {
   padding: 4px 0;
+}
+.strategy-select {
+  width: 100%;
+}
+.param-range {
+  margin-left: 8px;
+  color: #909399;
+  font-size: 12px;
 }
 </style>

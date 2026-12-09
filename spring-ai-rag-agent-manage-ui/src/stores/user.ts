@@ -13,7 +13,14 @@ export const useUserStore = defineStore('user', () => {
   function loadStoredUser(): UserView | null {
     try {
       const raw = localStorage.getItem(USER_KEY)
-      return raw ? (JSON.parse(raw) as UserView) : null
+      if (!raw) return null
+      const user = JSON.parse(raw) as UserView
+      // 兼容旧版本缓存：历史上 id 曾以 number 存储（已失真），统一转为字符串，
+      // 保证与后端新格式（字符串 id）及列表数据做相等比较时类型一致（M1-001）
+      if (typeof user.id === 'number') {
+        user.id = String(user.id)
+      }
+      return user
     } catch {
       return null
     }

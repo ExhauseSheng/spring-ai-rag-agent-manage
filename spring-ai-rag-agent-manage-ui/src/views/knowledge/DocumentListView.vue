@@ -1,73 +1,416 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  deleteDocument,
+  downloadDocument,
+  listDocuments,
+  reparseDocument,
+  uploadDocuments,
+  type DocView,
+  type SplitStrategy,
+} from '@/api/documents'
+import { getKb, type KbView } from '@/api/knowledge'
+import { ApiError } from '@/api/http'
+import { useUserStore } from '@/stores/user'
+
+/**
+ * 文档管理页（知识库详情，功能设计 4.2；排期 M2 #6 #7）。
+ * - 上传弹窗：策略选择 + 参数联动 + 带出库默认
+ * - 列表自动轮询（3~5s，仅在有"解析中"文档时），失败原因展示，解析中操作禁用
+ * - 管理员：上传/重新解析/下载/删除；普通用户（被授权）：查看分段 + 下载（只读）
+ */
 
 const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+const isAdmin = computed(() => userStore.isAdmin())
 
-const knowledgeId = computed(() => String(route.params.id ?? ''))
+const kbId = computed(() => String(route.params.id ?? ''))
+const kb = ref<KbView | null>(null)
+const docs = ref<DocView[]>([])
+const loading = ref(false)
 
-interface DocItem {
-  name: string
-  size: string
-  status: 'success' | 'failed' | 'processing'
-  uploadTime: string
+// ===== 轮询：仅当存在解析中文档时以 4s 间隔刷新（功能设计 4.2：3~5s 直至终态）=====
+let pollTimer: number | null = null
+const hasParsing = computed(() => docs.value.some((d) => d.status === 'PARSING'))
+
+function startPolling() {
+  stopPolling()
+  pollTimer = window.setInterval(async () => {
+    if (!hasParsing.value) {
+      stopPolling()
+      return
+    }
+    await loadDocs(true)
+  }, 4000)
 }
 
-const docs = ref<DocItem[]>([
-  { name: '产品使用手册v2.pdf', size: '3.2 MB', status: 'success', uploadTime: '2026-11-02 10:00:11' },
-  { name: '常见问题FAQ.docx', size: '860 KB', status: 'success', uploadTime: '2026-11-08 15:42:30' },
-  { name: '旧版架构说明.txt', size: '45 KB', status: 'failed', uploadTime: '2026-11-20 09:11:05' },
-  { name: '2026年度规划.pptx', size: '8.7 MB', status: 'processing', uploadTime: '2026-12-03 17:26:44' },
-])
-
-const statusMap: Record<DocItem['status'], { label: string; type: 'success' | 'danger' | 'warning' }> = {
-  success: { label: '解析成功', type: 'success' },
-  failed: { label: '解析失败', type: 'danger' },
-  processing: { label: '解析中', type: 'warning' },
+function stopPolling() {
+  if (pollTimer != null) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
 }
 
-function handleUpload() {
-  ElMessage.info('演示模式：上传文档暂未实现，未连接后端')
+async function loadDocs(silent = false) {
+  if (!silent) loading.value = true
+  try {
+    docs.value = await listDocuments(kbId.value)
+    // 列表变化后维持轮询状态（有解析中则继续）
+    if (hasParsing.value) startPolling()
+    else stopPolling()
+  } catch (e) {
+    if (!silent) ElMessage.error(e instanceof ApiError ? e.message : '加载失败')
+  } finally {
+    if (!silent) loading.value = false
+  }
 }
 
-function handleAction(action: string, row: DocItem) {
-  ElMessage.info(`演示模式：「${action}」（${row.name}）暂未实现`)
+async function loadKb() {
+  try {
+    kb.value = await getKb(kbId.value)
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '加载知识库失败')
+    router.push('/knowledge')
+  }
 }
+
+// ===== 上传弹窗 =====
+const uploadVisible = ref(false)
+const uploading = ref(false)
+const selectedFiles = ref<File[]>([])
+
+// 策略与参数（打开弹窗时带出库默认，可逐文档改选——功能设计 4.2）
+const strategy = ref<SplitStrategy>('RECURSIVE_SEPARATOR')
+const targetLength = ref(500)
+const overlap = ref(50)
+const headingLevel = ref(2)
+
+const STRATEGY_OPTIONS: { value: SplitStrategy; label: string; desc: string }[] = [
+  { value: 'RECURSIVE_SEPARATOR', label: '递归分隔符（通用，默认）', desc: '优先在空行、换行、句末标点处切断，尽量不在句子中间切' },
+  { value: 'FIXED_LENGTH', label: '固定长度', desc: '每 N 字切一刀，相邻段重叠 M 字' },
+  { value: 'PARAGRAPH', label: '按段落', desc: "以空行为界分段，过长段落再二次切" },
+  { value: 'HEADING', label: '按标题层级', desc: '按文档标题/章节切分，标题作为该段上下文' },
+]
+
+// 参数联动：不同策略暴露不同参数（功能设计 4.2 参数表）
+const showLengthParams = computed(() =>
+  strategy.value === 'RECURSIVE_SEPARATOR' || strategy.value === 'FIXED_LENGTH')
+const showParagraphParam = computed(() => strategy.value === 'PARAGRAPH')
+const showHeadingParam = computed(() => strategy.value === 'HEADING')
+
+// 格式白名单（与后端 ALLOWED_EXT 一致；上传前拦截并提示具体规则——验收项）
+const ACCEPT_EXT = ['pdf', 'docx', 'doc', 'txt', 'md', 'xlsx', 'pptx']
+const MAX_FILE_SIZE = 50 * 1024 * 1024 // 50MB
+const MAX_FILES = 10
+
+function openUpload() {
+  // 带出库默认策略与参数
+  if (kb.value) {
+    strategy.value = (kb.value.defaultStrategy as SplitStrategy) || 'RECURSIVE_SEPARATOR'
+    targetLength.value = kb.value.defaultTargetLength
+    overlap.value = kb.value.defaultOverlap
+    headingLevel.value = kb.value.defaultHeadingLevel
+  }
+  selectedFiles.value = []
+  uploadVisible.value = true
+}
+
+function pickFiles(e: Event) {
+  const input = e.target as HTMLInputElement
+  const picked = Array.from(input.files ?? [])
+  input.value = '' // 允许重复选择同名文件
+  if (picked.length === 0) return
+
+  // 预检：数量 / 格式 / 大小（前端第一道闸；后端双保险）
+  if (selectedFiles.value.length + picked.length > MAX_FILES) {
+    ElMessage.error(`单次最多上传 ${MAX_FILES} 个文件`)
+    return
+  }
+  for (const f of picked) {
+    const ext = (f.name.split('.').pop() || '').toLowerCase()
+    if (!ACCEPT_EXT.includes(ext)) {
+      ElMessage.error(`不支持的格式 .${ext}（支持：${ACCEPT_EXT.join(' ')}）`)
+      return
+    }
+    if (f.size > MAX_FILE_SIZE) {
+      ElMessage.error(`文件超过 50MB：${f.name}`)
+      return
+    }
+  }
+  selectedFiles.value = [...selectedFiles.value, ...picked]
+}
+
+function removeFile(idx: number) {
+  selectedFiles.value.splice(idx, 1)
+}
+
+// 参数范围提示（与后端 SplitParams 断言同源）
+function validateParams(): boolean {
+  if (showLengthParams.value || showParagraphParam.value) {
+    if (targetLength.value < 100 || targetLength.value > 2000) {
+      ElMessage.error('目标长度需在 100~2000 字之间')
+      return false
+    }
+  }
+  if (showLengthParams.value) {
+    if (overlap.value < 0 || overlap.value > 500) {
+      ElMessage.error('重叠长度需在 0~500 字之间')
+      return false
+    }
+    if (overlap.value >= targetLength.value) {
+      ElMessage.error('重叠长度必须小于目标长度')
+      return false
+    }
+  }
+  if (showHeadingParam.value && (headingLevel.value < 1 || headingLevel.value > 6)) {
+    ElMessage.error('标题层级需在 1~6 级之间')
+    return false
+  }
+  return true
+}
+
+async function submitUpload() {
+  if (selectedFiles.value.length === 0) {
+    ElMessage.error('请选择要上传的文件')
+    return
+  }
+  if (!validateParams()) return
+
+  uploading.value = true
+  try {
+    await uploadDocuments(kbId.value, selectedFiles.value, {
+      strategy: strategy.value,
+      targetLength: targetLength.value,
+      overlap: overlap.value,
+      headingLevel: headingLevel.value,
+    })
+    ElMessage.success('上传成功，正在解析')
+    uploadVisible.value = false
+    await loadDocs()
+    startPolling() // 立即进入轮询
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : e instanceof Error ? e.message : '上传失败')
+  } finally {
+    uploading.value = false
+  }
+}
+
+// ===== 行操作 =====
+
+/** 解析中禁止重新解析/删除（功能设计 4.2 状态机；后端 409 兜底，前端先禁用） */
+function isBusy(d: DocView): boolean {
+  return d.status === 'PARSING'
+}
+
+async function handleReparse(d: DocView) {
+  try {
+    await ElMessageBox.confirm(
+      `重新解析将按文档自身策略重新切分并替换现有分段，确认？`,
+      '重新解析',
+      { type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await reparseDocument(d.id)
+    ElMessage.success('已重新提交解析')
+    await loadDocs()
+    startPolling()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '操作失败')
+  }
+}
+
+async function handleDelete(d: DocView) {
+  try {
+    await ElMessageBox.confirm(
+      `确认删除文档「${d.filename}」？将同时删除其下全部分段。`,
+      '删除文档',
+      { type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await deleteDocument(d.id)
+    ElMessage.success('已删除')
+    await loadDocs()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '删除失败')
+  }
+}
+
+async function handleDownload(d: DocView) {
+  try {
+    await downloadDocument(d.id, d.filename)
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '下载失败')
+  }
+}
+
+function gotoChunks(d: DocView) {
+  router.push(`/knowledge/${kbId.value}/documents/${d.id}/chunks`)
+}
+
+// ===== 展示辅助 =====
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+const STATUS_MAP: Record<DocView['status'], { label: string; type: 'warning' | 'success' | 'danger' }> = {
+  PARSING: { label: '解析中', type: 'warning' },
+  SUCCESS: { label: '解析成功', type: 'success' },
+  FAILED: { label: '解析失败', type: 'danger' },
+}
+
+function statusInfo(s: DocView['status']) {
+  return STATUS_MAP[s]
+}
+
+onMounted(async () => {
+  await Promise.all([loadKb(), loadDocs()])
+  if (hasParsing.value) startPolling()
+})
+
+onUnmounted(stopPolling)
 </script>
 
 <template>
   <div>
     <el-breadcrumb separator="/" class="breadcrumb">
       <el-breadcrumb-item :to="{ path: '/knowledge' }">知识库管理</el-breadcrumb-item>
-      <el-breadcrumb-item>文档管理（ID: {{ knowledgeId }}）</el-breadcrumb-item>
+      <el-breadcrumb-item>
+        文档管理{{ kb ? `（${kb.name}）` : '' }}
+      </el-breadcrumb-item>
     </el-breadcrumb>
 
     <div class="toolbar">
-      <el-button type="primary" @click="handleUpload">上传文档</el-button>
+      <el-button v-if="isAdmin" type="primary" @click="openUpload">上传文档</el-button>
+      <span class="hint">支持 {{ ACCEPT_EXT.join(' ') }}；单文件 ≤50MB；单次最多 {{ MAX_FILES }} 个</span>
     </div>
 
     <el-card shadow="never">
-      <el-table :data="docs" border stripe>
-        <el-table-column prop="name" label="文件名" min-width="220" show-overflow-tooltip />
-        <el-table-column prop="size" label="大小" width="100" align="center" />
-        <el-table-column label="状态" width="110" align="center">
+      <el-table :data="docs" border stripe v-loading="loading">
+        <el-table-column prop="filename" label="文件名" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="ext" label="格式" width="80" align="center" />
+        <el-table-column label="大小" width="100" align="center">
+          <template #default="{ row }">{{ formatSize(row.sizeBytes) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="160" align="center">
           <template #default="{ row }">
-            <el-tag :type="statusMap[row.status as DocItem['status']].type">
-              {{ statusMap[row.status as DocItem['status']].label }}
-            </el-tag>
+            <el-tooltip
+              :disabled="row.status !== 'FAILED' || !row.failReason"
+              :content="row.failReason || ''"
+              placement="top"
+            >
+              <el-tag :type="statusInfo(row.status).type">{{ statusInfo(row.status).label }}</el-tag>
+            </el-tooltip>
+            <div v-if="row.status === 'FAILED' && row.failReason" class="fail-reason">
+              {{ row.failReason }}
+            </div>
           </template>
         </el-table-column>
-        <el-table-column prop="uploadTime" label="上传时间" width="180" />
-        <el-table-column label="操作" width="240" align="center">
+        <el-table-column prop="chunkCount" label="分段数" width="90" align="center" />
+        <el-table-column label="上传人" width="110" align="center">
+          <template #default="{ row }">{{ row.uploadedByName || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="上传时间" width="170">
+          <template #default="{ row }">{{ (row.createdAt || '').replace('T', ' ').slice(0, 19) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" :width="isAdmin ? 300 : 160" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" @click="handleAction('查看', row)">查看</el-button>
-            <el-button link type="primary" @click="handleAction('重新解析', row)">重新解析</el-button>
-            <el-button link type="danger" @click="handleAction('删除', row)">删除</el-button>
+            <el-button link type="primary" @click="gotoChunks(row)">查看分段</el-button>
+            <el-button link type="primary" @click="handleDownload(row)">下载</el-button>
+            <template v-if="isAdmin">
+              <!-- 解析中禁用重新解析/删除（状态机约束，后端 409 兜底） -->
+              <el-button
+                link
+                type="warning"
+                :disabled="isBusy(row)"
+                @click="handleReparse(row)"
+              >
+                重新解析
+              </el-button>
+              <el-button
+                link
+                type="danger"
+                :disabled="isBusy(row)"
+                @click="handleDelete(row)"
+              >
+                删除
+              </el-button>
+            </template>
           </template>
         </el-table-column>
+        <template #empty>
+          <span>暂无文档，点击左上角"上传文档"开始入库</span>
+        </template>
       </el-table>
     </el-card>
+
+    <!-- 上传弹窗：策略选择 + 参数联动 + 带出库默认（功能设计 4.2） -->
+    <el-dialog v-model="uploadVisible" title="上传文档" width="560px" :close-on-click-modal="false">
+      <el-form label-width="100px">
+        <el-form-item label="选择文件">
+          <div class="file-picker">
+            <input
+              type="file"
+              multiple
+              :accept="ACCEPT_EXT.map((e) => '.' + e).join(',')"
+              @change="pickFiles"
+            />
+            <div v-if="selectedFiles.length" class="file-list">
+              <div v-for="(f, i) in selectedFiles" :key="i" class="file-item">
+                <span class="file-name" :title="f.name">{{ f.name }}</span>
+                <span class="file-size">{{ formatSize(f.size) }}</span>
+                <el-button link type="danger" @click="removeFile(i)">移除</el-button>
+              </div>
+            </div>
+            <div v-else class="file-empty">点击选择文件（{{ ACCEPT_EXT.join(' ') }}，≤50MB，最多 {{ MAX_FILES }} 个）</div>
+          </div>
+        </el-form-item>
+
+        <el-form-item label="分段策略">
+          <el-radio-group v-model="strategy">
+            <div v-for="opt in STRATEGY_OPTIONS" :key="opt.value" class="strategy-option">
+              <el-radio :value="opt.value">{{ opt.label }}</el-radio>
+              <div class="strategy-desc">{{ opt.desc }}</div>
+            </div>
+          </el-radio-group>
+        </el-form-item>
+
+        <!-- 参数联动：按所选策略展开对应参数（可改可不改，均有默认值） -->
+        <el-form-item v-if="showLengthParams" label="目标长度">
+          <el-input-number v-model="targetLength" :min="100" :max="2000" />
+          <span class="param-range">100~2000 字</span>
+        </el-form-item>
+        <el-form-item v-if="showLengthParams" label="重叠长度">
+          <el-input-number v-model="overlap" :min="0" :max="500" />
+          <span class="param-range">0~500 字，且小于目标长度</span>
+        </el-form-item>
+        <el-form-item v-if="showParagraphParam" label="最大段长">
+          <el-input-number v-model="targetLength" :min="100" :max="2000" />
+          <span class="param-range">100~2000 字</span>
+        </el-form-item>
+        <el-form-item v-if="showHeadingParam" label="切分层级">
+          <el-input-number v-model="headingLevel" :min="1" :max="6" />
+          <span class="param-range">1~6 级（默认到二级标题）</span>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="uploadVisible = false">取消</el-button>
+        <el-button type="primary" :loading="uploading" @click="submitUpload">
+          确认上传（{{ selectedFiles.length }} 个）
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -77,5 +420,59 @@ function handleAction(action: string, row: DocItem) {
 }
 .toolbar {
   margin-bottom: 16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.hint {
+  color: #909399;
+  font-size: 12px;
+}
+.fail-reason {
+  color: #f56c6c;
+  font-size: 12px;
+  margin-top: 4px;
+  word-break: break-all;
+}
+.file-picker input {
+  margin-bottom: 8px;
+}
+.file-list {
+  width: 100%;
+}
+.file-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px dashed #ebeef5;
+}
+.file-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-size {
+  color: #909399;
+  font-size: 12px;
+}
+.file-empty {
+  color: #909399;
+  font-size: 12px;
+}
+.strategy-option {
+  width: 100%;
+  text-align: left;
+}
+.strategy-desc {
+  margin: 0 0 6px 24px;
+  color: #909399;
+  font-size: 12px;
+}
+.param-range {
+  margin-left: 8px;
+  color: #909399;
+  font-size: 12px;
 }
 </style>

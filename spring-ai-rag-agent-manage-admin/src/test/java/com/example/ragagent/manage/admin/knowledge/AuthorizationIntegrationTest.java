@@ -43,16 +43,17 @@ class AuthorizationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"" + username + "\",\"password\":\"pass1234\",\"role\":\"USER\"}"))
                 .andExpect(status().isOk()).andReturn();
-        Long userId = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
+        // M1-001 修复后 id 以 JSON 字符串输出，避免 19 位雪花 id 精度丢失
+        String userId = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
         MvcResult login = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"" + username + "\",\"password\":\"pass1234\"}"))
                 .andExpect(status().isOk()).andReturn();
         String token = "Bearer " + JsonPath.read(login.getResponse().getContentAsString(), "$.data.token");
-        return new String[] {token, String.valueOf(userId)};
+        return new String[] {token, userId};
     }
 
-    private Long createKb(String adminTok, String name) throws Exception {
+    private String createKb(String adminTok, String name) throws Exception {
         MvcResult r = mockMvc.perform(post("/api/knowledge-bases").header("Authorization", adminTok)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
                 .andExpect(status().isOk()).andReturn();
@@ -64,9 +65,10 @@ class AuthorizationIntegrationTest {
         String admin = adminToken();
         String[] user1 = createUserAndLogin(admin);
         String[] user2 = createUserAndLogin(admin);
-        Long kbId = createKb(admin, "authkb" + UUID.randomUUID().toString().substring(0, 8));
+        String kbId = createKb(admin, "authkb" + UUID.randomUUID().toString().substring(0, 8));
 
-        String body = "{\"userIds\":[" + user1[1] + "," + user2[1] + "]}";
+        // userIds 以字符串形式提交（与前端 M1-001 修复后的格式一致，后端 String→Long 可转换）
+        String body = "{\"userIds\":[\"" + user1[1] + "\",\"" + user2[1] + "\"]}";
         mockMvc.perform(put("/api/knowledge-bases/" + kbId + "/authorizations")
                         .header("Authorization", admin)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
@@ -81,14 +83,14 @@ class AuthorizationIntegrationTest {
         mockMvc.perform(put("/api/knowledge-bases/" + kbId + "/authorizations")
                         .header("Authorization", admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"userIds\":[" + user2[1] + "]}"))
+                        .content("{\"userIds\":[\"" + user2[1] + "\"]}"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/knowledge-bases/" + kbId + "/authorizations")
                         .header("Authorization", admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].userId").value(Long.valueOf(user2[1])));
+                .andExpect(jsonPath("$.data[0].userId").value(user2[1]));
     }
 
     @Test
@@ -96,12 +98,12 @@ class AuthorizationIntegrationTest {
         String admin = adminToken();
         String[] user = createUserAndLogin(admin);
         String userTok = user[0];
-        Long kbId = createKb(admin, "viskb" + UUID.randomUUID().toString().substring(0, 8));
+        String kbId = createKb(admin, "viskb" + UUID.randomUUID().toString().substring(0, 8));
 
         // 授权前：普通用户看不到该库
         mockMvc.perform(get("/api/knowledge-bases").header("Authorization", userTok))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[?(@.id == " + kbId + ")]").doesNotExist());
+                .andExpect(jsonPath("$.data[?(@.id == '" + kbId + "')]").doesNotExist());
 
         // admin 授权（普通用户不重新登录、不换 token）
         mockMvc.perform(put("/api/knowledge-bases/" + kbId + "/authorizations")
@@ -113,7 +115,7 @@ class AuthorizationIntegrationTest {
         // 原 token 立即可见
         mockMvc.perform(get("/api/knowledge-bases").header("Authorization", userTok))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[?(@.id == " + kbId + ")]").exists());
+                .andExpect(jsonPath("$.data[?(@.id == '" + kbId + "')]").exists());
     }
 
     @Test
@@ -121,7 +123,7 @@ class AuthorizationIntegrationTest {
         String admin = adminToken();
         String[] user = createUserAndLogin(admin);
         String secretName = "超密薪酬方案" + UUID.randomUUID().toString().substring(0, 6);
-        Long kbId = createKb(admin, secretName);
+        String kbId = createKb(admin, secretName);
 
         mockMvc.perform(get("/api/knowledge-bases/" + kbId + "/authorizations")
                         .header("Authorization", user[0]))
@@ -135,7 +137,7 @@ class AuthorizationIntegrationTest {
     void anonymous401AndUserForbiddenOnAdminEndpoints() throws Exception {
         String admin = adminToken();
         String[] user = createUserAndLogin(admin);
-        Long kbId = createKb(admin, "dualkb" + UUID.randomUUID().toString().substring(0, 8));
+        String kbId = createKb(admin, "dualkb" + UUID.randomUUID().toString().substring(0, 8));
 
         // 过滤器层：匿名 → 401
         mockMvc.perform(get("/api/knowledge-bases/" + kbId + "/authorizations"))
@@ -164,7 +166,7 @@ class AuthorizationIntegrationTest {
     @Test
     void replaceValidatesUserIdsExist() throws Exception {
         String admin = adminToken();
-        Long kbId = createKb(admin, "validkb" + UUID.randomUUID().toString().substring(0, 8));
+        String kbId = createKb(admin, "validkb" + UUID.randomUUID().toString().substring(0, 8));
 
         mockMvc.perform(put("/api/knowledge-bases/" + kbId + "/authorizations")
                         .header("Authorization", admin)
@@ -178,7 +180,7 @@ class AuthorizationIntegrationTest {
     void replaceIsTransactional() throws Exception {
         String admin = adminToken();
         String[] user = createUserAndLogin(admin);
-        Long kbId = createKb(admin, "txkb" + UUID.randomUUID().toString().substring(0, 8));
+        String kbId = createKb(admin, "txkb" + UUID.randomUUID().toString().substring(0, 8));
 
         // 先建立有效授权
         mockMvc.perform(put("/api/knowledge-bases/" + kbId + "/authorizations")

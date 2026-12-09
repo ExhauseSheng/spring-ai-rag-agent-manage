@@ -39,6 +39,41 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
+
+        <!-- ===== M2：文件存储与文档解析（技术报告 §4） ===== -->
+        <!-- MinIO 对象存储 SDK：StorageService 主实现（type=minio，默认） -->
+        <dependency>
+            <groupId>io.minio</groupId>
+            <artifactId>minio</artifactId>
+            <version>9.0.4</version>
+        </dependency>
+        <!-- minio 9 传递的 okhttp:5.5.1 主构件是 KMP 元数据空壳（无 JVM 类），
+             实类在 okhttp-jvm；Maven 不解析 Gradle module metadata 故需显式引入 -->
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>okhttp-jvm</artifactId>
+            <version>5.5.1</version>
+        </dependency>
+        <!-- Apache Tika：统一文本提取入口，一个入口吃所有格式。
+             4.x 起该构件 packaging=pom（聚合全部 parser 模块），须以 type=pom 引入拉取传递 jar -->
+        <dependency>
+            <groupId>org.apache.tika</groupId>
+            <artifactId>tika-parsers-standard-package</artifactId>
+            <version>4.2.0</version>
+            <type>pom</type>
+        </dependency>
+        <!-- Apache POI：docx/xlsx 结构化提取（标题/段落），"按标题层级"策略依赖 -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>6.0.0</version>
+        </dependency>
+        <!-- Apache PDFBox：pdf 逐页提取（页码作为来源位置） -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+        </dependency>
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot4-starter</artifactId>

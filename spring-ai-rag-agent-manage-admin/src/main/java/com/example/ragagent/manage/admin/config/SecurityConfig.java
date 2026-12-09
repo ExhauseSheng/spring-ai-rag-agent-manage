@@ -50,6 +50,11 @@ public class SecurityConfig {
             throws IOException {
         res.setStatus(status);
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        // 修复缺陷 M1-002：必须在 getWriter() 之前显式声明 UTF-8。
+        // Servlet 规范中，未指定编码时 getWriter() 回落 ISO-8859-1，
+        // 中文消息（如「未认证」）无法表示会被替换为 '?'。
+        // 注意：setCharacterEncoding 必须早于 getWriter() 调用才生效。
+        res.setCharacterEncoding(java.nio.charset.StandardCharsets.UTF_8.name());
         objectMapper.writeValue(res.getWriter(), Result.error(status, message));
     }
 
