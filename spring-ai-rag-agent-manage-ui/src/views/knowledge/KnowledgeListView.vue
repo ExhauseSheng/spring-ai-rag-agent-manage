@@ -298,15 +298,20 @@ onMounted(load)
       </template>
     </el-dialog>
 
-    <el-dialog v-model="authVisible" :title="`授权 - ${authKb?.name || ''}`" width="480px" v-loading="authLoading">
-      <el-checkbox-group v-model="checkedUserIds">
-        <div v-for="u in allUsers" :key="u.id" class="auth-item">
-          <el-checkbox :value="u.id">
-            {{ u.username }}{{ u.nickname ? `（${u.nickname}）` : '' }}
-            <el-tag v-if="u.role === 'ADMIN'" size="small" type="danger">管理员</el-tag>
-          </el-checkbox>
-        </div>
-      </el-checkbox-group>
+    <el-dialog v-model="authVisible" :title="`授权 - ${authKb?.name || ''}`" width="480px">
+      <!-- v-loading 挂在内容包裹层而非 el-dialog 根：dialog 根为非元素节点，
+           直接挂指令会触发 Vue "Runtime directive used on component with
+           non-element root node" 警告（M2测试报告 观察项 1） -->
+      <div v-loading="authLoading">
+        <el-checkbox-group v-model="checkedUserIds">
+          <div v-for="u in allUsers" :key="u.id" class="auth-item">
+            <el-checkbox :value="u.id">
+              {{ u.username }}{{ u.nickname ? `（${u.nickname}）` : '' }}
+              <el-tag v-if="u.role === 'ADMIN'" size="small" type="danger">管理员</el-tag>
+            </el-checkbox>
+          </div>
+        </el-checkbox-group>
+      </div>
       <template #footer>
         <el-button @click="authVisible = false">取消</el-button>
         <el-button type="primary" :loading="authSaving" @click="saveAuth">保存授权</el-button>

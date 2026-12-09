@@ -147,16 +147,19 @@ function removeFile(idx: number) {
   selectedFiles.value.splice(idx, 1)
 }
 
-// 参数范围提示（与后端 SplitParams 断言同源）
+// 参数范围提示（与后端 SplitParams 断言同源）。
+// M2-011：控件不再用 min/max 钳制，越界值（如 99）原样进入此校验并弹出范围提示
+// ——排期验收口径为"越界参数被拒并提示范围"，钳制会让提示永远不可达；
+// 同时 Number.isInteger 兼拦清空（null）与小数，保证发给后端的必为合法整数
 function validateParams(): boolean {
   if (showLengthParams.value || showParagraphParam.value) {
-    if (targetLength.value < 100 || targetLength.value > 2000) {
+    if (!Number.isInteger(targetLength.value) || targetLength.value < 100 || targetLength.value > 2000) {
       ElMessage.error('目标长度需在 100~2000 字之间')
       return false
     }
   }
   if (showLengthParams.value) {
-    if (overlap.value < 0 || overlap.value > 500) {
+    if (!Number.isInteger(overlap.value) || overlap.value < 0 || overlap.value > 500) {
       ElMessage.error('重叠长度需在 0~500 字之间')
       return false
     }
@@ -165,7 +168,10 @@ function validateParams(): boolean {
       return false
     }
   }
-  if (showHeadingParam.value && (headingLevel.value < 1 || headingLevel.value > 6)) {
+  if (
+    showHeadingParam.value &&
+    (!Number.isInteger(headingLevel.value) || headingLevel.value < 1 || headingLevel.value > 6)
+  ) {
     ElMessage.error('标题层级需在 1~6 级之间')
     return false
   }
@@ -388,19 +394,19 @@ onUnmounted(stopPolling)
 
         <!-- 参数联动：按所选策略展开对应参数（可改可不改，均有默认值） -->
         <el-form-item v-if="showLengthParams" label="目标长度">
-          <el-input-number v-model="targetLength" :min="100" :max="2000" />
+          <el-input-number v-model="targetLength" :precision="0" />
           <span class="param-range">100~2000 字</span>
         </el-form-item>
         <el-form-item v-if="showLengthParams" label="重叠长度">
-          <el-input-number v-model="overlap" :min="0" :max="500" />
+          <el-input-number v-model="overlap" :precision="0" />
           <span class="param-range">0~500 字，且小于目标长度</span>
         </el-form-item>
         <el-form-item v-if="showParagraphParam" label="最大段长">
-          <el-input-number v-model="targetLength" :min="100" :max="2000" />
+          <el-input-number v-model="targetLength" :precision="0" />
           <span class="param-range">100~2000 字</span>
         </el-form-item>
         <el-form-item v-if="showHeadingParam" label="切分层级">
-          <el-input-number v-model="headingLevel" :min="1" :max="6" />
+          <el-input-number v-model="headingLevel" :precision="0" />
           <span class="param-range">1~6 级（默认到二级标题）</span>
         </el-form-item>
       </el-form>

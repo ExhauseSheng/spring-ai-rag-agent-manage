@@ -17,7 +17,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.example.ragagent.manage.admin.chunk.SplitParams;
 import com.example.ragagent.manage.admin.common.BizException;
 import com.example.ragagent.manage.admin.document.dto.DocView;
@@ -44,6 +49,8 @@ import com.example.ragagent.manage.admin.user.UserMapper;
  */
 @Service
 public class DocumentService {
+
+    private static final Logger log = LoggerFactory.getLogger(DocumentService.class);
 
     /** 支持格式白名单（功能设计 4.2；老格式 .doc/.pptx 走 Tika 兜底提取）。 */
     private static final Set<String> ALLOWED_EXT =
@@ -75,13 +82,17 @@ public class DocumentService {
     // ===== 上传 =====
 
     /**
-     * 批量上传（一次 ≤10 个）。每个文件独立：校验 → 存储 → 落库(PARSING) → 提交异步解析，
-     * 单文件失败不影响已成功的（失败隔离，技术报告 §3.4）。
+     * 批量上传（一次 ≤10 个）。流程：全量预检 → 逐文件 存储 → 单次落库(PARSING) → 提交异步解析。
+     * 预检任一不合格整批拒绝（"上传前拦截"）；存储/入库阶段单文件失败不影响已成功的
+     * （失败隔离，技术报告 §3.4）。
      *
      * <p>刻意不加 @Transactional：提交给 @Async 解析任务前记录必须已提交，
      * 否则异步线程读不到未提交行会把任务误判为"文档不存在"而丢弃，
-     * 文档永久卡在"解析中"。每条语句自动提交即满足该时序；
-     * 存储失败时仅当前文件抛错，已成功的文件继续解析（符合失败隔离语义）。</p>
+     * 文档永久卡在"解析中"。每条语句自动提交即满足该时序。</p>
+     *
+     * <p>入库顺序（M2-002）：stored_path 列 NOT NULL 无默认值，必须先存文件拿到
+     * objectKey 再 INSERT——预生成雪花 id 供 objectKey 使用，单次插入到位，
+     * 杜绝"先插缺列违约、再补更"的两步写。</p>
      *
      * @param strategy 上传弹窗选定策略（null → 用库默认）
      */
@@ -98,22 +109,35 @@ public class DocumentService {
         KnowledgeBase kb = kbMapper.selectById(kbId);
         SplitParams params = resolveParams(kb, strategy, targetLength, overlap, headingLevel);
 
+        // 预检全部文件：任一不合格整批拒绝（"上传前拦截"语义），
+        // 避免先落盘/入库一半再因后续文件非法而产生半成品。
+        // M2-010：放行 0 字节空文件——其语义 = 解析成功 0 分段 → 空态文案
+        // （指引 2.4-8 字面要求此路径，与扫描件 0 分段同源），仅拦截缺失文件引用
+        for (MultipartFile file : files) {
+            if (file == null) {
+                throw new BizException(400, "文件参数无效");
+            }
+            String fname = file.getOriginalFilename() == null ? "未命名" : file.getOriginalFilename();
+            String fext = extensionOf(fname);
+            if (!ALLOWED_EXT.contains(fext)) {
+                throw new BizException(400, "不支持的格式 ." + fext + "（支持：" + String.join(" ", ALLOWED_EXT) + "）");
+            }
+            if (file.getSize() > MAX_FILE_SIZE) {
+                throw new BizException(400, "文件超过 50MB：" + fname);
+            }
+        }
+
         List<DocView> created = new ArrayList<>();
         Long uid = currentUid();
         for (MultipartFile file : files) {
-            if (file == null || file.isEmpty()) {
-                throw new BizException(400, "存在空文件：" + (file == null ? "" : file.getOriginalFilename()));
-            }
             String filename = file.getOriginalFilename() == null ? "未命名" : file.getOriginalFilename();
             String ext = extensionOf(filename);
-            if (!ALLOWED_EXT.contains(ext)) {
-                throw new BizException(400, "不支持的格式 ." + ext + "（支持：" + String.join(" ", ALLOWED_EXT) + "）");
-            }
-            if (file.getSize() > MAX_FILE_SIZE) {
-                throw new BizException(400, "文件超过 50MB：" + filename);
-            }
 
             KbDocument doc = new KbDocument();
+            // M2-002 修复：预生成雪花 id（ASSIGN_ID 仅在 id 为空时赋值，预置不被覆盖），
+            // 先存文件拿到 objectKey，再单次 INSERT——stored_path 列 NOT NULL 无默认值，
+            // 原"先插后更"的首插缺该列直接触发 DataIntegrityViolationException 500
+            doc.setId(IdWorker.getId());
             doc.setKbId(kbId);
             doc.setFilename(filename);
             doc.setExt(ext);
@@ -124,17 +148,25 @@ public class DocumentService {
             doc.setSplitOverlap(params.overlap());
             doc.setSplitHeadingLevel(params.headingLevel());
             doc.setUploadedBy(uid);
-            documentMapper.insert(doc); // 雪花 id 先生成，用于构造 objectKey
 
+            // 先存储后落库：存储失败不产生任何库记录（比原方案少一次清理写）
             try (InputStream in = file.getInputStream()) {
-                String objectKey = storageService.store(
-                        String.valueOf(kbId), String.valueOf(doc.getId()), filename, in, file.getSize());
-                doc.setStoredPath(objectKey);
-                documentMapper.updateById(doc);
+                doc.setStoredPath(storageService.store(
+                        String.valueOf(kbId), String.valueOf(doc.getId()), filename, in, file.getSize()));
             } catch (IOException e) {
-                // 存储失败：删除本次半成品记录（无事务，需手动清理），错误上抛给前端展示
-                documentMapper.deleteById(doc.getId());
                 throw new BizException(500, "文件存储失败：" + filename);
+            }
+            try {
+                documentMapper.insert(doc);
+            } catch (DataAccessException e) {
+                // 存储成功但入库失败：清理孤儿对象，避免存储泄漏（记录与文件同生共死）
+                try {
+                    storageService.delete(doc.getStoredPath());
+                } catch (IOException ignored) {
+                    // 清理失败仅遗留孤儿文件，不阻断错误上抛
+                }
+                log.error("文档记录入库失败 filename={}", filename, e);
+                throw new BizException(500, "文档记录保存失败：" + filename);
             }
             parseTaskService.submit(doc.getId()); // @Async：立即返回，前端轮询状态
             created.add(DocView.from(doc, 0, currentUsername()));
@@ -191,14 +223,34 @@ public class DocumentService {
 
     // ===== 删除 =====
 
-    /** 删除文档：解析中禁止（409）；级联删分段 + 存储对象（功能设计 4.2）。 */
+    /**
+     * 删除文档：解析中禁止（409）；级联删分段 + 存储对象（功能设计 4.2）。
+     *
+     * <p>M2-005 修复：将"读状态→断言→删除"的两步检查改为**单语句原子条件删除**
+     * （DELETE ... WHERE status &lt;&gt; 'PARSING'），彻底关闭检查-删除窗口——
+     * 并发重解析把状态改回 PARSING 的 TOCTOU 也不再可能绕过防线；
+     * rows=0 结合前置存在性检查即可断定"解析中"，抛 409。</p>
+     *
+     * <p>同时记录删除时观察到的状态：若第五轮复测再现"200"，
+     * 日志将给出删除时刻的真实状态（SUCCESS/FAILED=解析先完成、删除合法；
+     * PARSING=需继续深挖），消除观测歧义。</p>
+     */
     @Transactional
     public void delete(Long docId) {
-        KbDocument doc = requireDoc(docId);
-        ParseStatus.from(doc.getStatus()).assertNotParsing();
-        // 先删库内记录（事务），存储对象删除放最后尽力而为（失败只记不阻断，避免孤儿记录不可再删）
+        KbDocument doc = requireDoc(docId); // 404 前置（同时取 storedPath 供清理）
+        // 原子条件删除：仅终态可删，决策只看本语句影响行数（M2-005）。
+        // 注意：日志必须在语句之后——控制台 I/O 可达数十毫秒，若夹在"读状态→删除"
+        // 之间会把状态翻转窗口放大到毫秒级（第五轮复测"观察 PARSING 却删除成功"即
+        // 因解析恰在该窗口内完成：读时 PARSING、语句执行时已 SUCCESS，删除合法）
+        int rows = jdbc.update("DELETE FROM document WHERE id = ? AND status <> 'PARSING'", docId);
+        log.info("删除文档 docId={} requireDoc时状态={} 条件删除行数={}（行数1=语句执行时已是终态，删除合法；行数0=解析中已拦）",
+                docId, doc.getStatus(), rows);
+        if (rows == 0) {
+            // 语句执行时刻状态为 PARSING（原子判定）→ 未删掉只可能是解析中
+            throw new BizException(409, "任务进行中，请稍后再试");
+        }
+        // 文档行已删（同事务），级联删分段；存储对象删除放最后尽力而为（失败只记不阻断，避免孤儿记录不可再删）
         chunkMapper.delete(new LambdaQueryWrapper<DocumentChunk>().eq(DocumentChunk::getDocId, docId));
-        documentMapper.deleteById(docId);
         if (doc.getStoredPath() != null && !doc.getStoredPath().isBlank()) {
             try {
                 storageService.delete(doc.getStoredPath());

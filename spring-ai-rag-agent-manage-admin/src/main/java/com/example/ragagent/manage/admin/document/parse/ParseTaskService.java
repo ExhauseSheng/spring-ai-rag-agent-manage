@@ -41,6 +41,18 @@ public class ParseTaskService {
 
     private static final Logger log = LoggerFactory.getLogger(ParseTaskService.class);
 
+    /**
+     * 分段写入全局锁（M2-004）：不同文档的解析写入事务串行化。
+     *
+     * <p>根因：并发解析时各事务对 document_chunk 的 DELETE（空表也加 gap 锁）与
+     * 相邻雪花 doc_id 的 INSERT 在 REPEATABLE READ 下互相持有对方所需间隙锁，
+     * 形成 MySQL 死锁（1213），合法文件随机解析失败。</p>
+     *
+     * <p>取舍：耗时的解析阶段（Tika/POI/PDFBox）仍并行，仅写库段（毫秒级）串行，
+     * P0 单机 ≤10 文件规模下无吞吐影响，且比死锁重试更确定（零失败）。</p>
+     */
+    private final Object chunkWriteLock = new Object();
+
     private final DocumentMapper documentMapper;
     private final DocumentChunkMapper chunkMapper;
     private final StorageService storageService;
@@ -84,8 +96,19 @@ public class ParseTaskService {
         try {
             // ① 读原件 ② 结构化提取
             ParsedDocument parsed;
-            try (InputStream in = storageService.load(doc.getStoredPath())) {
-                parsed = structureParser.parse(doc.getExt(), in);
+            boolean emptyTextFile = doc.getSizeBytes() != null && doc.getSizeBytes() == 0
+                    && ("txt".equalsIgnoreCase(doc.getExt()) || "md".equalsIgnoreCase(doc.getExt()));
+            if (emptyTextFile) {
+                // M2-010：0 字节 txt/md 不进解析器——Tika 对空流抛
+                // "InputStream must have > 0 bytes"（tika-core），会误落 FAILED；
+                // 文本类空文件语义上是"合法空文档"→ 策略产 0 段 → SUCCESS →
+                // 前端"未解析出有效内容"空态（与指引 2.4-8、设计 4.3 一致）。
+                // 仅限 txt/md：0 字节 pdf/docx 等是损坏文件，仍走解析失败语义（更合理）
+                parsed = new ParsedDocument("", List.of());
+            } else {
+                try (InputStream in = storageService.load(doc.getStoredPath())) {
+                    parsed = structureParser.parse(doc.getExt(), in);
+                }
             }
             // ③ 策略切分（文档记住自己的策略与参数——重解析沿用，改库默认不影响）
             SplitStrategyType type = SplitStrategyType.from(doc.getSplitStrategy());
@@ -96,7 +119,10 @@ public class ParseTaskService {
             List<SplitChunk> chunks = strategyFactory.split(type, parsed, params);
             // ④ 事务内替换旧分段 + 状态落 SUCCESS（重新解析旧分段被完全替换，无残留）。
             // 用 TransactionTemplate 而非 @Transactional：同类自调用不走代理，注解会静默失效
-            txTemplate.executeWithoutResult(status -> replaceChunksAndComplete(docId, parsed, chunks));
+            // 分段写入串行化，消除并发 INSERT/DELETE 的 gap-lock 死锁（M2-004）
+            synchronized (chunkWriteLock) {
+                txTemplate.executeWithoutResult(status -> replaceChunksAndComplete(docId, parsed, chunks));
+            }
             log.info("解析完成 docId={} strategy={} chunks={} costMs={}",
                     docId, type, chunks.size(), System.currentTimeMillis() - begin);
         } catch (Exception e) {

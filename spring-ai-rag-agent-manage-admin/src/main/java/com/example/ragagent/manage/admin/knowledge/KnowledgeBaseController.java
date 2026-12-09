@@ -44,6 +44,15 @@ public class KnowledgeBaseController {
         return Result.ok(kbService.create(request));
     }
 
+    /**
+     * 库详情（M2-001 修复：文档页包屑与上传弹窗带出库默认策略依赖此接口）。
+     * 读接口按授权（非 admin 须有该库授权，Service 内校验），不加 @PreAuthorize。
+     */
+    @GetMapping("/{id}")
+    public Result<KbView> detail(@PathVariable Long id) {
+        return Result.ok(kbService.detail(id));
+    }
+
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public Result<KbView> update(@PathVariable Long id, @Valid @RequestBody KbUpsertRequest request) {

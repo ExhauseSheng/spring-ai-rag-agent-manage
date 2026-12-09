@@ -59,12 +59,19 @@ public class ChunkService {
                         .eq(DocumentChunk::getDocId, docId)
                         .orderByAsc(DocumentChunk::getSeq)
                         .last("LIMIT " + PAGE_SIZE + " OFFSET " + ((page - 1) * PAGE_SIZE)));
-        return new Page<>(total == null ? 0 : total, PAGE_SIZE, page,
+        return new Page<>(total == null ? 0 : total.intValue(), PAGE_SIZE, page,
                 rows.stream().map(ChunkView::from).toList());
     }
 
-    /** 分页出参（total 总数 / size 每页 / page 当前页 / list 数据）。 */
-    public record Page<T>(long total, int size, int page, List<T> list) {
+    /**
+     * 分页出参（total 总数 / size 每页 / page 当前页 / list 数据）。
+     *
+     * <p>M2-007 根因修复：total 必须用 int 而非 long——M1-001 的全局定制把
+     * long 序列化为字符串，导致前端拿到 "255"（字符串），`total + 1` 变成
+     * "2551" 拼接（M2-008 的 page=128 即此），且 el-pagination 收到字符串
+     * total 渲染异常（M2-007 分页器为空）。int 不受该定制影响，输出 JSON 数字。</p>
+     */
+    public record Page<T>(int total, int size, int page, List<T> list) {
     }
 
     // ===== 编辑 =====

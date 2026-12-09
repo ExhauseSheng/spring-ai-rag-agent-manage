@@ -69,6 +69,30 @@ public class KnowledgeBaseService {
                 .toList();
     }
 
+    /**
+     * 库详情（M2-001）：文档页/上传弹窗读取库默认策略与名称。
+     *
+     * <p>权限语义与文档接口一致（不泄露库存在性以外的信息）：
+     * 管理员短路；普通用户先查授权——未授权一律 403"无权限"（无论库是否存在），
+     * 已授权才做存在性校验（404）。</p>
+     */
+    public KbView detail(Long id) {
+        if (!isAdmin()) {
+            Long uid = currentUid();
+            Integer granted = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM kb_authorization WHERE kb_id = ? AND user_id = ?",
+                    Integer.class, id, uid);
+            if (granted == null || granted == 0) {
+                throw new BizException(403, "无权限");
+            }
+        }
+        KnowledgeBase kb = require(id);
+        int docs = countOne("SELECT COUNT(*) FROM document WHERE kb_id = ?", id);
+        int chunks = countOne(
+                "SELECT COUNT(*) FROM document_chunk c JOIN document d ON d.id = c.doc_id WHERE d.kb_id = ?", id);
+        return KbView.from(kb, docs, chunks);
+    }
+
     public KbView create(KbUpsertRequest request) {
         validate(request);
         Long count = kbMapper.selectCount(new LambdaQueryWrapper<KnowledgeBase>()
@@ -202,5 +226,12 @@ public class KnowledgeBaseService {
     private Long currentUid() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         return auth == null ? null : (Long) auth.getPrincipal();
+    }
+
+    /** 当前会话是否管理员（JwtAuthFilter 注入 ROLE_* 权限，与其它 Service 判定口径一致）。 */
+    private boolean isAdmin() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

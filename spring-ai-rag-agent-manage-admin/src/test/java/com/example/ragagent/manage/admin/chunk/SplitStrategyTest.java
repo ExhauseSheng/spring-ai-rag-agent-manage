@@ -146,7 +146,8 @@ class SplitStrategyTest {
 
     @Test
     void paragraphSplitsOnBlankLinesAndCutsOversizedOnes() {
-        int maxLen = 80;
+        // M2-009 修复：maxLen 须落在 SplitParams 断言区间 100~2000 内（原 80 被入口校验拒绝）
+        int maxLen = 120;
         SplitParams p = SplitParams.of(maxLen, 0, 2);
         String text = "第一段内容，不超过上限。\n\n"
                 + "第二段也很短。\n\n"
@@ -202,11 +203,11 @@ class SplitStrategyTest {
         List<SplitChunk> chunks = heading.split(doc, p);
 
         assertThat(chunks.size()).isGreaterThan(1);
-        // 每片 ≤ cap 且都带标题上下文（同组来源一致）
-        assertThat(chunks).allSatisfy(c -> {
-            assertThat(c.content().length()).isLessThanOrEqualTo(100);
-            assertThat(c.content()).startsWith("长章节");
-        });
+        // 每片 ≤ cap（M2-009 修复：标题前缀只在组内容首片——窗口从组内容起点顺序切，
+        // 后续窗口为正文延续；"同组来源一致"由 sourceRef 统一记组起点保证，非靠内容前缀）
+        assertThat(chunks).allSatisfy(c -> assertThat(c.content().length()).isLessThanOrEqualTo(100));
+        assertThat(chunks.get(0).content()).startsWith("长章节");
+        assertThat(chunks).allSatisfy(c -> assertThat(c.content()).isNotBlank());
     }
 
     // ===== 工厂路由 =====

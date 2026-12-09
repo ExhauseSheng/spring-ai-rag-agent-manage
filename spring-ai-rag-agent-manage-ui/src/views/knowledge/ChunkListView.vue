@@ -60,9 +60,19 @@ async function loadDoc() {
 async function loadChunks() {
   loading.value = true
   try {
-    const pageData = await listChunks(docId.value, page.value)
+    let pageData = await listChunks(docId.value, page.value)
+    // 防御性数值化：后端 total 曾因全局 long→String 序列化为字符串（M2-007/008 根因），
+    // Number() 保证 total+1 等算术为数值语义而非字符串拼接
+    total.value = Number(pageData.total) || 0
     chunks.value = pageData.list
-    total.value = pageData.total
+    // 越界钳制：请求页超出实际范围（URL 手输越界 / 并发删段 / 陈旧跳转）
+    // → 自动回退到实际末页重载，杜绝"有数据却整页空白"（M2-007/008 通用防线）
+    if (chunks.value.length === 0 && total.value > 0 && page.value > 1) {
+      page.value = Math.max(1, Math.ceil(total.value / PAGE_SIZE))
+      pageData = await listChunks(docId.value, page.value)
+      total.value = Number(pageData.total) || 0
+      chunks.value = pageData.list
+    }
     expandedIds.value = new Set()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '加载分段失败')
@@ -144,9 +154,12 @@ async function submitAdd() {
     )
     ElMessage.success('新增成功')
     addVisible.value = false
-    // 新增后跳到末页查看（序号已重排）
-    page.value = Math.max(1, Math.ceil((total.value + 1) / PAGE_SIZE))
-    await loadChunks()
+    // 跳到新段所在页（M2-008）：按插入位置精确定位——
+    // 指定序号后 → 新段 seq = afterSeq+1；末尾 → 旧 total+1（Number 防字符串拼接）
+    const insertedSeq =
+      addForm.position === 'after' ? addForm.afterSeq + 1 : Number(total.value) + 1
+    page.value = Math.max(1, Math.ceil(insertedSeq / PAGE_SIZE))
+    await loadChunks() // 越界时由 loadChunks 内钳制回末页（防线）
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '新增失败')
   } finally {
@@ -189,6 +202,10 @@ const emptyText = computed(() => {
 })
 
 onMounted(async () => {
+  // 支持 URL 直达指定页（?page=N，M2-007 反馈的翻页方式）：非法值回落第 1 页，
+  // 越界值由 loadChunks 内钳制回末页
+  const q = Number(route.query.page)
+  page.value = Number.isFinite(q) && q >= 1 ? Math.floor(q) : 1
   await Promise.all([loadDoc(), loadChunks()])
 })
 </script>

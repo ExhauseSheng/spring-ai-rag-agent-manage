@@ -15,3 +15,6 @@ dist/
 
 # sdd workspace
 .superpowers/
+
+# M2 本地文件存储运行时目录（LocalDiskStorageService baseDir，禁止入库）
+spring-ai-rag-agent-manage-admin/data/
