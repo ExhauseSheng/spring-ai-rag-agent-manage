@@ -195,6 +195,15 @@ function gotoDocuments(row: KbView) {
   router.push(`/knowledge/${row.id}/documents`)
 }
 
+// M3 入口：召回测试（按授权可用）与问答配置（管理员编辑/普通用户只读）
+function gotoRecall(row: KbView) {
+  router.push(`/knowledge/${row.id}/recall-test`)
+}
+
+function gotoChatConfig(row: KbView) {
+  router.push(`/knowledge/${row.id}/chat-config`)
+}
+
 onMounted(load)
 </script>
 
@@ -227,9 +236,12 @@ onMounted(load)
         <el-table-column label="创建时间" width="180">
           <template #default="{ row }">{{ (row.createdAt || '').replace('T', ' ').slice(0, 19) }}</template>
         </el-table-column>
-        <el-table-column label="操作" :width="userStore.isAdmin() ? 300 : 100" align="center">
+        <el-table-column label="操作" :width="userStore.isAdmin() ? 420 : 220" align="center">
           <template #default="{ row }">
             <el-button link type="primary" @click="gotoDocuments(row)">查看</el-button>
+            <!-- M3：召回测试按授权可用；问答配置普通用户只读页 -->
+            <el-button link type="success" @click="gotoRecall(row)">召回测试</el-button>
+            <el-button link type="info" @click="gotoChatConfig(row)">问答配置</el-button>
             <template v-if="userStore.isAdmin()">
               <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
               <el-button link type="warning" @click="openAuth(row)">授权</el-button>

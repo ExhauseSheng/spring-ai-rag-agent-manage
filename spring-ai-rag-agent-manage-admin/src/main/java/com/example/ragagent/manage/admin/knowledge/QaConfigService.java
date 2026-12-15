@@ -1,0 +1,192 @@
+package com.example.ragagent.manage.admin.knowledge;
+
+import java.math.BigDecimal;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+
+import com.example.ragagent.manage.admin.common.BizException;
+import com.example.ragagent.manage.admin.knowledge.dto.QaConfigUpdateRequest;
+import com.example.ragagent.manage.admin.knowledge.dto.QaConfigView;
+import com.example.ragagent.manage.admin.knowledge.entity.KbQaConfig;
+import com.example.ragagent.manage.admin.user.entity.SysUser;
+import com.example.ragagent.manage.admin.user.UserMapper;
+
+/**
+ * 问答配置读写（排期 M3 #3；功能设计 4.5；接口契约 #14）。
+ *
+ * <p>五项配置：系统提示词 / TopN / 相似度阈值 / 引用开关 / 拒答开关。
+ * 已拍板决策：引用开关允许管理员关（默认开）；<b>拒答开关 P0 强制开</b>——
+ * 界面置灰，接口层拒绝写 false（curl 强改同样被拒）。</p>
+ *
+ * <p>每库一行（kb_qa_config），无行时读返回内置默认（懒创建）；
+ * 保存即生效——所有读取直查库、不设缓存。</p>
+ */
+@Service
+public class QaConfigService {
+
+    private static final Logger log = LoggerFactory.getLogger(QaConfigService.class);
+
+    /** 功能设计 4.5 默认模板（"恢复默认"数据源；经 QaConfigView 下发前端）。 */
+    public static final String DEFAULT_SYSTEM_PROMPT =
+            "你是一个企业知识库问答助手。仅依据用户提供的知识分段回答问题；\n"
+                    + "- 答案中的关键结论用 [数字] 标注引用序号\n"
+                    + "- 知识分段不足以回答时，明确回复\"知识库中未找到相关内容\"，不得编造\n"
+                    + "- 使用与用户提问相同的语言回答";
+
+    private static final int DEFAULT_TOP_N = 5;
+    private static final double DEFAULT_THRESHOLD = 0.50;
+    private static final int MAX_TOP_N = 20;
+    /** 提示词长度上限（防滥用；功能设计未规定，取宽松值）。 */
+    private static final int MAX_PROMPT_LENGTH = 5000;
+
+    private final KbQaConfigMapper configMapper;
+    private final KnowledgeBaseMapper kbMapper;
+    private final UserMapper userMapper;
+    private final JdbcTemplate jdbc;
+
+    public QaConfigService(KbQaConfigMapper configMapper, KnowledgeBaseMapper kbMapper,
+                           UserMapper userMapper, JdbcTemplate jdbc) {
+        this.configMapper = configMapper;
+        this.kbMapper = kbMapper;
+        this.userMapper = userMapper;
+        this.jdbc = jdbc;
+    }
+
+    /** 生效参数快照（召回测试/问答共用；无配置行回落内置默认）。 */
+    public record Effective(int topN, double threshold) {
+    }
+
+    // ===== 读 =====
+
+    /** 读配置（按授权：管理员短路，普通用户须有库授权——只读页数据源）。 */
+    public QaConfigView get(Long kbId) {
+        requireVisible(kbId);
+        return view(configMapper.selectById(kbId));
+    }
+
+    /**
+     * 召回/问答取生效参数（<b>不做权限校验</b>——调用方已校验，避免重复查授权表）。
+     * 保存即生效：每次直查库，无缓存。
+     */
+    public Effective effective(Long kbId) {
+        KbQaConfig row = configMapper.selectById(kbId);
+        if (row == null) {
+            return new Effective(DEFAULT_TOP_N, DEFAULT_THRESHOLD);
+        }
+        return new Effective(row.getTopN(), row.getSimilarityThreshold().doubleValue());
+    }
+
+    // ===== 写（仅管理员，Controller @PreAuthorize 兜底） =====
+
+    /** 保存配置（upsert）；拒答开关强制开、越界参数拒绝。 */
+    public QaConfigView update(Long kbId, QaConfigUpdateRequest req) {
+        if (kbMapper.selectById(kbId) == null) {
+            throw new BizException(404, "知识库不存在");
+        }
+        // 拒答开关接口层强制开（已拍板决策 2：界面置灰 + curl 强改被拒的后端防线）
+        if (Boolean.FALSE.equals(req.refusalEnabled())) {
+            throw new BizException(400, "拒答开关强制开启，不可关闭");
+        }
+        validate(req);
+
+        KbQaConfig row = configMapper.selectById(kbId);
+        boolean created = row == null;
+        if (created) {
+            row = new KbQaConfig();
+            row.setKbId(kbId);
+            row.setRefusalEnabled(1); // 恒开
+        }
+        row.setSystemPrompt(req.systemPrompt().strip());
+        row.setTopN(req.topN());
+        row.setSimilarityThreshold(BigDecimal.valueOf(req.threshold()));
+        if (req.citationEnabled() != null) {
+            row.setCitationEnabled(req.citationEnabled() ? 1 : 0);
+        } else if (created) {
+            row.setCitationEnabled(1); // 默认开
+        }
+        row.setUpdatedBy(currentUid());
+        if (created) {
+            configMapper.insert(row);
+        } else {
+            configMapper.updateById(row);
+        }
+        log.info("问答配置保存 kbId={} topN={} threshold={} citation={}（{}）",
+                kbId, row.getTopN(), row.getSimilarityThreshold(), row.getCitationEnabled(),
+                created ? "新建" : "更新");
+        return view(configMapper.selectById(kbId));
+    }
+
+    // ===== 内部 =====
+
+    /** 越界校验（与召回测试临时参数同源口径；Service 是最终边界，全部规则在此兜底）。 */
+    private void validate(QaConfigUpdateRequest req) {
+        // M3-001 修复：空提示词校验下沉到 Service——DTO 上的 @NotBlank 只在 HTTP
+        // 入口（@Valid）生效，Service 被直调/被其他调用方复用时不经过注解校验；
+        // 且后续 strip() 传 null 会 NPE。文案与入口注解保持一致（"系统提示词不能为空"）。
+        if (req.systemPrompt() == null || req.systemPrompt().isBlank()) {
+            throw new BizException(400, "系统提示词不能为空");
+        }
+        if (req.topN() < 1 || req.topN() > MAX_TOP_N) {
+            throw new BizException(400, "TopN 需在 1~" + MAX_TOP_N + " 之间");
+        }
+        double t = req.threshold();
+        if (t < 0 || t > 1) {
+            throw new BizException(400, "相似度阈值需在 0~1 之间");
+        }
+        // 两位小数（功能设计 4.5 类型约定）；Double.toString 无精度噪声（0.5→"0.5"）
+        if (BigDecimal.valueOf(t).stripTrailingZeros().scale() > 2) {
+            throw new BizException(400, "相似度阈值最多保留两位小数");
+        }
+        if (req.systemPrompt().strip().length() > MAX_PROMPT_LENGTH) {
+            throw new BizException(400, "系统提示词最长 " + MAX_PROMPT_LENGTH + " 字");
+        }
+    }
+
+    private QaConfigView view(KbQaConfig row) {
+        if (row == null) {
+            return new QaConfigView(DEFAULT_SYSTEM_PROMPT, DEFAULT_TOP_N, DEFAULT_THRESHOLD,
+                    true, true, DEFAULT_SYSTEM_PROMPT);
+        }
+        return new QaConfigView(
+                row.getSystemPrompt(),
+                row.getTopN(),
+                row.getSimilarityThreshold().doubleValue(),
+                row.getCitationEnabled() != null && row.getCitationEnabled() == 1,
+                row.getRefusalEnabled() == null || row.getRefusalEnabled() == 1,
+                DEFAULT_SYSTEM_PROMPT);
+    }
+
+    /** 可见性（与文档/召回接口同语义）。 */
+    private void requireVisible(Long kbId) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        boolean isAdmin = auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        if (isAdmin) {
+            if (kbMapper.selectById(kbId) == null) {
+                throw new BizException(404, "知识库不存在");
+            }
+            return;
+        }
+        Long uid = auth == null ? null : (Long) auth.getPrincipal();
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM kb_authorization WHERE kb_id = ? AND user_id = ?",
+                Integer.class, kbId, uid);
+        if (n == null || n == 0) {
+            throw new BizException(403, "无权限");
+        }
+    }
+
+    private Long currentUid() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof Long uid)) {
+            return null;
+        }
+        SysUser u = userMapper.selectById(uid);
+        return u == null ? uid : u.getId();
+    }
+}

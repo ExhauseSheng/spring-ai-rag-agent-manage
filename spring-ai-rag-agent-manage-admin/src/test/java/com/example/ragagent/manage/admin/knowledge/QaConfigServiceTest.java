@@ -1,0 +1,115 @@
+package com.example.ragagent.manage.admin.knowledge;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import com.example.ragagent.manage.admin.common.BizException;
+import com.example.ragagent.manage.admin.knowledge.dto.QaConfigUpdateRequest;
+import com.example.ragagent.manage.admin.knowledge.dto.QaConfigView;
+import com.example.ragagent.manage.admin.knowledge.entity.KbQaConfig;
+import com.example.ragagent.manage.admin.knowledge.entity.KnowledgeBase;
+import com.example.ragagent.manage.admin.user.UserMapper;
+
+/**
+ * 问答配置边界单测（M3 工程验收配套：拒答强制开、TopN/阈值越界被拒）。
+ * 纯 Mockito，不起 Spring 上下文。
+ */
+class QaConfigServiceTest {
+
+    private static final Long KB_ID = 1L;
+
+    private KbQaConfigMapper configMapper;
+    private QaConfigService service;
+
+    @BeforeEach
+    void setUp() {
+        configMapper = mock(KbQaConfigMapper.class);
+        KnowledgeBaseMapper kbMapper = mock(KnowledgeBaseMapper.class);
+        UserMapper userMapper = mock(UserMapper.class);
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
+                1L, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+        when(kbMapper.selectById(KB_ID)).thenReturn(new KnowledgeBase());
+        when(configMapper.selectById(KB_ID)).thenReturn(null); // 无配置行（懒创建）
+
+        service = new QaConfigService(configMapper, kbMapper, userMapper, jdbc);
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static QaConfigUpdateRequest req(String prompt, Integer topN, Double threshold,
+                                             Boolean citation, Boolean refusal) {
+        return new QaConfigUpdateRequest(prompt, topN, threshold, citation, refusal);
+    }
+
+    @Test
+    void refusalSwitchCannotBeTurnedOff() {
+        // 已拍板决策 2：拒答强制开——curl/前端传 false 一律 400
+        assertThatThrownBy(() -> service.update(KB_ID, req("提示词", 5, 0.5, true, false)))
+                .isInstanceOf(BizException.class)
+                .hasMessageContaining("拒答开关强制开启");
+    }
+
+    @Test
+    void topNAndThresholdBoundsRejected() {
+        assertThatThrownBy(() -> service.update(KB_ID, req("p", 0, 0.5, true, null)))
+                .isInstanceOf(BizException.class).hasMessageContaining("1~20");
+        assertThatThrownBy(() -> service.update(KB_ID, req("p", 21, 0.5, true, null)))
+                .isInstanceOf(BizException.class).hasMessageContaining("1~20");
+        assertThatThrownBy(() -> service.update(KB_ID, req("p", 5, -0.01, true, null)))
+                .isInstanceOf(BizException.class).hasMessageContaining("0~1");
+        assertThatThrownBy(() -> service.update(KB_ID, req("p", 5, 1.5, true, null)))
+                .isInstanceOf(BizException.class).hasMessageContaining("0~1");
+        // 两位小数约定（功能设计 4.5）
+        assertThatThrownBy(() -> service.update(KB_ID, req("p", 5, 0.555, true, null)))
+                .isInstanceOf(BizException.class).hasMessageContaining("两位小数");
+        // 空提示词
+        assertThatThrownBy(() -> service.update(KB_ID, req("   ", 5, 0.5, true, null)))
+                .isInstanceOf(BizException.class).hasMessageContaining("系统提示词");
+    }
+
+    @Test
+    void defaultsReturnedWhenNoConfigRow() {
+        QaConfigView view = service.get(KB_ID); // 无行 → 内置默认
+        assertThat(view.topN()).isEqualTo(5);
+        assertThat(view.threshold()).isEqualTo(0.50);
+        assertThat(view.citationEnabled()).isTrue();
+        assertThat(view.refusalEnabled()).isTrue(); // 强制开
+        assertThat(view.defaultSystemPrompt()).isNotBlank();
+        assertThat(view.systemPrompt()).isEqualTo(view.defaultSystemPrompt());
+    }
+
+    @Test
+    void effectiveFallsBackToDefaultsWithoutRow() {
+        QaConfigService.Effective e = service.effective(KB_ID);
+        assertThat(e.topN()).isEqualTo(5);
+        assertThat(e.threshold()).isEqualTo(0.50);
+
+        KbQaConfig row = new KbQaConfig();
+        row.setKbId(KB_ID);
+        row.setTopN(12);
+        row.setSimilarityThreshold(new BigDecimal("0.75"));
+        when(configMapper.selectById(KB_ID)).thenReturn(row);
+
+        QaConfigService.Effective e2 = service.effective(KB_ID);
+        assertThat(e2.topN()).isEqualTo(12);
+        assertThat(e2.threshold()).isEqualTo(0.75);
+    }
+}

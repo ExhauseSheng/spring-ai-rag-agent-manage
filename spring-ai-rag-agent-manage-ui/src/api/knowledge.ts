@@ -57,6 +57,37 @@ export function deleteKb(id: string): Promise<void> {
   return request<void>(`/api/knowledge-bases/${id}`, { method: 'DELETE' })
 }
 
+/** 问答配置（功能设计 4.5 五项；无配置行时后端返回内置默认） */
+export interface QaConfigView {
+  systemPrompt: string
+  topN: number
+  threshold: number
+  citationEnabled: boolean
+  /** P0 强制开，接口层拒绝改 false——前端置灰 */
+  refusalEnabled: boolean
+  /** 默认提示词模板（"恢复默认"按钮数据源，后端下发防漂移） */
+  defaultSystemPrompt: string
+}
+
+export function getQaConfig(kbId: string): Promise<QaConfigView> {
+  return request<QaConfigView>(`/api/knowledge-bases/${kbId}/qa-config`)
+}
+
+/** 写入不含 refusalEnabled（强制开，后端拒收 false；不传即保持开） */
+export interface QaConfigPayload {
+  systemPrompt: string
+  topN: number
+  threshold: number
+  citationEnabled: boolean
+}
+
+export function updateQaConfig(kbId: string, data: QaConfigPayload): Promise<QaConfigView> {
+  return request<QaConfigView>(`/api/knowledge-bases/${kbId}/qa-config`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  })
+}
+
 export function getAuthorizations(kbId: string): Promise<AuthorizedUserView[]> {
   return request<AuthorizedUserView[]>(`/api/knowledge-bases/${kbId}/authorizations`)
 }

@@ -36,11 +36,14 @@ public class ChunkService {
     private final DocumentChunkMapper chunkMapper;
     private final DocumentMapper documentMapper;
     private final JdbcTemplate jdbc;
+    private final VectorSyncService vectorSyncService;
 
-    public ChunkService(DocumentChunkMapper chunkMapper, DocumentMapper documentMapper, JdbcTemplate jdbc) {
+    public ChunkService(DocumentChunkMapper chunkMapper, DocumentMapper documentMapper, JdbcTemplate jdbc,
+                        VectorSyncService vectorSyncService) {
         this.chunkMapper = chunkMapper;
         this.documentMapper = documentMapper;
         this.jdbc = jdbc;
+        this.vectorSyncService = vectorSyncService;
     }
 
     // ===== 列表 =====
@@ -76,13 +79,19 @@ public class ChunkService {
 
     // ===== 编辑 =====
 
-    /** 编辑分段：保存即生效（直接覆盖，P0 不做版本），≤2000 字。 */
+    /** 编辑分段：保存即生效（直接覆盖，P0 不做版本），≤2000 字；同步重写向量（召回立即生效）。 */
     @Transactional
     public ChunkView update(Long chunkId, String content) {
         DocumentChunk chunk = requireChunk(chunkId);
         chunk.setContent(validateContent(content));
         chunk.setCharCount(chunk.getContent().length());
         chunkMapper.updateById(chunk);
+        // M3：编辑即生效于召回（功能设计 4.3）——重嵌该分段向量；
+        // Ollama 停机时内容仍保存成功，向量置 0 待补刷（失败隔离，不回抛）
+        KbDocument doc = documentMapper.selectById(chunk.getDocId());
+        if (doc != null) {
+            vectorSyncService.upsertChunk(doc.getKbId(), chunk.getDocId(), chunk.getId());
+        }
         return ChunkView.from(chunk);
     }
 
@@ -108,6 +117,8 @@ public class ChunkService {
         chunk.setSeq(afterSeq == null ? Integer.MAX_VALUE : afterSeq);
         chunkMapper.insert(chunk);
         resequence(docId);
+        // M3：新增分段立即可被召回（失败隔离，向量失败仅置 0 待补刷）
+        vectorSyncService.upsertChunk(doc.getKbId(), docId, chunk.getId());
         return ChunkView.from(chunkMapper.selectById(chunk.getId()));
     }
 
@@ -123,6 +134,8 @@ public class ChunkService {
         }
         chunkMapper.deleteById(chunkId);
         resequence(chunk.getDocId());
+        // M3：删除分段后立即召回不到（失败残留由召回 DB 联查兜底过滤）
+        vectorSyncService.removeChunk(chunkId);
     }
 
     /**

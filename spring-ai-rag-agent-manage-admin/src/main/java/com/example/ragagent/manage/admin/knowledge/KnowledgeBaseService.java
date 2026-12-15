@@ -25,9 +25,12 @@ public class KnowledgeBaseService {
     private final KnowledgeBaseMapper kbMapper;
     private final JdbcTemplate jdbc;
     private final StorageService storageService;
+    private final com.example.ragagent.manage.admin.chunk.VectorSyncService vectorSyncService;
 
     public KnowledgeBaseService(KnowledgeBaseMapper kbMapper, JdbcTemplate jdbc,
-                                StorageService storageService) {
+                                StorageService storageService,
+                                com.example.ragagent.manage.admin.chunk.VectorSyncService vectorSyncService) {
+        this.vectorSyncService = vectorSyncService;
         this.kbMapper = kbMapper;
         this.jdbc = jdbc;
         this.storageService = storageService;
@@ -147,6 +150,9 @@ public class KnowledgeBaseService {
         jdbc.update("DELETE FROM document WHERE kb_id = ?", id);
         jdbc.update("DELETE FROM kb_authorization WHERE kb_id = ?", id);
         kbMapper.deleteById(id);
+
+        // M3：级联删知识库向量（按 kb_id 过滤；失败仅记日志，残留由召回 DB 联查兜底）
+        vectorSyncService.removeKb(id);
 
         // 存储对象删除放事务末尾尽力而为：失败仅孤儿文件（可人工清理），不回滚库删除
         for (String key : objectKeys) {

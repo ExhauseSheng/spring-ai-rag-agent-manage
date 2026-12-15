@@ -14,6 +14,7 @@ import com.example.ragagent.manage.admin.chunk.SplitChunk;
 import com.example.ragagent.manage.admin.chunk.SplitParams;
 import com.example.ragagent.manage.admin.chunk.SplitStrategyFactory;
 import com.example.ragagent.manage.admin.chunk.SplitStrategyType;
+import com.example.ragagent.manage.admin.chunk.VectorSyncService;
 import com.example.ragagent.manage.admin.document.DocumentChunkMapper;
 import com.example.ragagent.manage.admin.document.DocumentMapper;
 import com.example.ragagent.manage.admin.document.ParseStatus;
@@ -59,16 +60,19 @@ public class ParseTaskService {
     private final DocumentStructureParser structureParser;
     private final SplitStrategyFactory strategyFactory;
     private final TransactionTemplate txTemplate;
+    private final VectorSyncService vectorSyncService;
 
     public ParseTaskService(DocumentMapper documentMapper, DocumentChunkMapper chunkMapper,
                             StorageService storageService, DocumentStructureParser structureParser,
-                            SplitStrategyFactory strategyFactory, TransactionTemplate txTemplate) {
+                            SplitStrategyFactory strategyFactory, TransactionTemplate txTemplate,
+                            VectorSyncService vectorSyncService) {
         this.documentMapper = documentMapper;
         this.chunkMapper = chunkMapper;
         this.storageService = storageService;
         this.structureParser = structureParser;
         this.strategyFactory = strategyFactory;
         this.txTemplate = txTemplate;
+        this.vectorSyncService = vectorSyncService;
     }
 
     /**
@@ -123,6 +127,10 @@ public class ParseTaskService {
             synchronized (chunkWriteLock) {
                 txTemplate.executeWithoutResult(status -> replaceChunksAndComplete(docId, parsed, chunks));
             }
+            // ⑤ (M3) 分段向量化：事务提交后写 Milvus——放在锁外（Ollama 网络耗时
+            // 不占用分段写入串行锁）。失败仅记日志、分段保持 embedded=0，
+            // 由启动补刷自愈；绝不回抛（否则顶层 catch 会把已 SUCCESS 的文档误置 FAILED）
+            vectorSyncService.syncAfterParse(doc.getKbId(), docId);
             log.info("解析完成 docId={} strategy={} chunks={} costMs={}",
                     docId, type, chunks.size(), System.currentTimeMillis() - begin);
         } catch (Exception e) {

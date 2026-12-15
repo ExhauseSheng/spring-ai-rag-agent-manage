@@ -20,6 +20,23 @@ spring:
       chat:
         options:
           model: "qwen3:8b"
+      # M3 向量化：embedding 始终走本机 Ollama qwen3-embedding:0.6b（1024 维），
+      # 与对话模型的 LLM_PROVIDER 开关无关（技术报告 §3.6/§3.11）
+      embedding:
+        options:
+          model: "qwen3-embedding:0.6b"
+    # M3 向量库：Milvus 单集合 + 元数据过滤（技术报告 §3.6，V4 验证项）
+    # initialize-schema=true 启动时自动建集合（1024 维 COSINE IVF_FLAT）
+    vectorstore:
+      milvus:
+        client:
+          host: localhost
+          port: 19530
+        collection-name: kb_chunks
+        embedding-dimension: 1024   # = qwen3-embedding:0.6b 实测维度（Milvus 硬约束）
+        initialize-schema: true
+        index-type: ivf-flat
+        metric-type: cosine
 
 # 文件存储（技术报告 §3.3）：接口抽象 + MinIO 主实现 + 本地磁盘兜底。
 # MinIO 部署前（当前阶段）local profile 用 type=local；MinIO 就绪后改 minio 即可，代码零改动。

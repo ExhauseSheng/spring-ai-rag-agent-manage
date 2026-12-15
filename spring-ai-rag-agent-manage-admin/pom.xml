@@ -23,6 +23,13 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-ollama</artifactId>
         </dependency>
+        <!-- ===== M3：向量存储（技术报告 §3.6，V4 验证项） ===== -->
+        <!-- Milvus 向量库 starter：单集合 kb_chunks + 元数据过滤（kb_id/doc_id），
+             1024 维 = qwen3-embedding:0.6b 实测维度；版本由 spring-ai-bom 托管 -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-vector-store-milvus</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>

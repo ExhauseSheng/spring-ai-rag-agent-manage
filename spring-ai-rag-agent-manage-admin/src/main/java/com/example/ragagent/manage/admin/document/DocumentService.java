@@ -24,6 +24,7 @@ import org.springframework.dao.DataAccessException;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.example.ragagent.manage.admin.chunk.SplitParams;
+import com.example.ragagent.manage.admin.chunk.VectorSyncService;
 import com.example.ragagent.manage.admin.common.BizException;
 import com.example.ragagent.manage.admin.document.dto.DocView;
 import com.example.ragagent.manage.admin.document.entity.DocumentChunk;
@@ -66,10 +67,12 @@ public class DocumentService {
     private final JdbcTemplate jdbc;
     private final StorageService storageService;
     private final ParseTaskService parseTaskService;
+    private final VectorSyncService vectorSyncService;
 
     public DocumentService(DocumentMapper documentMapper, DocumentChunkMapper chunkMapper,
                            KnowledgeBaseMapper kbMapper, UserMapper userMapper, JdbcTemplate jdbc,
-                           StorageService storageService, ParseTaskService parseTaskService) {
+                           StorageService storageService, ParseTaskService parseTaskService,
+                           VectorSyncService vectorSyncService) {
         this.documentMapper = documentMapper;
         this.chunkMapper = chunkMapper;
         this.kbMapper = kbMapper;
@@ -77,6 +80,7 @@ public class DocumentService {
         this.jdbc = jdbc;
         this.storageService = storageService;
         this.parseTaskService = parseTaskService;
+        this.vectorSyncService = vectorSyncService;
     }
 
     // ===== 上传 =====
@@ -251,6 +255,9 @@ public class DocumentService {
         }
         // 文档行已删（同事务），级联删分段；存储对象删除放最后尽力而为（失败只记不阻断，避免孤儿记录不可再删）
         chunkMapper.delete(new LambdaQueryWrapper<DocumentChunk>().eq(DocumentChunk::getDocId, docId));
+        // M3：删除文档后立即召回不到——按 doc_id 过滤删向量（失败仅记日志，
+        // 残留向量由召回侧 DB 联查兜底过滤，不会展示已删内容）
+        vectorSyncService.removeDoc(docId);
         if (doc.getStoredPath() != null && !doc.getStoredPath().isBlank()) {
             try {
                 storageService.delete(doc.getStoredPath());

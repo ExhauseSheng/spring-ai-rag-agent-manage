@@ -39,6 +39,20 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '分段管理' },
       },
       {
+        // 召回测试（M3，功能设计 4.4 路由约定，按授权）
+        path: 'knowledge/:id/recall-test',
+        name: 'recall-test',
+        component: () => import('@/views/knowledge/RecallTestView.vue'),
+        meta: { title: '召回测试' },
+      },
+      {
+        // 问答配置（M3，功能设计 4.5 路由约定：仅管理员可编辑，普通用户只读）
+        path: 'knowledge/:id/chat-config',
+        name: 'chat-config',
+        component: () => import('@/views/knowledge/QaConfigView.vue'),
+        meta: { title: '问答配置' },
+      },
+      {
         path: 'chat-test',
         name: 'chat-test',
         component: () => import('@/views/ChatTestView.vue'),
