@@ -17,6 +17,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.example.ragagent.manage.admin.document.DocumentChunkMapper;
 import com.example.ragagent.manage.admin.document.entity.DocumentChunk;
@@ -66,6 +68,12 @@ public class VectorSyncService {
      *                        兜底虽能过滤展示，但会挤占 TopN 名额）
      */
     public void syncAfterParse(Long kbId, Long docId) {
+        // 已在解析事务提交后调用（无事务 → 立即执行）；若未来被放进事务内，
+        // 统一调度到提交后，避免"DB 回滚但向量已写"的外部状态分歧
+        afterCommit(() -> doSyncAfterParse(kbId, docId));
+    }
+
+    private void doSyncAfterParse(Long kbId, Long docId) {
         try {
             List<DocumentChunk> chunks = chunkMapper.selectList(
                     new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<DocumentChunk>()
@@ -90,6 +98,11 @@ public class VectorSyncService {
 
     /** 编辑/新增单分段：先删同 id 旧向量再写入（内容保存即生效于召回）。 */
     public void upsertChunk(Long kbId, Long docId, Long chunkId) {
+        // 与其他写方法一致：事务内调用时延迟到提交后执行（ChunkService.update/create 均 @Transactional）
+        afterCommit(() -> doUpsertChunk(kbId, docId, chunkId));
+    }
+
+    private void doUpsertChunk(Long kbId, Long docId, Long chunkId) {
         try {
             DocumentChunk chunk = chunkMapper.selectById(chunkId);
             if (chunk == null) {
@@ -113,6 +126,10 @@ public class VectorSyncService {
 
     /** 删除单分段：同步删向量（失败仅记日志，召回侧以 DB 联查兜底过滤）。 */
     public void removeChunk(Long chunkId) {
+        afterCommit(() -> doRemoveChunk(chunkId));
+    }
+
+    private void doRemoveChunk(Long chunkId) {
         try {
             vectorStore.delete(List.of(String.valueOf(chunkId)));
         } catch (Exception e) {
@@ -123,6 +140,10 @@ public class VectorSyncService {
 
     /** 删除文档：按 doc_id 过滤删除其全部向量。 */
     public void removeDoc(Long docId) {
+        afterCommit(() -> doRemoveDoc(docId));
+    }
+
+    private void doRemoveDoc(Long docId) {
         try {
             vectorStore.delete(eq("doc_id", String.valueOf(docId)));
         } catch (Exception e) {
@@ -133,6 +154,10 @@ public class VectorSyncService {
 
     /** 删除知识库：按 kb_id 过滤删除其全部向量（KnowledgeBaseService 级联调用）。 */
     public void removeKb(Long kbId) {
+        afterCommit(() -> doRemoveKb(kbId));
+    }
+
+    private void doRemoveKb(Long kbId) {
         try {
             vectorStore.delete(eq("kb_id", String.valueOf(kbId)));
         } catch (Exception e) {
@@ -248,6 +273,30 @@ public class VectorSyncService {
 
     private static Filter.Expression eq(String key, String value) {
         return new FilterExpressionBuilder().eq(key, value).build();
+    }
+
+    /**
+     * 事务安全调度（安全审查修复）：Milvus 是外部存储，**无法随 DB 事务回滚**——
+     * 若在 @Transactional 内直接删/写向量，DB 回滚后向量已变更，形成永久分歧
+     * （删除场景最严重：chunks 因回滚仍存在但向量已删，且其 embedded=1 不会被
+     * 启动补刷重试，只能人工重解析修复）。
+     *
+     * <p>因此统一登记到"事务提交成功后"执行（afterCommit 同步回调，仍在请求线程内，
+     * 毫秒级延迟不影响"删除/编辑立即生效于召回"的验收语义——召回侧另有 DB 联查
+     * 兜底：已删分段即便向量暂在也不会被展示）；无事务上下文（如解析任务提交后、
+     * 启动补刷）则立即执行。</p>
+     */
+    private static void afterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     /** 供召回层复用的过滤表达式构造（kb 维度检索）。 */

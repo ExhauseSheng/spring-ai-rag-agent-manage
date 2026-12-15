@@ -149,9 +149,13 @@ public class KnowledgeBaseService {
                 + "(SELECT id FROM document WHERE kb_id = ?)", id);
         jdbc.update("DELETE FROM document WHERE kb_id = ?", id);
         jdbc.update("DELETE FROM kb_authorization WHERE kb_id = ?", id);
+        // 安全审查修复：问答配置表（V4 kb_qa_config）同事务级联删除——
+        // 否则删库后遗留孤儿配置行（kb_qa_config 无外键，DB 不会自动级联）
+        jdbc.update("DELETE FROM kb_qa_config WHERE kb_id = ?", id);
         kbMapper.deleteById(id);
 
         // M3：级联删知识库向量（按 kb_id 过滤；失败仅记日志，残留由召回 DB 联查兜底）
+        // 注意：VectorSyncService 内部已登记"事务提交后才执行"（见 afterCommit 注释）
         vectorSyncService.removeKb(id);
 
         // 存储对象删除放事务末尾尽力而为：失败仅孤儿文件（可人工清理），不回滚库删除
