@@ -3,6 +3,8 @@ package com.example.ragagent.manage.admin.common;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.RedisSystemException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
@@ -87,6 +89,16 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Result<Void>> handleMultipart(MultipartException e) {
         return ResponseEntity.badRequest()
                 .body(Result.error(400, "缺少上传文件（请使用 multipart/form-data 提交）"));
+    }
+
+    /**
+     * Redis 故障兜底 → 503（fail-closed）：验证码/限流/黑名单任一 Redis 操作失败时
+     * 绝不跳过验证码放行（登录链路已在 Service/Controller 层显式包装，此处为兜底）。
+     */
+    @ExceptionHandler({RedisConnectionFailureException.class, RedisSystemException.class})
+    public ResponseEntity<Result<Void>> handleRedisFailure(Exception e) {
+        log.error("Redis unavailable", e);
+        return ResponseEntity.status(503).body(Result.error(503, "登录服务暂不可用，请稍后重试"));
     }
 
     /**

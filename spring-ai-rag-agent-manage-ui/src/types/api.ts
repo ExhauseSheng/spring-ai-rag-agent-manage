@@ -18,3 +18,11 @@ export interface LoginResponse {
   token: string
   user: UserView
 }
+
+/** GET /api/auth/captcha 响应（不含答案） */
+export interface CaptchaView {
+  captchaId: string
+  image: string
+  expiresIn: number
+  length: number
+}

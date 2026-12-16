@@ -26,8 +26,8 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
-  async function login(name: string, password: string) {
-    const data = await apiLogin(name, password)
+  async function login(name: string, password: string, captchaId: string, captchaCode: string) {
+    const data = await apiLogin(name, password, captchaId, captchaCode)
     token.value = data.token
     user.value = data.user
     setToken(data.token)

@@ -53,10 +53,11 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '问答配置' },
       },
       {
-        path: 'chat-test',
-        name: 'chat-test',
-        component: () => import('@/views/ChatTestView.vue'),
-        meta: { title: '问答测试' },
+        // M4：对话页（功能设计 3.1 路由约定 /chat；按授权，库下拉只列可见库）
+        path: 'chat',
+        name: 'chat',
+        component: () => import('@/views/ChatView.vue'),
+        meta: { title: '智能问答' },
       },
       {
         path: 'system/users',

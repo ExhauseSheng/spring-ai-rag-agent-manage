@@ -1,10 +1,19 @@
 import { request } from '@/api/http'
-import type { LoginResponse, UserView } from '@/types/api'
+import type { CaptchaView, LoginResponse, UserView } from '@/types/api'
 
-export function login(username: string, password: string): Promise<LoginResponse> {
+export function getCaptcha(): Promise<CaptchaView> {
+  return request<CaptchaView>('/api/auth/captcha')
+}
+
+export function login(
+  username: string,
+  password: string,
+  captchaId: string,
+  captchaCode: string,
+): Promise<LoginResponse> {
   return request<LoginResponse>('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, captchaId, captchaCode }),
   })
 }
 

@@ -25,7 +25,8 @@ public class AuthController {
 
     @PostMapping("/login")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        return Result.ok(authService.login(request.username(), request.password()));
+        return Result.ok(authService.login(request.username(), request.password(),
+                request.captchaId(), request.captchaCode()));
     }
 
     @PostMapping("/logout")

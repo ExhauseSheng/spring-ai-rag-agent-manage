@@ -61,6 +61,14 @@ public class QaConfigService {
     public record Effective(int topN, double threshold) {
     }
 
+    /**
+     * 问答全量生效快照（M4 编排需要提示词/引用开关/拒答开关）；
+     * 与 {@link #effective} 一样不做权限校验（调用方已校验），拒答恒为强制开。
+     */
+    public record Full(String systemPrompt, int topN, double threshold,
+                       boolean citationEnabled, boolean refusalEnabled) {
+    }
+
     // ===== 读 =====
 
     /** 读配置（按授权：管理员短路，普通用户须有库授权——只读页数据源）。 */
@@ -79,6 +87,13 @@ public class QaConfigService {
             return new Effective(DEFAULT_TOP_N, DEFAULT_THRESHOLD);
         }
         return new Effective(row.getTopN(), row.getSimilarityThreshold().doubleValue());
+    }
+
+    /** 问答编排用全量生效快照（无配置行回落默认；拒答开关恒定 true——P0 强制开）。 */
+    public Full effectiveFull(Long kbId) {
+        QaConfigView view = view(configMapper.selectById(kbId));
+        return new Full(view.systemPrompt(), view.topN(), view.threshold(),
+                view.citationEnabled(), view.refusalEnabled());
     }
 
     // ===== 写（仅管理员，Controller @PreAuthorize 兜底） =====

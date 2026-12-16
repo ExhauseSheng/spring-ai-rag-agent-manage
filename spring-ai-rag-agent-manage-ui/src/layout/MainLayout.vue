@@ -18,7 +18,7 @@ const menuItems = computed<MenuItem[]>(() => {
   const items: MenuItem[] = [
     { index: '/', title: '首页', icon: 'HomeFilled' },
     { index: '/knowledge', title: '知识库管理', icon: 'Collection' },
-    { index: '/chat-test', title: '问答测试', icon: 'ChatDotRound' },
+    { index: '/chat', title: '智能问答', icon: 'ChatDotRound' },
   ]
   if (userStore.isAdmin()) {
     items.push({ index: '/system/users', title: '用户管理', icon: 'User' })

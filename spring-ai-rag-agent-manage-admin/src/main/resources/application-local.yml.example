@@ -18,6 +18,22 @@ app:
     jwt-secret: change-me-to-a-random-32+-byte-secret-in-real-env
     token-ttl: 24h
     default-password: admin123
+    # 验证码登录开关默认走 application.yml（enabled=true），生产勿关闭；
+    # 仅测试/应急回滚可临时置 false（关闭后旧请求体 {username,password} 可登录）。
+    # 如需本地调参可取消下方注释覆盖默认值：
+    # captcha:
+    #   enabled: true
+    #   ttl: 120s
+    #   length: 4
+    #   issue-limit-per-minute: 20
+    # login-rate-limit:
+    #   enabled: true
+    #   max-failures-per-ip: 30
+    #   ip-window: 10m
+    #   ip-block: 10m
+    #   max-failures-per-username: 10
+    #   username-window: 10m
+    #   username-block: 15m
   # M2 文档存储：MinIO 部署前用 local 磁盘兜底；MinIO 就绪后删掉此段（回默认 minio）
   # 并配置 MINIO_ENDPOINT / MINIO_ACCESS_KEY / MINIO_SECRET_KEY 环境变量
   storage:

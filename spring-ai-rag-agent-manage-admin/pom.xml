@@ -30,6 +30,26 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-vector-store-milvus</artifactId>
         </dependency>
+        <!-- ===== M4：对话双模型共存 + 会话持久化（技术报告 §3.7 / 附录 A.2-C1） ===== -->
+        <!-- 对话方 A：DeepSeek（默认，LLM_PROVIDER=deepseek）——与下方 ollama 共存，
+             由 ChatModelConfig 的 @Primary 开关 Bean 二选一；Ollama starter 保留不动 -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-deepseek</artifactId>
+        </dependency>
+        <!-- 会话与上下文压缩：Session JDBC 持久化（MySQL 方言）+ ChatModelSummarizer
+             压缩套件（技术报告 §3.7.1；V8 冒烟验证项） -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-session-jdbc</artifactId>
+        </dependency>
+        <!-- ===== 验证码登录：服务端图形验证码（功能设计文档 §6.3 / 调研报告 §三） ===== -->
+        <!-- easy-captcha 生成 PNG 验证码，前端直接以 data URL 展示；答案只在服务端 Redis -->
+        <dependency>
+            <groupId>com.github.whvcse</groupId>
+            <artifactId>easy-captcha</artifactId>
+            <version>1.6.2</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>

@@ -15,16 +15,27 @@ spring:
       max-file-size: 50MB
       max-request-size: 550MB   # 10 × 50MB + 余量，避免请求级先于文件级报错
   ai:
+    # M4 对话/摘要模型开关（技术报告 §3.11 / 附录 A.2-C2）：
+    # 官方 chat 选择器与 app.llm.provider 同源（LLM_PROVIDER），只激活对应厂商的
+    # ChatModel 自动配置——消除双 Bean 歧义，且 LLM_PROVIDER=ollama 时不需要
+    # DeepSeek Key（A.2 环境前置要求）。向量 embedding 不受此开关影响（始终 Ollama）。
+    model:
+      chat: ${LLM_PROVIDER:deepseek}
+    # 对话方 A：DeepSeek（默认）；Key 走环境变量，不入库（application-local.yml 可覆盖）
+    deepseek:
+      api-key: ${DEEPSEEK_API_KEY:}
+      base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+      chat:
+        model: deepseek-chat
+        temperature: 0.3   # 问答/摘要用低温度，降低编造倾向（技术报告 §3.10）
     ollama:
       base-url: http://localhost:11434
       chat:
-        options:
-          model: "qwen3:8b"
+        model: "qwen3:8b"
       # M3 向量化：embedding 始终走本机 Ollama qwen3-embedding:0.6b（1024 维），
       # 与对话模型的 LLM_PROVIDER 开关无关（技术报告 §3.6/§3.11）
       embedding:
-        options:
-          model: "qwen3-embedding:0.6b"
+        model: "qwen3-embedding:0.6b"
     # M3 向量库：Milvus 单集合 + 元数据过滤（技术报告 §3.6，V4 验证项）
     # initialize-schema=true 启动时自动建集合（1024 维 COSINE IVF_FLAT）
     vectorstore:
@@ -37,10 +48,38 @@ spring:
         initialize-schema: true
         index-type: ivf-flat
         metric-type: cosine
+    # M4 会话持久化（技术报告 §3.7.4 / V8 验证项）：Session 表由 starter 自动建，
+    # 不进业务 Flyway（方言自动识别 MySQL）；历史消息全量事件溯源存储，
+    # 压缩只影响进 prompt 的内容、不影响落库全量（前端刷新回显完整历史）。
+    session:
+      repository:
+        jdbc:
+          # 注意：该属性类型是 DatabaseInitializationMode（always/embedded/never），非布尔。
+          # always = 启动时建 Session 表（MySQL 方言自动识别）
+          initialize-schema: always
 
 # 文件存储（技术报告 §3.3）：接口抽象 + MinIO 主实现 + 本地磁盘兜底。
 # MinIO 部署前（当前阶段）local profile 用 type=local；MinIO 就绪后改 minio 即可，代码零改动。
 app:
+  # M4 对话模型开关（与 spring.ai.model.chat 共用 LLM_PROVIDER 环境变量；
+  # ChatModelConfig 的 @Primary Bean 读此项做二选一与启动校验）
+  llm:
+    provider: ${LLM_PROVIDER:deepseek}      # deepseek（默认）| ollama
+  # 验证码登录（功能设计文档 §6.2）：生产默认开启；仅测试/应急回滚可关闭
+  auth:
+    captcha:
+      enabled: true
+      ttl: 120s
+      length: 4
+      issue-limit-per-minute: 20      # 每 IP 每分钟拉图上限（始终生效）
+    login-rate-limit:
+      enabled: true
+      max-failures-per-ip: 30
+      ip-window: 10m
+      ip-block: 10m
+      max-failures-per-username: 10
+      username-window: 10m
+      username-block: 15m
   storage:
     type: minio            # minio | local（local 兜底见 application-local.yml）
     minio:
