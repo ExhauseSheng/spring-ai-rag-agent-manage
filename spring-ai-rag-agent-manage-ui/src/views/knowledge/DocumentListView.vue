@@ -13,6 +13,7 @@ import {
 } from '@/api/documents'
 import { getKb, type KbView } from '@/api/knowledge'
 import { ApiError } from '@/api/http'
+import { useRequest } from '@/composables/useRequest'
 import { useUserStore } from '@/stores/user'
 
 /**
@@ -30,7 +31,9 @@ const isAdmin = computed(() => userStore.isAdmin())
 const kbId = computed(() => String(route.params.id ?? ''))
 const kb = ref<KbView | null>(null)
 const docs = ref<DocView[]>([])
-const loading = ref(false)
+
+// 列表加载统一走 useRequest；轮询用 run({silent}) 保持既有 4s 刷新时序
+const { loading, error, run } = useRequest(() => listDocuments(kbId.value))
 
 // ===== 轮询：仅当存在解析中文档时以 4s 间隔刷新（功能设计 4.2：3~5s 直至终态）=====
 let pollTimer: number | null = null
@@ -55,17 +58,12 @@ function stopPolling() {
 }
 
 async function loadDocs(silent = false) {
-  if (!silent) loading.value = true
-  try {
-    docs.value = await listDocuments(kbId.value)
-    // 列表变化后维持轮询状态（有解析中则继续）
-    if (hasParsing.value) startPolling()
-    else stopPolling()
-  } catch (e) {
-    if (!silent) ElMessage.error(e instanceof ApiError ? e.message : '加载失败')
-  } finally {
-    if (!silent) loading.value = false
-  }
+  const data = await run({ silent })
+  if (data === undefined) return
+  docs.value = data
+  // 列表变化后维持轮询状态（有解析中则继续）——原时序不变
+  if (hasParsing.value) startPolling()
+  else stopPolling()
 }
 
 async function loadKb() {
@@ -303,6 +301,12 @@ onUnmounted(stopPolling)
     </div>
 
     <el-card shadow="never">
+      <el-alert v-if="error" type="error" :closable="false" show-icon class="load-error">
+        <template #title>
+          <span>加载失败：{{ error }}</span>
+          <el-button link type="primary" @click="loadDocs()">重试</el-button>
+        </template>
+      </el-alert>
       <el-table :data="docs" border stripe v-loading="loading">
         <el-table-column prop="filename" label="文件名" min-width="200" show-overflow-tooltip />
         <el-table-column prop="ext" label="格式" width="80" align="center" />
@@ -480,5 +484,8 @@ onUnmounted(stopPolling)
   margin-left: 8px;
   color: #909399;
   font-size: 12px;
+}
+.load-error {
+  margin-bottom: 12px;
 }
 </style>

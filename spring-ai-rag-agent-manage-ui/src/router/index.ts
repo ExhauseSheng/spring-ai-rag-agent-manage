@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { getToken } from '@/api/http'
+import { useUserStore } from '@/stores/user'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -63,9 +64,16 @@ const routes: RouteRecordRaw[] = [
         path: 'system/users',
         name: 'system-users',
         component: () => import('@/views/system/UsersView.vue'),
-        meta: { title: '用户管理' },
+        meta: { title: '用户管理', requiresAdmin: true },
       },
     ],
+  },
+  {
+    // 403 页：需要登录（上方 token 守卫），但不要求 admin，避免死循环
+    path: '/403',
+    name: 'forbidden',
+    component: () => import('@/views/ForbiddenView.vue'),
+    meta: { title: '403' },
   },
   {
     path: '/:pathMatch(.*)*',
@@ -90,6 +98,10 @@ router.beforeEach((to) => {
   }
   if (to.name === 'login' && hasToken) {
     return { name: 'home' }
+  }
+  // 路由级权限：仅管理员页；普通用户跳 403（接口级 403 由 http.ts 兜底）
+  if (to.meta.requiresAdmin && !useUserStore().isAdmin()) {
+    return { name: 'forbidden', query: { from: to.fullPath } }
   }
   return true
 })

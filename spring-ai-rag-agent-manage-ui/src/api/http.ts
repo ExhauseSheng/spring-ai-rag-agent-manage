@@ -54,6 +54,14 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     }
     throw new ApiError(401, body.message || '登录已失效')
   }
+  if (body.code === 403) {
+    // 接口级 403 统一收口到 /403；已在 403 页不再跳，防循环
+    if (!location.pathname.startsWith('/403')) {
+      const from = encodeURIComponent(location.pathname + location.search)
+      location.href = `/403?from=${from}`
+    }
+    throw new ApiError(403, body.message || '无权限')
+  }
   if (body.code !== 0) {
     throw new ApiError(body.code, body.message || '请求失败')
   }

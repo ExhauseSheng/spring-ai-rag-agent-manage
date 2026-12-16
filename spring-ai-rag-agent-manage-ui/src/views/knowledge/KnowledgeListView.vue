@@ -20,6 +20,7 @@ import {
 } from '@/api/knowledge'
 import { listUsers } from '@/api/users'
 import { ApiError } from '@/api/http'
+import { useRequest } from '@/composables/useRequest'
 import { useUserStore } from '@/stores/user'
 import type { UserView } from '@/types/api'
 
@@ -27,7 +28,6 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const tableData = ref<KbView[]>([])
-const loading = ref(false)
 const search = ref('')
 
 // ---- 服务端分页 + 当前页多选（T3）----
@@ -36,6 +36,19 @@ const total = ref(0)
 const page = ref(1)
 const tableRef = ref<TableInstance>()
 const selectedIds = ref<string[]>([])
+
+// 列表加载统一走 useRequest；分页回退逻辑仍在本页 fetcher 内，保持原时序
+const { loading, error, run } = useRequest(async () => {
+  let data = await pageKbs(page.value, PAGE_SIZE, search.value)
+  // 末页必须按 total 计算（M4 契约断言；不得用 records.length 客户端推算）
+  total.value = Number(data.total) || 0
+  const maxPage = Math.max(1, Math.ceil(total.value / PAGE_SIZE))
+  if ((data.records?.length ?? 0) === 0 && total.value > 0 && page.value > maxPage) {
+    page.value = Math.max(1, Math.min(page.value - 1, maxPage))
+    data = await pageKbs(page.value, PAGE_SIZE, search.value)
+  }
+  return data
+})
 
 // ---- 新建/编辑 dialog ----
 const dialogVisible = ref(false)
@@ -87,26 +100,13 @@ const checkedUserIds = ref<string[]>([])
  * 杜绝"有数据却整页空白"（与 ChunkListView 的越界钳制同思路）。
  */
 async function load() {
-  loading.value = true
-  try {
-    let data = await pageKbs(page.value, PAGE_SIZE, search.value)
-    total.value = Number(data.total) || 0
-    tableData.value = data.records
-    const maxPage = Math.max(1, Math.ceil(total.value / PAGE_SIZE))
-    if (tableData.value.length === 0 && total.value > 0 && page.value > maxPage) {
-      page.value = Math.max(1, Math.min(page.value - 1, maxPage))
-      data = await pageKbs(page.value, PAGE_SIZE, search.value)
-      total.value = Number(data.total) || 0
-      tableData.value = data.records
-    }
-    // 全选只作用于当前页：每次换页/刷新都清空跨页残留 selection
-    selectedIds.value = []
-    tableRef.value?.clearSelection()
-  } catch (e) {
-    ElMessage.error(e instanceof ApiError ? e.message : '加载失败')
-  } finally {
-    loading.value = false
-  }
+  const data = await run()
+  if (!data) return
+  total.value = Number(data.total) || 0
+  tableData.value = data.records ?? []
+  // 全选只作用于当前页：每次换页/刷新都清空跨页残留 selection（原时序不变）
+  selectedIds.value = []
+  tableRef.value?.clearSelection()
 }
 
 function handleSearch() {
@@ -306,6 +306,12 @@ onMounted(load)
     </div>
 
     <el-card shadow="never">
+      <el-alert v-if="error" type="error" :closable="false" show-icon class="load-error">
+        <template #title>
+          <span>加载失败：{{ error }}</span>
+          <el-button link type="primary" @click="load">重试</el-button>
+        </template>
+      </el-alert>
       <el-table
         ref="tableRef"
         :data="tableData"
@@ -442,6 +448,9 @@ onMounted(load)
   margin-top: 16px;
   display: flex;
   justify-content: flex-end;
+}
+.load-error {
+  margin-bottom: 12px;
 }
 .auth-item {
   padding: 4px 0;

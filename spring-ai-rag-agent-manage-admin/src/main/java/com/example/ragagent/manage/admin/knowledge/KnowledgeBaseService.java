@@ -1,5 +1,6 @@
 package com.example.ragagent.manage.admin.knowledge;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,8 +40,10 @@ public class KnowledgeBaseService {
     }
 
     public List<KbView> list(boolean isAdmin, String search) {
+        // 可见范围统一走 KbVisibilityPolicy（M5-T2：规则只此一处）
+        KbVisibilityPolicy.Scope scope = KbVisibilityPolicy.scopeFor(isAdmin);
         List<KnowledgeBase> rows;
-        if (isAdmin) {
+        if (scope.admin()) {
             LambdaQueryWrapper<KnowledgeBase> qw = new LambdaQueryWrapper<>();
             if (search != null && !search.isBlank()) {
                 qw.like(KnowledgeBase::getName, search.trim());
@@ -48,16 +51,18 @@ public class KnowledgeBaseService {
             qw.orderByDesc(KnowledgeBase::getCreatedAt);
             rows = kbMapper.selectList(qw);
         } else {
-            Long uid = currentUid();
-            StringBuilder sql = new StringBuilder(
-                    "SELECT kb.* FROM knowledge_base kb JOIN kb_authorization a ON a.kb_id = kb.id AND a.user_id = ? ");
+            if (scope.uid() == null) {
+                return List.of();
+            }
+            List<Object> args = new ArrayList<>(KbVisibilityPolicy.visibleKbIdsArgs(scope));
+            StringBuilder sql = new StringBuilder("SELECT kb.* FROM knowledge_base kb WHERE kb.id IN (")
+                    .append(KbVisibilityPolicy.visibleKbIdsSql(scope)).append(") ");
             if (search != null && !search.isBlank()) {
-                sql.append("WHERE kb.name LIKE ? ");
+                sql.append("AND kb.name LIKE ? ");
+                args.add("%" + search.trim() + "%");
             }
             sql.append("ORDER BY kb.created_at DESC");
-            rows = search == null || search.isBlank()
-                    ? jdbc.query(sql.toString(), (rs, n) -> mapRow(rs), uid)
-                    : jdbc.query(sql.toString(), (rs, n) -> mapRow(rs), uid, "%" + search.trim() + "%");
+            rows = jdbc.query(sql.toString(), (rs, n) -> mapRow(rs), args.toArray());
         }
         // 批量统计文档数/分段数（M2 起为真实值；两条 GROUP BY 避免 N+1）
         Map<Long, Integer> docCounts = countByKb("SELECT kb_id, COUNT(*) FROM document GROUP BY kb_id");
@@ -92,14 +97,12 @@ public class KnowledgeBaseService {
         if (search != null && !search.isBlank()) {
             qw.like(KnowledgeBase::getName, search.trim());
         }
-        if (!isAdmin) {
-            Long uid = currentUid();
-            if (uid == null) {
+        KbVisibilityPolicy.Scope scope = KbVisibilityPolicy.scopeFor(isAdmin);
+        if (!scope.admin()) {
+            if (scope.uid() == null) {
                 return new KbPage(0, pageSize, current, List.of());
             }
-            // uid 来自认证上下文（Long），拼接安全；与全量列表的 JOIN 语义一致
-            qw.inSql(KnowledgeBase::getId,
-                    "SELECT kb_id FROM kb_authorization WHERE user_id = " + uid);
+            KbVisibilityPolicy.applyTo(qw, scope);
         }
         // created_at 为秒级：同秒建库时追加唯一键 id 兜底，保证分页排序稳定（AC4）
         qw.orderByDesc(KnowledgeBase::getCreatedAt).orderByDesc(KnowledgeBase::getId);
