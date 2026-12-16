@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowJs": true,
+    "esModuleInterop": true,
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "ac*.spec.ts",
+    "smoke.spec.ts",
+    "seed.setup.ts",
+    "warmup.setup.ts",
+    "support/**/*.ts"
+  ]
+}

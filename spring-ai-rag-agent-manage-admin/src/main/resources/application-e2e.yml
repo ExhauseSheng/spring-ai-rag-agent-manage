@@ -1,0 +1,42 @@
+# E2E 专用隔离环境（Playwright 自动拉起，禁止用于生产）
+# - 独立端口 8089：绝不占用/重启用户正在使用的 8088
+# - 独立数据库 / Redis DB / Milvus collection / 本地存储目录
+# - captcha=false + 限流=false：浏览器可自动化登录（仅 e2e）
+# - jwt-secret 为 e2e 专用值，与 local/test 隔离
+server:
+  port: 8089
+
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/spring_ai_rag_agent_manage_e2e?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: root
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: root
+      database: 2
+  ai:
+    vectorstore:
+      milvus:
+        # 与 8088 实例的 kb_chunks 隔离，避免 e2e 删除动作污染真实向量
+        collection-name: kb_chunks_e2e
+
+app:
+  auth:
+    jwt-secret: e2e-only-secret-key-0123456789abcdef0123456789abcdef
+    token-ttl: 24h
+    default-password: admin123
+    captcha:
+      enabled: false
+      # 拉图限流始终生效；e2e 放宽，避免 readiness/登录页/重试触发 429
+      issue-limit-per-minute: 200
+    login-rate-limit:
+      enabled: false
+  storage:
+    type: local
+    local:
+      base-dir: ./target/e2e-storage

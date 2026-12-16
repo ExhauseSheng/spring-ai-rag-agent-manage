@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
+  ElMessage,
+  ElMessageBox,
+  type FormInstance,
+  type FormRules,
+  type TableInstance,
+} from 'element-plus'
+import {
+  batchDeleteKbs,
   createKb,
   deleteKb,
   getAuthorizations,
-  listKbs,
+  pageKbs,
   saveAuthorizations,
   updateKb,
   type KbView,
@@ -22,6 +29,13 @@ const userStore = useUserStore()
 const tableData = ref<KbView[]>([])
 const loading = ref(false)
 const search = ref('')
+
+// ---- 服务端分页 + 当前页多选（T3）----
+const PAGE_SIZE = 20 // 功能设计 §2：每页 20 条
+const total = ref(0)
+const page = ref(1)
+const tableRef = ref<TableInstance>()
+const selectedIds = ref<string[]>([])
 
 // ---- 新建/编辑 dialog ----
 const dialogVisible = ref(false)
@@ -67,10 +81,27 @@ const allUsers = ref<UserView[]>([])
 // 授权勾选的 userId 同为雪花 Long，统一 string，避免圆整后保存到错误用户（M1-001）
 const checkedUserIds = ref<string[]>([])
 
+/**
+ * 加载当前页（服务端分页）。
+ * 删除后当前页可能已空：请求返回空 records 但 total>0 时回退到有效末页重载，
+ * 杜绝"有数据却整页空白"（与 ChunkListView 的越界钳制同思路）。
+ */
 async function load() {
   loading.value = true
   try {
-    tableData.value = await listKbs(search.value)
+    let data = await pageKbs(page.value, PAGE_SIZE, search.value)
+    total.value = Number(data.total) || 0
+    tableData.value = data.records
+    const maxPage = Math.max(1, Math.ceil(total.value / PAGE_SIZE))
+    if (tableData.value.length === 0 && total.value > 0 && page.value > maxPage) {
+      page.value = Math.max(1, Math.min(page.value - 1, maxPage))
+      data = await pageKbs(page.value, PAGE_SIZE, search.value)
+      total.value = Number(data.total) || 0
+      tableData.value = data.records
+    }
+    // 全选只作用于当前页：每次换页/刷新都清空跨页残留 selection
+    selectedIds.value = []
+    tableRef.value?.clearSelection()
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '加载失败')
   } finally {
@@ -79,7 +110,48 @@ async function load() {
 }
 
 function handleSearch() {
+  page.value = 1
   load()
+}
+
+function gotoPage(p: number) {
+  page.value = p
+  load()
+}
+
+function handleSelectionChange(rows: KbView[]) {
+  selectedIds.value = rows.map((row) => row.id)
+}
+
+/** 批量删除：确认框带选中数量；逐条尽力结果分别用 success/warning 反馈。 */
+async function handleBatchDelete() {
+  const count = selectedIds.value.length
+  if (count === 0) return
+  try {
+    await ElMessageBox.confirm(
+      `确认删除选中的 ${count} 个知识库？将同时删除其下全部授权、文档、分段与问答配置。`,
+      '批量删除知识库',
+      { type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  try {
+    const result = await batchDeleteKbs([...selectedIds.value])
+    if (result.failures.length === 0) {
+      ElMessage.success(`已删除 ${result.deleted} 个`)
+    } else {
+      const reasons = result.failures.map((f) => f.message).join('；')
+      ElMessage.warning(
+        `成功 ${result.deleted} / 失败 ${result.failures.length}：${reasons}`,
+      )
+    }
+    selectedIds.value = []
+    tableRef.value?.clearSelection()
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof ApiError ? e.message : '批量删除失败')
+  }
 }
 
 function openCreate() {
@@ -223,10 +295,27 @@ onMounted(load)
         </template>
       </el-input>
       <el-button v-if="userStore.isAdmin()" type="primary" @click="openCreate">新建知识库</el-button>
+      <el-button
+        v-if="userStore.isAdmin()"
+        type="danger"
+        :disabled="selectedIds.length === 0"
+        @click="handleBatchDelete"
+      >
+        批量删除{{ selectedIds.length > 0 ? `（${selectedIds.length}）` : '' }}
+      </el-button>
     </div>
 
     <el-card shadow="never">
-      <el-table :data="tableData" border stripe v-loading="loading">
+      <el-table
+        ref="tableRef"
+        :data="tableData"
+        border
+        stripe
+        row-key="id"
+        v-loading="loading"
+        @selection-change="handleSelectionChange"
+      >
+        <el-table-column v-if="userStore.isAdmin()" type="selection" width="48" />
         <el-table-column prop="name" label="知识库名称" min-width="160" />
         <el-table-column prop="description" label="描述" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">{{ row.description || '-' }}</template>
@@ -250,6 +339,17 @@ onMounted(load)
           </template>
         </el-table-column>
       </el-table>
+
+      <!-- 服务端分页：20/页；越界回退在 load() 内统一处理 -->
+      <div v-if="total > PAGE_SIZE" class="pager">
+        <el-pagination
+          layout="prev, pager, next, total"
+          :total="total"
+          :page-size="PAGE_SIZE"
+          :current-page="page"
+          @current-change="gotoPage"
+        />
+      </div>
     </el-card>
 
     <el-dialog
@@ -337,6 +437,11 @@ onMounted(load)
   margin-bottom: 16px;
   display: flex;
   gap: 12px;
+}
+.pager {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
 }
 .auth-item {
   padding: 4px 0;

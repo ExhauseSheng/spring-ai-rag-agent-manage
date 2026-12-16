@@ -10,7 +10,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.ragagent.manage.admin.common.BizException;
+import com.example.ragagent.manage.admin.knowledge.dto.KbPage;
 import com.example.ragagent.manage.admin.knowledge.dto.KbUpsertRequest;
 import com.example.ragagent.manage.admin.knowledge.dto.KbView;
 import com.example.ragagent.manage.admin.knowledge.entity.KnowledgeBase;
@@ -70,6 +72,81 @@ public class KnowledgeBaseService {
                         docCounts.getOrDefault(kb.getId(), 0),
                         chunkCounts.getOrDefault(kb.getId(), 0)))
                 .toList();
+    }
+
+    /**
+     * 知识库服务端分页（T3 口径 4：MP PaginationInnerInterceptor + 物理 LIMIT）。
+     *
+     * <p>保留上方 {@link #list(boolean, String)} 全量接口不变（ChatView 下拉仍在使用），
+     * 本方法仅供 {@code GET /api/knowledge-bases/page} 使用。权限过滤与全量列表同源：
+     * 管理员看全部；普通用户经 kb_authorization 子查询只看被授权库。</p>
+     *
+     * <p>total/size/current 出参用 {@link KbPage} 的 int 字段，规避全局 Long→String
+     * 序列化导致的分页器异常（M2-007/008）。</p>
+     */
+    public KbPage page(boolean isAdmin, String search, int page, int size) {
+        int current = Math.max(page, 1);
+        int pageSize = Math.min(Math.max(size, 1), 100);
+
+        LambdaQueryWrapper<KnowledgeBase> qw = new LambdaQueryWrapper<>();
+        if (search != null && !search.isBlank()) {
+            qw.like(KnowledgeBase::getName, search.trim());
+        }
+        if (!isAdmin) {
+            Long uid = currentUid();
+            if (uid == null) {
+                return new KbPage(0, pageSize, current, List.of());
+            }
+            // uid 来自认证上下文（Long），拼接安全；与全量列表的 JOIN 语义一致
+            qw.inSql(KnowledgeBase::getId,
+                    "SELECT kb_id FROM kb_authorization WHERE user_id = " + uid);
+        }
+        // created_at 为秒级：同秒建库时追加唯一键 id 兜底，保证分页排序稳定（AC4）
+        qw.orderByDesc(KnowledgeBase::getCreatedAt).orderByDesc(KnowledgeBase::getId);
+
+        Page<KnowledgeBase> mpPage = new Page<>(current, pageSize);
+        kbMapper.selectPage(mpPage, qw);
+        int total = (int) Math.min(mpPage.getTotal(), Integer.MAX_VALUE);
+        List<KnowledgeBase> rows = mpPage.getRecords();
+        if (rows.isEmpty()) {
+            return new KbPage(total, pageSize, current, List.of());
+        }
+
+        // 仅统计当前页数据，避免全表 GROUP BY（与全量列表的计数口径一致）
+        List<Long> ids = rows.stream().map(KnowledgeBase::getId).toList();
+        String placeholders = placeholders(ids.size());
+        Map<Long, Integer> docCounts = countByKbIds(
+                "SELECT kb_id, COUNT(*) FROM document WHERE kb_id IN (" + placeholders
+                        + ") GROUP BY kb_id", ids);
+        Map<Long, Integer> chunkCounts = countByKbIds(
+                "SELECT d.kb_id, COUNT(c.id) FROM document d "
+                        + "LEFT JOIN document_chunk c ON c.doc_id = d.id "
+                        + "WHERE d.kb_id IN (" + placeholders + ") GROUP BY d.kb_id", ids);
+        List<KbView> records = rows.stream()
+                .map(kb -> KbView.from(kb,
+                        docCounts.getOrDefault(kb.getId(), 0),
+                        chunkCounts.getOrDefault(kb.getId(), 0)))
+                .toList();
+        return new KbPage(total, pageSize, current, records);
+    }
+
+    private String placeholders(int n) {
+        StringBuilder sb = new StringBuilder(n * 2);
+        for (int i = 0; i < n; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append('?');
+        }
+        return sb.toString();
+    }
+
+    private Map<Long, Integer> countByKbIds(String sql, List<Long> ids) {
+        Map<Long, Integer> out = new HashMap<>();
+        jdbc.query(sql, rs -> {
+            out.put(rs.getLong(1), rs.getInt(2));
+        }, ids.toArray());
+        return out;
     }
 
     /**

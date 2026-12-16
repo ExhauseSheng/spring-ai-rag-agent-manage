@@ -29,6 +29,45 @@ export function listKbs(search?: string): Promise<KbView[]> {
   return request<KbView[]>(`/api/knowledge-bases${q}`)
 }
 
+/**
+ * 服务端分页（T3）：后端 MP 物理分页，total/size/current 显式转 int，
+ * 前端可安全参与 `total + 1` / `Math.ceil` 等算术（M2-007/008 教训）。
+ */
+export interface KbPage {
+  total: number
+  size: number
+  current: number
+  records: KbView[]
+}
+
+export function pageKbs(page: number, size: number, search?: string): Promise<KbPage> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) })
+  if (search && search.trim()) {
+    params.set('search', search.trim())
+  }
+  return request<KbPage>(`/api/knowledge-bases/page?${params.toString()}`)
+}
+
+/** 批量删除结果：逐条尽力，单条失败在 failures 中返回，整体仍 code=0（T3 口径 1）。 */
+export interface BatchDeleteFailure {
+  id: string
+  code: number
+  message: string
+}
+
+export interface BatchDeleteResult {
+  requested: number
+  deleted: number
+  failures: BatchDeleteFailure[]
+}
+
+export function batchDeleteKbs(ids: string[]): Promise<BatchDeleteResult> {
+  return request<BatchDeleteResult>('/api/knowledge-bases/batch-delete', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  })
+}
+
 /** 库详情（文档页面包屑 + 上传弹窗带出库默认策略用，按授权） */
 export function getKb(kbId: string): Promise<KbView> {
   return request<KbView>(`/api/knowledge-bases/${kbId}`)
