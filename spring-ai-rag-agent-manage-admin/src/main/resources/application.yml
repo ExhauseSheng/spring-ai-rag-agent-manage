@@ -72,6 +72,9 @@ app:
       ttl: 120s
       length: 4
       issue-limit-per-minute: 20      # 每 IP 每分钟拉图上限（始终生效）
+    # 安全审查备注（部署前提）：限流/封禁按 getRemoteAddr() 取客户端 IP。
+    # 若部署在反向代理之后，必须同时配置 server.forward-headers-strategy 与可信代理
+    # （否则所有请求的 IP 会塌缩为代理地址，形成全局误封）；直连部署（当前）无需改动。
     login-rate-limit:
       enabled: true
       max-failures-per-ip: 30

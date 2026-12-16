@@ -82,9 +82,12 @@ public class AuthService {
                 }
             }
 
-            // 3. 查用户（沿用原始 username，不改变既有查询语义）；不存在也跑假 BCrypt 拉平时序
+            // 3. 查用户（安全审查修复：与限流键统一用 normalize 后的身份——原实现限流按
+            //     小写/去空白计数、查库用原始输入，Unicode 变体（全角/大小写）可使限流键
+            //     与真实账号脱离，削弱按账号的失败封禁。表默认 utf8mb4 大小写不敏感排序，
+            //     归一后查询对既有账号语义不变）；不存在也跑假 BCrypt 拉平时序
             SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
-                    .eq(SysUser::getUsername, username));
+                    .eq(SysUser::getUsername, normalizedUser));
             if (user == null) {
                 passwordEncoder.matches(password, dummyHash);
                 rateLimitService.onCredentialFailure(normalizedUser, ip);

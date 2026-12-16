@@ -65,14 +65,22 @@ public class UserService {
 
     public UserView update(Long id, UserUpsertRequest request) {
         SysUser user = requireUser(id);
+        boolean roleChanged = false;
         if (request.role() != null) {
             validateRole(request.role());
+            // 安全审查修复（stale privilege）：角色变更立即吊销该用户全部已签发令牌——
+            // 否则已登录会话沿用旧角色直到过期（降权场景下旧 ADMIN 令牌仍可越权）。
+            // 与"停用踢下线"同一机制（Redis user_tokens:{uid} 清空）。
+            roleChanged = !request.role().equals(user.getRole());
             user.setRole(request.role());
         }
         if (request.nickname() != null) {
             user.setNickname(request.nickname());
         }
         userMapper.updateById(user);
+        if (roleChanged) {
+            blacklistService.kickAll(id);
+        }
         return UserView.from(user);
     }
 
@@ -80,6 +88,9 @@ public class UserService {
         SysUser user = requireUser(id);
         user.setPassword(passwordEncoder.encode(defaultPassword));
         userMapper.updateById(user);
+        // 安全审查修复：重置密码视为凭据失效事件，强制重新登录（吊销全部旧令牌），
+        // 防止已泄露令牌在改密后继续可用（与停用踢下线同机制）。
+        blacklistService.kickAll(id);
     }
 
     public void updateStatus(Long id, int status) {
