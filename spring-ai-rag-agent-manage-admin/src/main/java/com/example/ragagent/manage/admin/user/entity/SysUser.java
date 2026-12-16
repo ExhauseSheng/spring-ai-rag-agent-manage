@@ -18,6 +18,8 @@ public class SysUser {
     private Integer status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    /** 令牌版本号（V5 迁移）：凭据/权限失效事件时自增，JwtAuthFilter 比对旧令牌 */
+    private Long tokenEpoch;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -35,4 +37,6 @@ public class SysUser {
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public Long getTokenEpoch() { return tokenEpoch; }
+    public void setTokenEpoch(Long tokenEpoch) { this.tokenEpoch = tokenEpoch; }
 }
