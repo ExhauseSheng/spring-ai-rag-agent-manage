@@ -159,7 +159,12 @@ public class LoginRateLimitService {
         return "登录失败次数过多，请 " + minutes + " 分钟后再试";
     }
 
+    /** 登录身份归一（与 AuthService.normalize 完全一致：NFKC+trim+小写）。 */
     private static String normalize(String username) {
-        return username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
+        if (username == null) {
+            return "";
+        }
+        return java.text.Normalizer.normalize(username.trim(), java.text.Normalizer.Form.NFKC)
+                .toLowerCase(Locale.ROOT);
     }
 }

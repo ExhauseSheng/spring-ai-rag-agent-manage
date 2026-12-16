@@ -2,6 +2,8 @@ package com.example.ragagent.manage.admin.user;
 
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,6 +20,8 @@ import com.example.ragagent.manage.admin.user.entity.SysUser;
 
 @Service
 public class UserService {
+
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
@@ -45,6 +49,13 @@ public class UserService {
 
     public UserView create(UserUpsertRequest request) {
         validateRole(request.role());
+        // 安全审查修复：用户名限 ASCII 字符集——登录身份（限流键/查库谓词）经
+        // NFKC+trim+lowercase 归一，非 ASCII/全角等 Unicode 变体无法稳健归一，
+        // 会造成身份等价关系与 DB 排序规则不一致（按账号封禁绕过面）。
+        // 既有账号不受影响（创建侧限制，存量中文用户名登录仍按原归一匹配）。
+        if (request.username() == null || !request.username().matches("[A-Za-z0-9_.@-]{3,64}")) {
+            throw new BizException(400, "用户名仅支持字母、数字及 _ . @ -，长度 3~64");
+        }
         if (request.password() == null || request.password().length() < 6) {
             throw new BizException(400, "密码至少6个字符");
         }
@@ -63,6 +74,7 @@ public class UserService {
         return UserView.from(user);
     }
 
+    @Transactional
     public UserView update(Long id, UserUpsertRequest request) {
         SysUser user = requireUser(id);
         boolean roleChanged = false;
@@ -79,18 +91,41 @@ public class UserService {
         }
         userMapper.updateById(user);
         if (roleChanged) {
-            blacklistService.kickAll(id);
+            // 安全审查修复（stale privilege，原子化）：同一事务内自增 token_epoch——
+            // JwtAuthFilter 每请求比对版本，旧令牌立即失效；不依赖提交后 Redis 吊销是否成功
+            bumpTokenEpoch(id);
+            kickAllQuiet(id, "角色变更");
         }
         return UserView.from(user);
     }
 
+    @Transactional
     public void resetPassword(Long id) {
         SysUser user = requireUser(id);
         user.setPassword(passwordEncoder.encode(defaultPassword));
         userMapper.updateById(user);
-        // 安全审查修复：重置密码视为凭据失效事件，强制重新登录（吊销全部旧令牌），
-        // 防止已泄露令牌在改密后继续可用（与停用踢下线同机制）。
-        blacklistService.kickAll(id);
+        // 安全审查修复：重置密码视为凭据失效事件——密码更新与 epoch 自增同事务（原子），
+        // 即使后续 Redis 吊销失败，旧令牌也因版本不匹配立即失效（fail-closed）
+        bumpTokenEpoch(id);
+        kickAllQuiet(id, "重置密码");
+    }
+
+    /** 令牌版本自增（须在事务内调用）：使该用户全部已签发令牌立即失效。 */
+    private void bumpTokenEpoch(Long id) {
+        jdbc.update("UPDATE sys_user SET token_epoch = token_epoch + 1 WHERE id = ?", id);
+    }
+
+    /**
+     * Redis 逐个黑名单吊销（加速会话清理，非安全保证本身——旧令牌失效由 epoch
+     * 在 DB 层原子保证）。吊销失败仅记日志，不回滚已生效的 DB 状态变更。
+     */
+    private void kickAllQuiet(Long id, String action) {
+        try {
+            blacklistService.kickAll(id);
+        } catch (Exception e) {
+            log.warn("{}后 Redis 令牌吊销失败 uid={}（旧令牌已由 token_epoch 原子失效）：{}",
+                    action, id, e.getMessage());
+        }
     }
 
     public void updateStatus(Long id, int status) {
@@ -107,7 +142,10 @@ public class UserService {
         user.setStatus(status);
         userMapper.updateById(user);
         if (status == 0) {
-            blacklistService.kickAll(id);
+            // 安全审查修复：停用同样自增 epoch（JwtAuthFilter 校验启用状态 + 版本，
+            // 双保险）；Redis 吊销仅作加速
+            bumpTokenEpoch(id);
+            kickAllQuiet(id, "停用");
         }
     }
 

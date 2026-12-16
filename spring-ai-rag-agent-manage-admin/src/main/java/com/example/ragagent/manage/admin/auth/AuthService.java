@@ -107,8 +107,9 @@ public class AuthService {
                 throw new DisabledException("账号已停用");
             }
 
-            // 6. 签发 + 注册黑名单；成功时只清账号失败计数
-            String token = jwtService.generate(user.getId(), user.getRole());
+            // 6. 签发（携带 token_epoch 版本号）+ 注册黑名单；成功时只清账号失败计数
+            String token = jwtService.generate(user.getId(), user.getRole(),
+                    user.getTokenEpoch() == null ? 0L : user.getTokenEpoch());
             Claims claims = jwtService.parse(token);
             blacklistService.registerToken(user.getId(), jwtService.jti(claims));
             rateLimitService.onSuccess(normalizedUser);
@@ -138,8 +139,16 @@ public class AuthService {
         return UserView.from(user);
     }
 
+    /**
+     * 登录身份归一（安全审查修复）：NFKC（全角→半角、兼容字符折叠）+ trim + 小写。
+     * 限流计数键与查库谓词共用——非归一变体不再能脱离真实账号的失败桶。
+     */
     private static String normalize(String username) {
-        return username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
+        if (username == null) {
+            return "";
+        }
+        return java.text.Normalizer.normalize(username.trim(), java.text.Normalizer.Form.NFKC)
+                .toLowerCase(Locale.ROOT);
     }
 
     private static boolean isBlank(String value) {

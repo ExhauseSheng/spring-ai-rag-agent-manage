@@ -27,16 +27,30 @@ public class JwtService {
     }
 
     public String generate(Long uid, String role) {
-        return generateForTest(uid, role, ttl);
+        return generate(uid, role, 0L);
     }
 
-    /** 供测试构造过期 token；生产路径只走 generate。 */
+    /**
+     * 签发令牌（安全审查修复：携带 token_epoch 版本号）。
+     * JwtAuthFilter 每请求比对库内当前 epoch——角色变更/重置密码/停用后
+     * 旧令牌立即失效，不依赖 Redis 吊销是否成功。
+     */
+    public String generate(Long uid, String role, long tokenEpoch) {
+        return generateForTest(uid, role, ttl, tokenEpoch);
+    }
+
+    /** 供测试构造过期 token；生产路径只走 generate 的带 epoch 版本。 */
     public String generateForTest(Long uid, String role, Duration ttlOverride) {
+        return generateForTest(uid, role, ttlOverride, 0L);
+    }
+
+    public String generateForTest(Long uid, String role, Duration ttlOverride, long tokenEpoch) {
         Date now = new Date();
         return Jwts.builder()
                 .id(UUID.randomUUID().toString())
                 .claim("uid", uid)
                 .claim("role", role)
+                .claim("epoch", tokenEpoch)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + ttlOverride.toMillis()))
                 .signWith(key)
