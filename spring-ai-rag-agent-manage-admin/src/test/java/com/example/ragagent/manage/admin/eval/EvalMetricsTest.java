@@ -101,6 +101,37 @@ class EvalMetricsTest {
     }
 
     @Test
+    void repeatedSpanCountsOnlyAtFirstRankAndNdcgNeverExceedsOne() {
+        // S17 回归：MKB-01 场景——top5 五条 chunk 都含同一 span（切分重叠）。
+        // 旧口径：每个 rank 都加分 → DCG=1+1/log2(3)+…≈2.9485（>1）；新口径只在 rank1 计一次 → 1.0。
+        EvalMetrics.CaseScore repeated = EvalMetrics.scoreCase(List.of("same-span"), "any",
+                List.of(h("same-span 1"), h("same-span 2"), h("same-span 3"),
+                        h("same-span 4"), h("same-span 5")));
+        assertThat(repeated.passed()).isTrue();
+        assertThat(repeated.firstHitRank()).isEqualTo(1);
+        assertThat(repeated.ndcg5()).isEqualTo(1.0);
+
+        // 单 span 只命中一次：rank1 → 1.0；rank3 → 1/log2(4)=0.5（与旧口径一致，防回归）
+        assertThat(EvalMetrics.scoreCase(List.of("alpha"), "any",
+                List.of(h("alpha"), h("x"), h("y"), h("z"), h("w"))).ndcg5()).isEqualTo(1.0);
+        assertThat(EvalMetrics.scoreCase(List.of("beta"), "any",
+                List.of(h("x"), h("y"), h("beta"), h("z"), h("w"))).ndcg5())
+                .isCloseTo(0.5, org.assertj.core.data.Offset.offset(1e-9));
+
+        // mode=all：两个 span 分别落在 rank1/rank2 → 1.0
+        EvalMetrics.CaseScore all = EvalMetrics.scoreCase(List.of("g1", "g2"), "all",
+                List.of(h("g1"), h("g2"), h("x"), h("y"), h("z")));
+        assertThat(all.ndcg5()).isCloseTo(1.0, org.assertj.core.data.Offset.offset(1e-9));
+
+        // 全域不变量：0 <= nDCG <= 1
+        for (EvalMetrics.CaseScore score : List.of(repeated, all,
+                EvalMetrics.scoreCase(List.of("delta"), "any",
+                        List.of(h("x"), h("y"), h("z"), h("u"), h("v"))))) {
+            assertThat(score.ndcg5()).isBetween(0.0, 1.0);
+        }
+    }
+
+    @Test
     void allModeRequiresEverySpan() {
         // all 模式只命中一个 span → 不通过
         EvalMetrics.CaseScore score = EvalMetrics.scoreCase(List.of("g1", "g2"), "all",

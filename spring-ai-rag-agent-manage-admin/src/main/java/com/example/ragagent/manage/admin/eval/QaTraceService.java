@@ -19,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * 检索 trace 埋点与查询（G11a；V8 qa_trace）。
  *
- * <p><b>尽力而为</b>：写入异步（{@link QaTraceWriter} 独立 bean → parseExecutor）、
+ * <p><b>尽力而为</b>：写入异步（{@link QaTraceWriter} 独立 bean → traceExecutor 单线程 FIFO）、
  * 全程 try-catch，失败只 warn，绝不影响召回/问答接口返回，绝不 500。</p>
  *
  * <p><b>不要在类内直接写库</b>：{@code @Async} 对同类的 this 调用无效（会退化为同步
@@ -69,7 +69,7 @@ public class QaTraceService {
             row.setHitsJson(toJson(entry.hits()));
             row.setRecallMs(Math.max(0, entry.recallMs()));
             row.setRerankMs(Math.max(0, entry.rerankMs()));
-            // 跨 bean 调用 → 真正走 @Async(parseExecutor)；同 bean 的 this 调用会退化为同步
+            // 跨 bean 调用 → 真正走 @Async(traceExecutor)；同 bean 的 this 调用会退化为同步
             writer.insert(row);
         } catch (Exception e) {
             log.warn("qa_trace 构建失败（不影响检索）reason={}", e.getMessage());
@@ -77,18 +77,22 @@ public class QaTraceService {
         return id;
     }
 
-    /** 问答路径回填 usage_id（尽力而为；recall-test 无 usage，不调用）。 */
+    /**
+     * 问答路径回填 usage_id（尽力而为；recall-test 无 usage，不调用）。
+     *
+     * <p><b>必须跨 bean 委托 writer</b>（P1.1-S15 F1）：与 insert 共用 traceExecutor 单线程
+     * FIFO，保证 update 排在 insert 之后；切勿在类内 this 调用（@Async 失效）或直接
+     * {@code mapper.updateById} 整行更新（会覆盖并发列）。</p>
+     */
     public void attachUsage(Long traceId, Long usageId) {
         if (traceId == null || usageId == null) {
             return;
         }
         try {
-            QaTrace update = new QaTrace();
-            update.setId(traceId);
-            update.setUsageId(usageId);
-            mapper.updateById(update);
+            writer.attachUsage(traceId, usageId);
         } catch (Exception e) {
-            log.warn("qa_trace 回填 usage_id 失败（不影响问答）traceId={} reason={}",
+            // 提交被拒（traceExecutor 队列满 AbortPolicy）等也要 WARN，不能静默
+            log.warn("qa_trace 回填 usage_id 提交失败（不影响问答）traceId={} reason={}",
                     traceId, e.getMessage());
         }
     }

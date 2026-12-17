@@ -147,7 +147,7 @@ class ChatStreamServiceTest {
     }
 
     private void stubRecall(List<RecallResult.Hit> hits) {
-        when(recallService.recall(eq(KB_ID), anyString(), eq(5), eq(0.5)))
+        when(recallService.recall(eq(KB_ID), anyString(), eq(5), eq(0.5), any()))
                 .thenReturn(new RecallResult(5, 0.5, hits));
     }
 

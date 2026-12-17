@@ -98,10 +98,12 @@ public class ChatService {
         String q = question.strip();
         QaConfigService.Full cfg = qaConfigService.effectiveFull(kbId);
 
-        // ① 召回（只针对当前问题；每轮恰好一次——A4.14 日志取证点）
-        RecallResult recall = recallService.recall(kbId, q, cfg.topN(), cfg.threshold());
-        List<RecallResult.Hit> hits = recall.hits();
+        // ⓪ 会话（P1.1-S15 F4）：先 ensureSession，把真实 sessionId 传进召回写 trace
         String sessionId = chatSessionService.ensureSession(uid, kbId);
+
+        // ① 召回（只针对当前问题；每轮恰好一次——A4.14 日志取证点）
+        RecallResult recall = recallService.recall(kbId, q, cfg.topN(), cfg.threshold(), sessionId);
+        List<RecallResult.Hit> hits = recall.hits();
         log.info("问答召回 kbId={} sessionId={} hits={} topN={} threshold={}",
                 kbId, sessionId, hits.size(), cfg.topN(), cfg.threshold());
 
@@ -163,9 +165,10 @@ public class ChatService {
         String q = question.strip();
         QaConfigService.Full cfg = qaConfigService.effectiveFull(kbId);
 
-        RecallResult recall = recallService.recall(kbId, q, cfg.topN(), cfg.threshold());
-        List<RecallResult.Hit> hits = recall.hits();
+        // F4：先 ensureSession 再召回，把真实 sessionId 写入 trace（流式同样）
         String sessionId = chatSessionService.ensureSession(uid, kbId);
+        RecallResult recall = recallService.recall(kbId, q, cfg.topN(), cfg.threshold(), sessionId);
+        List<RecallResult.Hit> hits = recall.hits();
         log.info("流式问答召回 kbId={} sessionId={} hits={} topN={} threshold={}",
                 kbId, sessionId, hits.size(), cfg.topN(), cfg.threshold());
 

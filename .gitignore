@@ -18,3 +18,7 @@ dist/
 
 # M2 本地文件存储运行时目录（LocalDiskStorageService baseDir，禁止入库）
 spring-ai-rag-agent-manage-admin/data/
+
+# Python 缓存（tools/eval 脚本运行产物，禁止入库）
+__pycache__/
+*.pyc

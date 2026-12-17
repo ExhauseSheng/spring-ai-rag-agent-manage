@@ -66,6 +66,9 @@ app:
   retrieval:
     mode: vector                 # vector | hybrid
     collection-name: kb_chunks_v2
+    # P1.1-S11 RV-001：rebuild 运行态超时（10min）。超过仍 RUNNING 视为僵死，
+    # 允许重新抢占重建权（打 WARN），避免异步任务未启动/进程重启后 409 永久挡死。
+    rebuild-timeout-ms: 600000
     rrf-k: 60
     candidate-factor: 4
     analyzer: chinese

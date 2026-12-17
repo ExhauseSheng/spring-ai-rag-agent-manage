@@ -12,7 +12,7 @@
     "no_answer_question_count": 5,
     "recall_at_5": 0.64,
     "mrr_at_5": 0.3913333333333333,
-    "ndcg_at_5": 0.48604242458479774,
+    "ndcg_at_5": 0.4533412499724803,
     "correct_refusal_rate": 0.0,
     "latency_ms": {
       "p50": 46.0,
@@ -31,7 +31,7 @@
         "count": 4,
         "recall_at_5": 0.5,
         "mrr_at_5": 0.3333333333333333,
-        "ndcg_at_5": 0.5793823413269836
+        "ndcg_at_5": 0.375
       },
       "no_answer": {
         "count": 5,
@@ -1961,7 +1961,7 @@
       ],
       "missed_spans": [],
       "first_hit_rank": 3,
-      "ndcg_at_5": 1.3175293653079347
+      "ndcg_at_5": 0.5
     },
     {
       "id": "MKB-02",

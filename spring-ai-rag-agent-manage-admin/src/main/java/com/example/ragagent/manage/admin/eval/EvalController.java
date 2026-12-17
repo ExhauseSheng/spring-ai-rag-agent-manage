@@ -1,5 +1,6 @@
 package com.example.ragagent.manage.admin.eval;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.ragagent.manage.admin.common.Result;
 import com.example.ragagent.manage.admin.eval.dto.EvalDatasetImportRequest;
+import com.example.ragagent.manage.admin.eval.dto.EvalDatasetView;
 import com.example.ragagent.manage.admin.eval.dto.EvalRunPage;
 import com.example.ragagent.manage.admin.eval.dto.EvalRunRequest;
 import com.example.ragagent.manage.admin.eval.dto.EvalRunView;
@@ -43,6 +45,12 @@ public class EvalController {
         return Result.ok(evalService.startRun(request));
     }
 
+    /** 数据集列表（P1.1-S17 D）：供前端显示数据集名 / 发起评测下拉。 */
+    @GetMapping("/datasets")
+    public Result<List<EvalDatasetView>> datasets() {
+        return Result.ok(evalService.listDatasets());
+    }
+
     @GetMapping("/runs")
     public Result<EvalRunPage> runs(@RequestParam(defaultValue = "1") int page,
                                     @RequestParam(defaultValue = "20") int size,
@@ -53,5 +61,11 @@ public class EvalController {
     @GetMapping("/runs/{id}")
     public Result<EvalRunView> run(@PathVariable Long id) {
         return Result.ok(evalService.runDetail(id));
+    }
+
+    /** 历史 run 指标重算（P1.1-S19 P1-B）：仅 DONE；用落盘 hits + expected 重算，零召回。 */
+    @PostMapping("/runs/{id}/recompute")
+    public Result<Map<String, Object>> recompute(@PathVariable Long id) {
+        return Result.ok(evalService.recomputeRunMetrics(id));
     }
 }

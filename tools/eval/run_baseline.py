@@ -58,15 +58,24 @@ def post_json(url: str, payload: dict[str, Any], token: str) -> tuple[int, dict[
 
 
 def expected_spans(question: dict[str, Any]) -> list[str]:
+    """与 EvalService.expectedOf 完全一致（P1.1-S19 P1-A 契约统一）。
+
+    v1.1 schema 的 expected_spans 元素可以是 {chunk_id, span} dict：取 span 值；
+    所有形状都 strip 后丢弃空白串（否则 span="" 会让 contains("") 恒真判成命中）。
+    """
     if question.get("difficulty") == "no_answer":
         return []
-    spans = [str(item["span"]) for item in question.get("expected_spans") or []]
+    spans: list[str] = []
+    for item in question.get("expected_spans") or []:
+        value = item.get("span") if isinstance(item, dict) else item
+        text = "" if value is None else str(value).strip()
+        if text:
+            spans.append(text)
     if spans:
         return spans
     answer = question.get("answer_span")
-    if not answer:
-        return []
-    return [str(answer)]
+    text = "" if answer is None else str(answer).strip()
+    return [text] if text else []
 
 
 def evaluate_answer(question: dict[str, Any], hits: list[dict[str, Any]]) -> dict[str, Any]:
@@ -94,17 +103,29 @@ def evaluate_answer(question: dict[str, Any], hits: list[dict[str, Any]]) -> dic
 
 
 def ndcg_at_5(hits: list[dict[str, Any]], spans: list[str], mode: str) -> float:
+    """nDCG@5（P1.1-S17 修正口径，与 EvalMetrics.scoreCase 完全一致）。
+
+    同一 span 只在它首次出现的 rank 计一次分（旧实现每个含 span 的 rank 都加分，
+    切分重叠时同 span 出现在多条 chunk 会重复累加，导致单题 nDCG > 1）。
+    单 span 只命中一次时新旧口径完全等价。
+    """
     if not spans:
         return 0.0
+    unique_spans = list(dict.fromkeys(spans))
     contents = [str(hit.get("content") or "") for hit in hits[:5]]
+    seen: set[str] = set()
     dcg = 0.0
     for rank, content in enumerate(contents, start=1):
-        if any(span in content for span in spans):
-            dcg += 1.0 / math.log2(rank + 1)
-    ideal_count = len(spans) if mode == "all" else 1
+        first_hits = 0
+        for span in unique_spans:
+            if span not in seen and span in content:
+                seen.add(span)
+                first_hits += 1
+        dcg += first_hits / math.log2(rank + 1)
+    ideal_count = len(unique_spans) if mode == "all" else 1
     ideal_hits = min(ideal_count, 5)
     idcg = sum(1.0 / math.log2(rank + 1) for rank in range(1, ideal_hits + 1))
-    return dcg / idcg if idcg else 0.0
+    return min(dcg / idcg, 1.0) if idcg else 0.0
 
 
 def compact_hits(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:

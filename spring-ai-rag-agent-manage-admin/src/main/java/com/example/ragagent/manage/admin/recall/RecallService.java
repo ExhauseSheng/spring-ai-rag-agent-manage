@@ -20,6 +20,7 @@ import com.example.ragagent.manage.admin.knowledge.KnowledgeBaseMapper;
 import com.example.ragagent.manage.admin.knowledge.QaConfigService;
 import com.example.ragagent.manage.admin.recall.dto.RecallResult;
 import com.example.ragagent.manage.admin.eval.QaTraceService;
+import com.example.ragagent.manage.admin.eval.TraceHits;
 import com.example.ragagent.manage.admin.retrieval.HybridRetrievalService;
 import com.example.ragagent.manage.admin.retrieval.QueryRewriteService;
 import com.example.ragagent.manage.admin.retrieval.RerankService;
@@ -82,6 +83,18 @@ public class RecallService {
      * @param threshold null → 回落该库问答配置的阈值
      */
     public RecallResult recall(Long kbId, String question, Integer topN, Double threshold) {
+        // recall-test / 评测路径没有会话：sessionId 记 NULL（V8 注释：问答路径才有值）
+        return recall(kbId, question, topN, threshold, null);
+    }
+
+    /**
+     * 执行一次召回测试（带会话归因，P1.1-S15 F4）。
+     *
+     * @param sessionId 问答路径的真实 sessionId（写入 trace）；recall-test / 评测传 null。
+     *                  旧 4 参重载保留，对外契约不变。
+     */
+    public RecallResult recall(Long kbId, String question, Integer topN, Double threshold,
+                               String sessionId) {
         requireVisible(kbId);
         if (question == null || question.isBlank()) {
             throw new BizException(400, "请输入问题");
@@ -147,7 +160,8 @@ public class RecallService {
             }
             if (raw == null || raw.isEmpty()) {
                 return new RecallResult(effectiveTopN, effectiveThreshold, List.of(), effectiveQuery,
-                        recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, false));
+                        recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, false,
+                                sessionId));
             }
             candidates = new ArrayList<>(raw.size());
             for (Document d : raw) {
@@ -163,8 +177,11 @@ public class RecallService {
             }
         }
         if (candidates.isEmpty()) {
+            // F3：hybrid 成功但两路皆空时也要记真实模式（usedHybrid），
+            // 否则按 mode=hybrid 过滤会漏掉「hybrid 真跑了但没命中」的样本。
             return new RecallResult(effectiveTopN, effectiveThreshold, List.of(), effectiveQuery,
-                        recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, false));
+                        recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, usedHybrid,
+                                sessionId));
         }
 
         // ② DB 联查：权威展示数据 + 过滤已删分段残留（向量删除失败的兜底防线）
@@ -256,7 +273,7 @@ public class RecallService {
         // G11a：检索 trace（异步尽力写；失败绝不影响本次返回）
         boolean rerankApplied = rerankScores.stream().anyMatch(java.util.Objects::nonNull);
         Long traceId = recordTrace(kbId, question, effectiveQuery, hits, traceStart,
-                rerankMs, rerankApplied, usedHybrid);
+                rerankMs, rerankApplied, usedHybrid, sessionId);
         return new RecallResult(effectiveTopN, effectiveThreshold, hits, effectiveQuery, traceId);
     }
 
@@ -268,38 +285,19 @@ public class RecallService {
      */
     private Long recordTrace(Long kbId, String question, String effectiveQuery,
                              java.util.List<RecallResult.Hit> hits, long traceStart,
-                             int rerankMs, boolean rerankApplied, boolean usedHybrid) {
+                             int rerankMs, boolean rerankApplied, boolean usedHybrid,
+                             String sessionId) {
         try {
             return qaTraceService.record(new QaTraceService.TraceEntry(
-                    kbId, currentUid(), null, question == null ? "" : question.strip(), effectiveQuery,
+                    kbId, currentUid(), sessionId, question == null ? "" : question.strip(), effectiveQuery,
                     usedHybrid ? RetrievalProperties.Mode.HYBRID.name() : RetrievalProperties.Mode.VECTOR.name(),
-                    rerankApplied, traceHits(hits),
+                    rerankApplied, TraceHits.compact(hits, TraceHits.TRACE_CONTENT_MAX_CHARS),
                     (int) Math.max(0, System.currentTimeMillis() - traceStart - rerankMs),
                     rerankMs));
         } catch (Exception e) {
             log.warn("qa_trace 记录失败（不影响召回）reason={}", e.getMessage());
             return null;
         }
-    }
-
-    /** trace 用的命中快照（字段名与离线脚本 compact_hits 对齐）。 */
-    private static java.util.List<Map<String, Object>> traceHits(java.util.List<RecallResult.Hit> hits) {
-        java.util.List<Map<String, Object>> out = new java.util.ArrayList<>(hits.size());
-        for (RecallResult.Hit h : hits) {
-            Map<String, Object> m = new java.util.LinkedHashMap<>();
-            m.put("rank", h.rank());
-            m.put("score", h.score());
-            m.put("docId", h.docId() == null ? null : String.valueOf(h.docId()));
-            m.put("chunkId", h.chunkId() == null ? null : String.valueOf(h.chunkId()));
-            m.put("chunkSeq", h.chunkSeq());
-            m.put("filename", h.filename());
-            m.put("source", h.source());
-            m.put("fusionScore", h.fusionScore());
-            m.put("rerankScore", h.rerankScore());
-            m.put("content", h.content());
-            out.add(m);
-        }
-        return out;
     }
 
     /** 检索候选的统一中间形态（vector/hybrid 两路收敛后共用 DB 联查与排序）。 */

@@ -1,10 +1,16 @@
 package com.example.ragagent.manage.admin.retrieval;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.embedding.EmbeddingModel;
+
+import io.milvus.v2.client.MilvusClientV2;
 
 /**
  * P1.1 G1 单测：RRF 融合正确性（纯函数）与阈值只作用于 dense 候选的语义。
@@ -15,6 +21,21 @@ class HybridRetrievalServiceTest {
 
     private static HybridRetrievalService.Candidate c(long id, double score) {
         return new HybridRetrievalService.Candidate(id, score);
+    }
+
+    @Test
+    void searchThrowsExplicitV2NotReadyWhenIndexNotReady() {
+        // RV-002：v2 未就绪时不能静默返回空/半成品，必须抛带「v2 未就绪」的明确异常，
+        // 由 RecallService 既有 catch 降级纯向量（WARN 带原因）。
+        MilvusV2IndexService indexService = mock(MilvusV2IndexService.class);
+        when(indexService.isReady()).thenReturn(false);
+        HybridRetrievalService service = new HybridRetrievalService(
+                mock(MilvusClientV2.class), mock(EmbeddingModel.class),
+                new RetrievalProperties(), indexService);
+
+        assertThatThrownBy(() -> service.search(1L, "问题", 5, 0.5))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("v2 未就绪");
     }
 
     @Test

@@ -108,14 +108,31 @@ class QueryRewriteServiceTest {
 
     @Test
     void lruEvictsBeyondCapacity() throws Exception {
+        // T-3（测试真实性）：必须按「访问序」逐出最久未使用项，而不是按「插入序」逐出最早的。
+        // 容量 2 → 放 q1/q2 → 访问 q1（q1 变 MRU）→ 放 q3 应逐出 q2（q1 仍命中）。
+        // 若实现退化为插入序（普通 LinkedHashMap），被逐出的会是 q1 → 下面 q1 命中断言 RED。
         props.getQueryRewrite().setCacheSize(2);
         QueryRewriteService small = new QueryRewriteService(props, client);
         when(client.rewrite(anyString())).thenReturn("改写结果");
 
-        small.rewrite("请问这个功能应该怎么弄呢甲？");
-        small.rewrite("请问这个功能应该怎么弄呢乙？");
-        small.rewrite("请问这个功能应该怎么弄呢丙？");
+        String q1 = "请问这个功能应该怎么弄呢甲？";
+        String q2 = "请问这个功能应该怎么弄呢乙？";
+        String q3 = "请问这个功能应该怎么弄呢丙？";
 
+        small.rewrite(q1); // 调用 1 → 入缓存 q1
+        small.rewrite(q2); // 调用 2 → 入缓存 q2
         assertThat(small.cacheSize()).isEqualTo(2);
+        assertThat(small.rewrite(q1)).isEqualTo("改写结果"); // 命中 q1（提升为 MRU），零调用
+        verify(client, times(2)).rewrite(anyString());
+
+        small.rewrite(q3); // 调用 3 → 入缓存 q3，逐出 LRU=q2
+        assertThat(small.cacheSize()).isEqualTo(2);
+
+        // q1 仍在（访问过），再查零新增调用
+        assertThat(small.rewrite(q1)).isEqualTo("改写结果");
+        verify(client, times(3)).rewrite(anyString());
+        // q2 已被逐出：再查必须重新调用（插入序实现会把 q1 逐出 → 上面 times(3) 就 RED）
+        assertThat(small.rewrite(q2)).isEqualTo("改写结果");
+        verify(client, times(4)).rewrite(anyString());
     }
 }

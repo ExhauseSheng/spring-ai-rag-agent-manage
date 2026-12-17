@@ -147,7 +147,8 @@ public class VectorSyncService {
             log.error("删除分段向量失败 chunkId={}（残留向量由召回 DB 联查兜底过滤）reason={}",
                     chunkId, e.getMessage());
         }
-        v2Index.tryDeleteByFilter("id", String.valueOf(chunkId));
+        // Int64 主键必须用 ids 删除（F5）：filter 形式 `id == "123"` 类型不匹配会静默失败
+        v2Index.tryDeleteByIds(List.of(chunkId));
     }
 
     /** 删除文档：按 doc_id 过滤删除其全部向量。 */

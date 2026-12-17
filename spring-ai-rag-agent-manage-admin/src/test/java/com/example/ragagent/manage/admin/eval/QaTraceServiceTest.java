@@ -2,18 +2,25 @@ package com.example.ragagent.manage.admin.eval;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.scheduling.annotation.Async;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.ragagent.manage.admin.eval.dto.QaTracePage;
 import com.example.ragagent.manage.admin.eval.entity.QaTrace;
 
@@ -65,7 +72,55 @@ class QaTraceServiceTest {
 
         service.attachUsage(null, 2L);
         service.attachUsage(1L, null);
+        verify(writer, never()).attachUsage(any(), any());
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void attachUsageDelegatesToWriterAndNeverUpdatesMapperDirectly() {
+        // F1：update 必须跨 bean 走 writer（traceExecutor FIFO 排在 insert 之后）；
+        // 直接 mapper.updateById 既可能抢在 insert 前（0 行），又会整行覆盖并发列。
+        QaTraceMapper mapper = mock(QaTraceMapper.class);
+        QaTraceWriter writer = mock(QaTraceWriter.class);
+        QaTraceService service = new QaTraceService(mapper, writer, new ObjectMapper());
+
+        service.attachUsage(11L, 22L);
+
+        verify(writer).attachUsage(11L, 22L);
         verify(mapper, never()).updateById(any(QaTrace.class));
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void writerAsyncBoundariesBothUseTraceExecutor() throws Exception {
+        // F1：insert 与 attachUsage 必须共用一个单线程 executor（同队列 FIFO）
+        Method insert = QaTraceWriter.class.getMethod("insert", QaTrace.class);
+        Method attach = QaTraceWriter.class.getMethod("attachUsage", Long.class, Long.class);
+
+        assertThat(insert.getAnnotation(Async.class).value()).isEqualTo("traceExecutor");
+        assertThat(attach.getAnnotation(Async.class).value()).isEqualTo("traceExecutor");
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void writerAttachUsageOnlySetsUsageIdColumn() {
+        // F1：禁止整行 update——wrapper 只允许 set usage_id，WHERE id = traceId
+        QaTraceMapper mapper = mock(QaTraceMapper.class);
+        when(mapper.update(isNull(), any())).thenReturn(1);
+        QaTraceWriter writer = new QaTraceWriter(mapper);
+
+        writer.attachUsage(11L, 22L);
+
+        ArgumentCaptor<Wrapper<QaTrace>> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(mapper).update(isNull(), captor.capture());
+        LambdaUpdateWrapper<QaTrace> uw = (LambdaUpdateWrapper<QaTrace>) captor.getValue();
+        assertThat(uw.getSqlSet())
+                .as("只 set usage_id 一列，不能整行覆盖")
+                .contains("usage_id")
+                .doesNotContain("question", "hits_json", "retrieval_mode", "session_id");
+        assertThat(uw.getParamNameValuePairs().values())
+                .as("SET 参数是 usageId")
+                .contains(22L);
     }
 
     @Test

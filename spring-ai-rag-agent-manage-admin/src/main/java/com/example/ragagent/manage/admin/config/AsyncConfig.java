@@ -30,4 +30,45 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * v2 索引重建专用线程池（P1.1-S11 RV-001）：单线程 + 队列 1 + AbortPolicy。
+     *
+     * <p>不与 {@code parseExecutor} 共用：后者 CallerRunsPolicy 会在队列满时把重建压回
+     * HTTP 线程同步执行（20s+ 请求超时）。这里队列满直接拒绝 → 接口返回 503「系统繁忙」，
+     * 与 409「已在重建」区分。</p>
+     */
+    @Bean("rebuildExecutor")
+    public ThreadPoolTaskExecutor rebuildExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(1);
+        executor.setThreadNamePrefix("index-rebuild-");
+        // 队列满 → 拒绝（明确的「系统繁忙」，不占用调用线程）
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.initialize();
+        return executor;
+    }
+
+    /**
+     * qa_trace 专用线程池（P1.1-S15 F1）：<b>单线程</b> + 队列 500 + AbortPolicy。
+     *
+     * <p>为什么要单线程：{@code record()} 的 insert 与问答收尾的 {@code attachUsage()} update
+     * 必须<b>同队列 FIFO</b> 执行——原先共用 core=2 的 parseExecutor，update 可能在 insert
+     * 之前跑到其它线程上 → 影响 0 行、usage_id 恒 NULL 且静默无日志。</p>
+     *
+     * <p>队列满直接拒绝（调用方 catch + WARN），不占用业务线程；trace 是尽力而为。</p>
+     */
+    @Bean("traceExecutor")
+    public ThreadPoolTaskExecutor traceExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(500);
+        executor.setThreadNamePrefix("qa-trace-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.initialize();
+        return executor;
+    }
 }

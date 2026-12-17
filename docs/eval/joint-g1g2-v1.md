@@ -3,6 +3,7 @@
 > 同一冻结构建（S7 源码，含 G3 query-rewrite 但默认关闭）：首轮 A–D 用 s5.jar（SHA256 13E63E7D…7154），扫参轮 S1–S4 用 s5b.jar（SHA256 46CBD8AA…5CD7）。同一 DB（document_chunk=645，kb_chunks_v2=645）、同一脚本、同一口径（30 题，仅传 question，topN/threshold 取库内配置）。每配置先 3 题预热。**真 LLM 调用 0**（query-rewrite 未开启）。
 > **稳定性桥接**：新 jar 上复跑 w1 配置（S4）得 0.72，与 S5 首轮 `joint-hybrid-w1.json` 逐项一致（R/M/N 全同，p50 52.5→53.5ms）→ 换 jar 未改变行为，下文数字可横向比较。
 > **样本噪声**：30 题中 25 道答案题，**1 题 = 4pp**。任何 ±1 题的差异不应被解读为配置优劣。
+> **nDCG 口径修正（P1.1-S17，后于本文）**：本文所有 nDCG 数值为**旧口径**（同一 span 重复出现在多个 rank 时会重复计分，单题可 >1），仅作历史快照；修正值与影响见 `joint-g1g2-v2.md`「指标口径修正记录」。Recall/MRR/拒答率不受影响。
 
 ## 总判定：**G1/G2 未达 gate；建议保留为 config-gated，不作为默认能力**
 

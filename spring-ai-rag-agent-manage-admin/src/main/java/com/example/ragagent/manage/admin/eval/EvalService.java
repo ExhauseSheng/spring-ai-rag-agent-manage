@@ -21,6 +21,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.ragagent.manage.admin.common.BizException;
 import com.example.ragagent.manage.admin.eval.dto.EvalDatasetImportRequest;
+import com.example.ragagent.manage.admin.eval.dto.EvalDatasetView;
 import com.example.ragagent.manage.admin.eval.dto.EvalRunPage;
 import com.example.ragagent.manage.admin.eval.dto.EvalRunRequest;
 import com.example.ragagent.manage.admin.eval.dto.EvalRunView;
@@ -141,6 +142,12 @@ public class EvalService {
      * <p>重要：no_answer 题即使带 {@code answer_span: ""} 也必须视为<b>无 span</b>
      * （脚本 expected_spans() 对 difficulty=no_answer 直接返回 []）；否则空串作为 span
      * 会让 {@code content.contains("")} 恒真，把拒答题误判为命中。</p>
+     *
+     * <p><b>v1.1 schema 形状归一（P1.1-S19 P1-A）</b>：golden-set 的 M01/M02 用
+     * {@code expected_spans: [{chunk_id, span}]}。直接 {@code String.valueOf(map)} 会得到
+     * "{chunk_id=…, span=…}" 这种语料里 0 次出现的串 → 永远判不中，且与离线脚本
+     * {@code expected_spans()} 结构性分歧。这里统一取 {@code span} 值，trim 后丢弃空白，
+     * 与 {@link EvalMetrics#scoreCase} 的 {@code filter(!isBlank)} 及 Python 脚本完全对齐。</p>
      */
     private static Map<String, Object> expectedOf(Map<String, Object> q) {
         Map<String, Object> expected = new LinkedHashMap<>();
@@ -150,10 +157,11 @@ public class EvalService {
         if (noAnswer) {
             expected.put("expected_spans", List.of());
         } else if (spans instanceof List<?> list && !list.isEmpty()) {
-            expected.put("expected_spans", list.stream().map(String::valueOf)
-                    .filter(s -> s != null && !s.isBlank()).toList());
+            expected.put("expected_spans", list.stream().map(EvalService::spanOf)
+                    .filter(java.util.Objects::nonNull).toList());
         } else {
-            String answer = q.get("answer_span") == null ? "" : String.valueOf(q.get("answer_span"));
+            String answer = q.get("answer_span") == null ? ""
+                    : String.valueOf(q.get("answer_span")).trim();
             expected.put("expected_spans", answer.isBlank() ? List.of() : List.of(answer));
         }
         expected.put("match_mode", q.get("match_mode") == null ? "any" : String.valueOf(q.get("match_mode")));
@@ -164,6 +172,37 @@ public class EvalService {
             expected.put("expected_doc_ids", q.get("expected_doc_ids"));
         }
         return expected;
+    }
+
+    /**
+     * expected_spans 元素归一：dict（v1.1）取 {@code span}，其他形状走 String.valueOf；
+     * trim 后空白返回 null（由调用方丢弃）。
+     */
+    private static String spanOf(Object element) {
+        Object value = element;
+        if (element instanceof Map<?, ?> map) {
+            value = map.get("span");
+        }
+        if (value == null) {
+            return null;
+        }
+        String text = String.valueOf(value).trim();
+        return text.isEmpty() ? null : text;
+    }
+
+    /** 数据集列表（P1.1-S17 D）：按创建时间倒序，caseCount 为 int；仅 ADMIN 接口调用。 */
+    public List<EvalDatasetView> listDatasets() {
+        List<EvalDataset> datasets = datasetMapper.selectList(new LambdaQueryWrapper<EvalDataset>()
+                .orderByDesc(EvalDataset::getCreatedAt).orderByDesc(EvalDataset::getId));
+        List<EvalDatasetView> out = new ArrayList<>(datasets.size());
+        for (EvalDataset dataset : datasets) {
+            Long count = caseMapper.selectCount(new LambdaQueryWrapper<EvalCase>()
+                    .eq(EvalCase::getDatasetId, dataset.getId()));
+            out.add(new EvalDatasetView(
+                    dataset.getId(), dataset.getName(), dataset.getVersion(), dataset.getDescription(),
+                    count == null ? 0 : (int) Math.min(count, Integer.MAX_VALUE), dataset.getCreatedAt()));
+        }
+        return out;
     }
 
     // ===== 启动/执行 =====
@@ -480,6 +519,77 @@ public class EvalService {
         return view(run, caseViews);
     }
 
+    /**
+     * 重算历史 run 的 metrics（P1.1-S19 P1-B）：用已落盘的 {@code eval_run_case.hits_json}
+     * + {@code eval_case.expected_json} 重建逐题 Row，再调 {@link EvalMetrics#summarize}，
+     * 把新 metrics_json 写回。**不重新召回、零 LLM/token 成本**。
+     *
+     * <p>只允许 DONE 的 run（RUNNING 没有完整逐题结果，重算会得到错误指标 → 409）。
+     * 返回 before/after nDCG 便于审计。</p>
+     */
+    public Map<String, Object> recomputeRunMetrics(Long runId) {
+        EvalRun run = runMapper.selectById(runId);
+        if (run == null) {
+            throw new BizException(404, "评测运行不存在");
+        }
+        if (!STATUS_DONE.equals(run.getStatus())) {
+            throw new BizException(409, "仅 DONE 的评测可重算指标");
+        }
+        List<EvalRunCase> runCases = runCaseMapper.selectList(new LambdaQueryWrapper<EvalRunCase>()
+                .eq(EvalRunCase::getRunId, runId));
+        Map<Long, EvalCase> casesById = new LinkedHashMap<>();
+        List<Long> caseIds = runCases.stream().map(EvalRunCase::getCaseId).toList();
+        if (!caseIds.isEmpty()) {
+            for (EvalCase c : caseMapper.selectBatchIds(caseIds)) {
+                casesById.put(c.getId(), c);
+            }
+        }
+        List<EvalMetrics.Row> rows = new ArrayList<>(runCases.size());
+        for (EvalRunCase rc : runCases) {
+            EvalCase c = casesById.get(rc.getCaseId());
+            if (c == null) {
+                continue;
+            }
+            Map<String, Object> expected = fromJson(c.getExpectedJson());
+            @SuppressWarnings("unchecked")
+            List<String> spans = (List<String>) expected.getOrDefault("expected_spans", List.of());
+            String matchMode = String.valueOf(expected.getOrDefault("match_mode", "any"));
+            List<Map<String, Object>> hits = readList(rc.getHitsJson());
+            List<EvalMetrics.ScoredHit> scoredHits = hits.stream()
+                    .map(h -> new EvalMetrics.ScoredHit(
+                            h.get("content") == null ? "" : String.valueOf(h.get("content"))))
+                    .toList();
+            EvalMetrics.CaseScore score = EvalMetrics.scoreCase(spans, matchMode, scoredHits);
+            boolean refused = "no_answer".equals(c.getDifficulty()) && hits.isEmpty();
+            rows.add(new EvalMetrics.Row(c.getDifficulty(), score.passed(), refused,
+                    score.firstHitRank(), score.ndcg5(), rc.getLatencyMs() == null ? 0 : rc.getLatencyMs()));
+        }
+        Map<String, Object> oldMetrics = fromJson(run.getMetricsJson());
+        double oldNdcg = asDouble(oldMetrics.get("ndcg_at_5"));
+        Map<String, Object> newMetrics = EvalMetrics.summarize(rows);
+        run.setMetricsJson(toJson(newMetrics));
+        runMapper.updateById(run);
+        double newNdcg = asDouble(newMetrics.get("ndcg_at_5"));
+        log.info("eval run 指标重算 runId={} questionCount={} ndcg {} -> {}",
+                runId, rows.size(), oldNdcg, newNdcg);
+        return Map.of("runId", String.valueOf(runId), "questionCount", rows.size(),
+                "oldNdcg", oldNdcg, "newNdcg", newNdcg);
+    }
+
+    private static double asDouble(Object value) {
+        if (value instanceof Number n) {
+            return n.doubleValue();
+        }
+        if (value == null) {
+            return 0.0;
+        }
+        try {
+            return Double.parseDouble(String.valueOf(value));
+        } catch (NumberFormatException e) {
+            return 0.0;
+        }
+    }
+
     private EvalRunView view(EvalRun run, List<EvalRunView.CaseView> cases) {
         return new EvalRunView(run.getId(), run.getDatasetId(), run.getLabel(), run.getStatus(),
                 fromJson(run.getConfigJson()), fromJson(run.getMetricsJson()),
@@ -487,22 +597,8 @@ public class EvalService {
     }
 
     private static List<Map<String, Object>> compactHits(List<RecallResult.Hit> hits) {
-        List<Map<String, Object>> out = new ArrayList<>(hits.size());
-        for (RecallResult.Hit h : hits) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("rank", h.rank());
-            m.put("score", h.score());
-            m.put("docId", h.docId() == null ? null : String.valueOf(h.docId()));
-            m.put("chunkId", h.chunkId() == null ? null : String.valueOf(h.chunkId()));
-            m.put("chunkSeq", h.chunkSeq());
-            m.put("filename", h.filename());
-            m.put("source", h.source());
-            m.put("fusionScore", h.fusionScore());
-            m.put("rerankScore", h.rerankScore());
-            m.put("content", h.content());
-            out.add(m);
-        }
-        return out;
+        // 与 trace 共用口径（P1.1-S15 F6）：评测详情沿用全量 content，不做截断
+        return TraceHits.compact(hits, 0);
     }
 
     @SuppressWarnings("unchecked")

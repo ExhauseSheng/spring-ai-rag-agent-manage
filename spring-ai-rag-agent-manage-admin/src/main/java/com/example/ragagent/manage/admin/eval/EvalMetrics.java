@@ -13,8 +13,13 @@ import java.util.TreeMap;
  *   <li>命中判定：expected span 出现在 top-5 任一分段 content 中；match_mode=all 时要求全部
  *       span 命中，默认 any；no_answer 题不产生 span，正确拒答 = 返回 0 命中。</li>
  *   <li>Recall@5 / MRR@5 / nDCG@5 只统计 <b>非 no_answer</b> 题（no_answer 不计入分母）。</li>
- *   <li>nDCG：DCG = Σ(命中名次 1/log2(rank+1))；IDCG = 理想命中数（all=span 数，否则 1，
- *       上限 5）的前 k 位 1/log2(rank+1) 之和；比值。</li>
+ *   <li>nDCG（P1.1-S17 修正口径）：<b>同一 span 只在它首次出现的 rank 计一次分</b>——
+ *       DCG = Σ_rank (该 rank 首次命中的 span 个数) / log2(rank+1)；
+ *       IDCG = 理想命中数（all=|spans|，否则 1，上限 5）前 k 位 1/log2(rank+1) 之和；
+ *       nDCG = min(DCG/IDCG, 1.0)。<b>单题 nDCG 必 ≤ 1。</b>
+ *       旧口径「每个含 span 的 rank 都加分」在切分重叠（同一 span 出现在 top5 多条 chunk）
+ *       时会重复计分：实测 MKB-01 5 条同 span 旧值 2.9485，修正后 1.0；单 span 只命中一次
+ *       时新旧完全等价（保证与历史基线可比）。</li>
  *   <li>p50/p95 使用线性插值（与脚本 percentile 同算法）。</li>
  * </ul>
  */
@@ -44,38 +49,34 @@ public final class EvalMetrics {
             return new CaseScore(false, 0, 0.0, List.of(), List.of());
         }
         boolean all = "all".equalsIgnoreCase(matchMode);
-        List<List<String>> rankHits = new ArrayList<>();
         int firstRank = 0;
+        // 首次命中集合：同一 span 在后续 rank 重复出现不再计分（S17 口径修正）
         java.util.LinkedHashSet<String> hitSpans = new java.util.LinkedHashSet<>();
+        double dcg = 0.0;
         for (int i = 0; i < top5.size(); i++) {
             String content = top5.get(i).content() == null ? "" : top5.get(i).content();
-            List<String> found = new ArrayList<>();
+            int firstHits = 0;
             for (String span : spans) {
-                if (content.contains(span)) {
-                    found.add(span);
+                if (!hitSpans.contains(span) && content.contains(span)) {
                     hitSpans.add(span);
+                    firstHits++;
                 }
             }
-            rankHits.add(found);
-            if (firstRank == 0 && !found.isEmpty()) {
+            if (firstRank == 0 && firstHits > 0) {
                 firstRank = i + 1;
             }
+            // 该 rank 只按「首次命中的 span 个数」计分，重复出现记 0
+            dcg += firstHits / log2(i + 2);
         }
         boolean passed = all ? hitSpans.size() == new java.util.HashSet<>(spans).size()
                 : !hitSpans.isEmpty();
-        double dcg = 0.0;
-        for (int i = 0; i < rankHits.size(); i++) {
-            if (!rankHits.get(i).isEmpty()) {
-                dcg += 1.0 / log2(i + 2);
-            }
-        }
         int idealCount = all ? new java.util.HashSet<>(spans).size() : 1;
         int idealHits = Math.min(idealCount, 5);
         double idcg = 0.0;
         for (int rank = 1; rank <= idealHits; rank++) {
             idcg += 1.0 / log2(rank + 1);
         }
-        double ndcg = idcg == 0 ? 0.0 : dcg / idcg;
+        double ndcg = idcg == 0 ? 0.0 : Math.min(dcg / idcg, 1.0);
         return new CaseScore(passed, firstRank, ndcg, spans, new ArrayList<>(hitSpans));
     }
 

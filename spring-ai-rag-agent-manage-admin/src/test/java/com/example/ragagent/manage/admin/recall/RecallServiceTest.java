@@ -25,6 +25,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.example.ragagent.manage.admin.common.BizException;
+import com.example.ragagent.manage.admin.eval.QaTraceService;
 import com.example.ragagent.manage.admin.knowledge.KnowledgeBaseMapper;
 import com.example.ragagent.manage.admin.knowledge.QaConfigService;
 import com.example.ragagent.manage.admin.knowledge.entity.KnowledgeBase;
@@ -53,6 +54,7 @@ class RecallServiceTest {
     private RetrievalProperties retrievalProperties;
     private RerankService rerankService;
     private QueryRewriteService queryRewriteService;
+    private QaTraceService qaTraceService;
     private RecallService service;
 
     @BeforeEach
@@ -90,9 +92,10 @@ class RecallServiceTest {
         QueryRewriteService queryRewriteService = mock(QueryRewriteService.class);
         when(queryRewriteService.rewrite(anyString()))
                 .thenAnswer(inv -> inv.getArgument(0));
+        qaTraceService = mock(QaTraceService.class);
         service = new RecallService(vectorStore, jdbc, kbMapper, qaConfigService,
                 hybridRetrievalService, retrievalProperties, rerankService, queryRewriteService,
-                mock(com.example.ragagent.manage.admin.eval.QaTraceService.class));
+                qaTraceService);
         this.hybridRetrievalService = hybridRetrievalService;
         this.retrievalProperties = retrievalProperties;
         this.rerankService = rerankService;
@@ -126,6 +129,20 @@ class RecallServiceTest {
 
     private static Document hit(String id, double score) {
         return Document.builder().id(id).text("向量侧文本").score(score).build();
+    }
+
+    /** DB 联查桩（按分段给不同文本，id 从 11 递增；顺序即检索融合序）。 */
+    private void stubDbRowsWithContents(String... contents) {
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        for (int i = 0; i < contents.length; i++) {
+            rows.add(Map.of(
+                    "id", 11L + i,
+                    "doc_id", 100L,
+                    "seq", i + 1,
+                    "content", contents[i],
+                    "filename", "doc.pdf"));
+        }
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(rows);
     }
 
     // ===== 排序与过滤 =====
@@ -450,5 +467,119 @@ class RecallServiceTest {
 
         assertThat(result.hits()).extracting(RecallResult.Hit::chunkId).containsExactly(33L, 22L);
         assertThat(result.hits()).hasSize(2);
+    }
+
+    // ===== G2 rerank char-budget（P1.1-S11 补零覆盖） =====
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void charBudgetTruncatesRerankInputToPrefixAndKeepsTailInFusionOrder() {
+        // 5 段长文本、char-budget 小于总长：只送前 k 段（按融合序），其余保持融合序追加。
+        // 每段 8 字、budget 20 → 前 2 段（16）进 rerank，第 3 段（24>20）起保持原序。
+        retrievalProperties.getRerank().setEnabled(true);
+        retrievalProperties.getRerank().setCharBudget(20);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(new RerankService.RerankResult(List.of(1, 0), List.of(3.0, 1.0), true));
+
+        stubSearch(List.of(hit("11", 0.9), hit("12", 0.8), hit("13", 0.7),
+                hit("14", 0.6), hit("15", 0.5)));
+        stubDbRowsWithContents("甲甲甲甲甲甲甲甲", "乙乙乙乙乙乙乙乙", "丙丙丙丙丙丙丙丙",
+                "丁丁丁丁丁丁丁丁", "戊戊戊戊戊戊戊戊");
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        ArgumentCaptor<List<String>> docsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(rerankService).rerank(anyString(), docsCaptor.capture());
+        assertThat(docsCaptor.getValue())
+                .as("只送预算内的前 k 段，且按融合序（不是任意子集）")
+                .containsExactly("甲甲甲甲甲甲甲甲", "乙乙乙乙乙乙乙乙");
+        // 前 2 段按 rerank 逆序；其余 3 段不送 rerank、保持融合序、rerankScore=null
+        assertThat(result.hits()).extracting(RecallResult.Hit::chunkId)
+                .containsExactly(12L, 11L, 13L, 14L, 15L);
+        assertThat(result.hits()).extracting(RecallResult.Hit::rerankScore)
+                .containsExactly(3.0, 1.0, null, null, null);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void tinyCharBudgetStillSendsFirstDocInsteadOfEmptyRerankInput() {
+        // 预算小于单段 → 至少送 1 段；若 k 算成 0，会 subList(0,0)=空列表导致静默不 rerank。
+        retrievalProperties.getRerank().setEnabled(true);
+        retrievalProperties.getRerank().setCharBudget(1);
+        when(rerankService.isEnabled()).thenReturn(true);
+
+        stubSearch(List.of(hit("11", 0.9), hit("22", 0.8)));
+        stubDbRows(11L, 22L);
+
+        service.recall(KB_ID, "问题", null, null);
+
+        ArgumentCaptor<List<String>> docsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(rerankService).rerank(anyString(), docsCaptor.capture());
+        assertThat(docsCaptor.getValue())
+                .as("预算极小也必须送首段，不能送空列表导致静默不 rerank")
+                .hasSize(1);
+    }
+
+    // ===== G11a trace 口径（P1.1-S15 F3/F4/F6） =====
+
+    private QaTraceService.TraceEntry capturedTrace() {
+        ArgumentCaptor<QaTraceService.TraceEntry> captor =
+                ArgumentCaptor.forClass(QaTraceService.TraceEntry.class);
+        verify(qaTraceService).record(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    void hybridEmptyResultTraceRecordsHybridMode() {
+        // F3：hybrid 成功但两路皆空 → trace 必须记 HYBRID（否则 mode 过滤漏样本）
+        retrievalProperties.setMode(RetrievalProperties.Mode.HYBRID);
+        when(hybridRetrievalService.search(org.mockito.ArgumentMatchers.eq(KB_ID),
+                anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyDouble()))
+                .thenReturn(List.of());
+
+        RecallResult result = service.recall(KB_ID, "无命中问题", null, null);
+
+        assertThat(result.hits()).isEmpty();
+        assertThat(capturedTrace().retrievalMode()).isEqualTo("HYBRID");
+    }
+
+    @Test
+    void sessionIdFlowsIntoTraceWhenProvided() {
+        // F4：问答路径把真实 sessionId 传进来 → trace.sessionId 一致
+        stubSearch(List.of(hit("11", 0.9)));
+        stubDbRows(11L);
+
+        service.recall(KB_ID, "问题", null, null, "chat-1-2");
+
+        assertThat(capturedTrace().sessionId()).isEqualTo("chat-1-2");
+    }
+
+    @Test
+    void legacyRecallWithoutSessionIdWritesNullSession() {
+        // F4：recall-test / 评测沿用旧 4 参重载 → sessionId 为 NULL（V8 注释口径）
+        stubSearch(List.of(hit("11", 0.9)));
+        stubDbRows(11L);
+
+        service.recall(KB_ID, "问题", null, null);
+
+        assertThat(capturedTrace().sessionId()).isNull();
+    }
+
+    @Test
+    void traceHitsContentTruncatedTo500CharsButResponseHitsUntouched() {
+        // F6：只截 trace 落库快照（防 hits_json 溢出），接口返回给前端的内容保持全文
+        String longContent = "长".repeat(800);
+        stubSearch(List.of(hit("11", 0.9)));
+        stubDbRowsWithContents(longContent);
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        Object traceContent = capturedTrace().hits().get(0).get("content");
+        assertThat((String) traceContent).hasSize(500);
+        assertThat(result.hits().get(0).content())
+                .as("接口返回的 hits 不得被截断")
+                .isEqualTo(longContent);
     }
 }

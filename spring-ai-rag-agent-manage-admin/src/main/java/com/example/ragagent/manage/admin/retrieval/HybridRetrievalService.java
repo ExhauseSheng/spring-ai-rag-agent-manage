@@ -49,12 +49,14 @@ public class HybridRetrievalService {
     private final MilvusClientV2 client;
     private final EmbeddingModel embeddingModel;
     private final RetrievalProperties props;
+    private final MilvusV2IndexService indexService;
 
     public HybridRetrievalService(MilvusClientV2 client, EmbeddingModel embeddingModel,
-                                  RetrievalProperties props) {
+                                  RetrievalProperties props, MilvusV2IndexService indexService) {
         this.client = client;
         this.embeddingModel = embeddingModel;
         this.props = props;
+        this.indexService = indexService;
     }
 
     /** 单条融合命中：chunkId + 融合分 + dense 原始分（可能为 null）+ 来源标记。 */
@@ -77,6 +79,12 @@ public class HybridRetrievalService {
      * 排序偏斜，实测 Recall@5 会从 0.72 掉到 0.52（Codex 2026-12-17 23:26 实测）。</p>
      */
     public List<HybridHit> search(Long kbId, String query, int candidateLimit, double threshold) {
+        // RV-002：v2 未就绪（未重建 / 重建中 / 进程重启后启动检查失败）必须显式失败，
+        // 由 RecallService 既有 catch 降级纯向量并记 WARN——否则静默返回空/半成品。
+        if (!indexService.isReady()) {
+            throw new IllegalStateException("v2 未就绪（collection=" + props.getCollectionName()
+                    + "），请先执行 POST /api/admin/search/rebuild");
+        }
         int limit = Math.max(candidateLimit, 1);
         String filter = KB_FIELD + " == \"" + kbId + "\"";
 

@@ -29,6 +29,12 @@ public class RetrievalProperties {
     /** v2 集合名（dense + sparse BM25；POC-1 实测已验证 schema）。 */
     private String collectionName = "kb_chunks_v2";
 
+    /**
+     * rebuild 运行态超时（毫秒，默认 10min）：超过该时长仍处于 RUNNING 视为僵死
+     * （异步任务未启动/进程被杀/回填卡住），允许重新抢占重建权，避免 409 永久挡死。
+     */
+    private long rebuildTimeoutMs = 600_000L;
+
     /** RRF 融合常数 k（与 POC-1 一致，k=60）。 */
     private int rrfK = 60;
 
@@ -64,6 +70,8 @@ public class RetrievalProperties {
     public void setMode(Mode mode) { this.mode = mode; }
     public String getCollectionName() { return collectionName; }
     public void setCollectionName(String collectionName) { this.collectionName = collectionName; }
+    public long getRebuildTimeoutMs() { return rebuildTimeoutMs; }
+    public void setRebuildTimeoutMs(long rebuildTimeoutMs) { this.rebuildTimeoutMs = rebuildTimeoutMs; }
     public int getRrfK() { return rrfK; }
     public void setRrfK(int rrfK) { this.rrfK = rrfK; }
     public boolean isChannelTop1Seat() { return channelTop1Seat; }

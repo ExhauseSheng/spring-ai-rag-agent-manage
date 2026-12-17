@@ -66,6 +66,20 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/system/UsersView.vue'),
         meta: { title: '用户管理', requiresAdmin: true },
       },
+      {
+        // P1.1-S14 G4 报表：检索 trace 列表/详情（仅 ADMIN，接口同为 hasRole('ADMIN')）
+        path: 'admin/search-traces',
+        name: 'search-traces',
+        component: () => import('@/views/report/SearchTraceListView.vue'),
+        meta: { title: '检索报表', requiresAdmin: true },
+      },
+      {
+        // P1.1-S14 G4 报表：评测 run 列表/详情/发起（仅 ADMIN）
+        path: 'admin/eval-runs',
+        name: 'eval-runs',
+        component: () => import('@/views/report/EvalRunListView.vue'),
+        meta: { title: '评测报表', requiresAdmin: true },
+      },
     ],
   },
   {

@@ -57,8 +57,20 @@ public class MilvusV2IndexService {
     /** v2 集合是否就绪（建好且已 load）；未就绪时双写静默跳过、hybrid 检索降级。 */
     private final AtomicBoolean ready = new AtomicBoolean(false);
 
+    /** 未就绪时双写跳过的 WARN 只打一次（避免每个文档/批次刷日志）。 */
+    private final AtomicBoolean notReadyWarned = new AtomicBoolean(false);
+
+    /**
+     * rebuild 执行权（P1.1-S11 RV-001）：在<b>提交异步任务之前</b>同步段 CAS 抢占，
+     * 消除「POST 返回到异步线程置 RUNNING」窗口期内的并发 drop/create 互踩。
+     */
+    private final AtomicBoolean running = new AtomicBoolean(false);
+
+    /** 本次 rebuild 抢占时刻（毫秒），配合 {@code app.retrieval.rebuild-timeout-ms} 判僵死。 */
+    private volatile long runningSince;
+
     /** 最近一次重建进度（rebuild 接口查询用）。 */
-    private final AtomicReference<RebuildStats> progress = new AtomicReference<>(new RebuildStats("IDLE", 0, 0, 0, 0, 0, null));
+    private final AtomicReference<RebuildStats> progress = new AtomicReference<>(new RebuildStats("IDLE", 0, 0, 0, 0, 0, null, false));
 
     public MilvusV2IndexService(MilvusClientV2 client, EmbeddingModel embeddingModel,
                                 JdbcTemplate jdbc, RetrievalProperties props) {
@@ -68,9 +80,9 @@ public class MilvusV2IndexService {
         this.props = props;
     }
 
-    /** 重建进度（IDLE/RUNNING/DONE/FAILED）。 */
+    /** 重建进度（IDLE/RUNNING/DONE/FAILED）+ v2 就绪状态（ready，只增字段）。 */
     public record RebuildStats(String state, int expected, int inserted, int failedBatches,
-                               long startedAtMs, long finishedAtMs, String error) {
+                               long startedAtMs, long finishedAtMs, String error, boolean ready) {
     }
 
     /** v2 是否就绪（检索/双写前置判断）。 */
@@ -93,10 +105,55 @@ public class MilvusV2IndexService {
         }
     }
 
-    /** 异步全量重建（幂等：drop → create → 全量回填；跑完自动置 ready）。 */
-    @Async("parseExecutor")
+    /**
+     * 异步全量重建（幂等：drop → create → 全量回填；跑完自动置 ready）。
+     *
+     * <p>执行权由 {@link #tryAcquireRebuild()} 在提交前抢占（RV-001）；本方法 finally 释放。
+     * 独立线程池 {@code rebuildExecutor}（单线程 + 队列 1 + AbortPolicy），不再与解析任务共用
+     * CallerRuns 池——否则队列满时重建会在 HTTP 线程上同步跑 20s。</p>
+     */
+    @Async("rebuildExecutor")
     public void rebuildAsync() {
-        rebuild();
+        try {
+            rebuild();
+        } finally {
+            releaseRebuild();
+        }
+    }
+
+    /**
+     * 同步抢占 rebuild 执行权（CAS）。必须由调用方在<b>提交异步任务之前</b>调用；
+     * 抢到后由 {@link #rebuildAsync()} 的 finally 或提交失败时的 {@link #releaseRebuild()} 释放。
+     *
+     * <p>僵死判定（RV-001）：已有 RUNNING 且持续超过 {@code rebuild-timeout-ms}（默认 10min）
+     * → 打 WARN 并允许重新抢占，避免异步任务未启动/进程重启后 409 永久挡死。
+     */
+    public synchronized boolean tryAcquireRebuild() {
+        long now = System.currentTimeMillis();
+        if (running.compareAndSet(false, true)) {
+            runningSince = now;
+            return true;
+        }
+        long timeoutMs = props.getRebuildTimeoutMs();
+        long since = runningSince;
+        // synchronized：抢占/释放/判活互斥，避免读到「running=true 但 runningSince 尚未写入」的窗口
+        // 而误判僵死、把刚抢到的新一轮 rebuild 释放掉
+        if (since > 0 && now - since > timeoutMs) {
+            // 僵死：先释放旧执行权，再 CAS 抢占（并发下可能被别人先抢到 → 返回 false）
+            running.compareAndSet(true, false);
+            if (running.compareAndSet(false, true)) {
+                runningSince = now;
+                log.warn("上一次 rebuild 疑似僵死（runningSince={}，超过 rebuild-timeout-ms={}ms），已允许重新抢占",
+                        since, timeoutMs);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 释放 rebuild 执行权（幂等）。 */
+    public synchronized void releaseRebuild() {
+        running.set(false);
     }
 
     /**
@@ -104,7 +161,9 @@ public class MilvusV2IndexService {
      */
     public RebuildStats rebuild() {
         long start = System.currentTimeMillis();
-        progress.set(new RebuildStats("RUNNING", 0, 0, 0, start, 0, null));
+        // 重建期间集合被 drop/重建：先置未就绪，hybrid 检索即降级纯向量（不许读到半成品）
+        ready.set(false);
+        progress.set(new RebuildStats("RUNNING", 0, 0, 0, start, 0, null, false));
         try {
             dropIfExists();
             createCollection();
@@ -114,6 +173,8 @@ public class MilvusV2IndexService {
                     "SELECT c.id, c.doc_id, c.seq, c.content, d.kb_id "
                             + "FROM document_chunk c JOIN document d ON d.id = c.doc_id "
                             + "WHERE d.status = 'SUCCESS'");
+            // 先回填 expected（SQL 命中行数），status 在第一批 insert 前就能看到总量
+            progress.set(new RebuildStats("RUNNING", rows.size(), 0, 0, start, 0, null, false));
             int inserted = 0;
             int failed = 0;
             for (int from = 0; from < rows.size(); from += EMBED_BATCH_SIZE) {
@@ -124,12 +185,15 @@ public class MilvusV2IndexService {
                 } else {
                     failed++;
                 }
+                // 每批 insert 后实时更新进度（RV-001：status 能看到 inserted 递增而非只等最终态）
+                progress.set(new RebuildStats("RUNNING", rows.size(), inserted, failed,
+                        start, 0, null, false));
             }
             client.flush(FlushReq.builder()
                     .collectionNames(List.of(props.getCollectionName())).build());
             ready.set(true);
             RebuildStats stats = new RebuildStats("DONE", rows.size(), inserted, failed,
-                    start, System.currentTimeMillis(), null);
+                    start, System.currentTimeMillis(), null, true);
             progress.set(stats);
             log.info("v2 索引重建完成 expected={} inserted={} failedBatches={} elapsedMs={}",
                     rows.size(), inserted, failed, System.currentTimeMillis() - start);
@@ -137,7 +201,7 @@ public class MilvusV2IndexService {
         } catch (Exception e) {
             ready.set(false);
             RebuildStats stats = new RebuildStats("FAILED", 0, 0, 0, start,
-                    System.currentTimeMillis(), e.getMessage());
+                    System.currentTimeMillis(), e.getMessage(), false);
             progress.set(stats);
             log.error("v2 索引重建失败（检索将保持/降级纯向量）reason={}", e.getMessage());
             return stats;
@@ -148,9 +212,30 @@ public class MilvusV2IndexService {
         return progress.get();
     }
 
-    /** 是否正在重建（防并发重复触发）。 */
-    public boolean isRunning() {
-        return "RUNNING".equals(progress.get().state());
+    /**
+     * 查询用状态：进度快照 + <b>实时</b> ready。
+     *
+     * <p>progress 里的 ready 是写入快照时的值；进程重启后启动检查会把 ready 置 true，
+     * 但 progress 仍是 IDLE(false) 快照——status 必须读活的 ready，否则 RV-002 验收永远 false。</p>
+     */
+    public RebuildStats currentStatus() {
+        RebuildStats p = progress.get();
+        return new RebuildStats(p.state(), p.expected(), p.inserted(), p.failedBatches(),
+                p.startedAtMs(), p.finishedAtMs(), p.error(), ready.get());
+    }
+
+    /**
+     * 是否正在重建（防并发重复触发）。以执行权 CAS 为准，而非 progress.state——
+     * 后者由异步线程进入 rebuild() 才置 RUNNING，存在提交窗口期（RV-001）。
+     * 超过 {@code rebuild-timeout-ms} 视为僵死 → 返回 false（允许重新抢占）。
+     */
+    public synchronized boolean isRunning() {
+        if (!running.get()) {
+            return false;
+        }
+        long since = runningSince;
+        // running=true 但 since 尚未写入（极小窗口）按“运行中”处理，不能误判僵死
+        return since == 0 || System.currentTimeMillis() - since <= props.getRebuildTimeoutMs();
     }
 
     private void dropIfExists() {
@@ -217,6 +302,11 @@ public class MilvusV2IndexService {
     /** 批量写入（先删同 id 旧向量再 insert，与 v1 主键冲突防线一致）。 */
     public boolean tryInsertBatch(Long kbId, Long docId, List<Map<String, Object>> chunkRows) {
         if (!ready.get()) {
+            // RV-002：重启后若启动检查没跑（或 v2 未建），双写会静默失效——首次明确告警一次
+            if (notReadyWarned.compareAndSet(false, true)) {
+                log.warn("v2 未就绪，双写跳过（collection={}）——后续跳过不再重复告警；执行 rebuild 后恢复",
+                        props.getCollectionName());
+            }
             return false;
         }
         try {
@@ -233,7 +323,32 @@ public class MilvusV2IndexService {
         }
     }
 
-    /** 按过滤删除（kb_id/doc_id 维度，v1 删除联动）。 */
+    /**
+     * 按主键删除单/多分段（P1.1-S15 F5）。主键删除最稳，且不存在类型/引号问题。
+     *
+     * <p>删除单分段必须走本方法：{@code id} 是 Int64，用 {@link #tryDeleteByFilter}
+     * 拼 {@code id == "123"} 会因字段类型与字符串字面量不匹配而删除失败，v2 残留旧向量。</p>
+     */
+    public void tryDeleteByIds(List<Long> chunkIds) {
+        if (!ready.get() || chunkIds == null || chunkIds.isEmpty()) {
+            return;
+        }
+        try {
+            client.delete(DeleteReq.builder()
+                    .collectionName(props.getCollectionName())
+                    .ids(new ArrayList<Object>(chunkIds)).build());
+        } catch (Exception e) {
+            log.warn("v2 按主键删除失败 ids={} reason={}（召回 DB 联查兜底过滤残留）",
+                    chunkIds, e.getMessage());
+        }
+    }
+
+    /**
+     * 按过滤删除（<b>只用于字符串字段</b>：{@code doc_id}/{@code kb_id}，VarChar）。
+     *
+     * <p>数值字段（{@code id}/{@code chunk_seq}，Int64）不要用本方法——拼出的
+     * {@code id == "123"} 类型不匹配会删除失败；请用 {@link #tryDeleteByIds(List)}。</p>
+     */
     public void tryDeleteByFilter(String field, String value) {
         if (!ready.get()) {
             return;
