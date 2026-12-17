@@ -129,7 +129,8 @@ class ChatStreamServiceTest {
         when(chatSessionService.ensureSession(UID, KB_ID)).thenReturn(SESSION);
 
         service = spy(new ChatService(recallService, qaConfigService, chatSessionService,
-                chatClientProvider, sessionService, kbMapper, jdbc, qaUsageService));
+                chatClientProvider, sessionService, kbMapper, jdbc, qaUsageService,
+                mock(com.example.ragagent.manage.admin.eval.QaTraceService.class)));
     }
 
     @AfterEach
@@ -166,8 +167,9 @@ class ChatStreamServiceTest {
         stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
         when(qaUsageService.extract(any())).thenReturn(
                 new QaUsageService.UsageSnapshot(1000, 100, 1100, 896, 0, "deepseek-flash"));
-        when(qaUsageService.record(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
-                .thenReturn(new QaUsageService.Cost(896, 104, new BigDecimal("0.00010000"), "OFFPEAK"));
+        when(qaUsageService.recordWithId(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(896, 104, new BigDecimal("0.00010000"), "OFFPEAK"), 1L));
 
         QaUsageService.UsageSnapshot usage = new QaUsageService.UsageSnapshot(
                 1000, 100, 1100, 896, 0, "deepseek-flash");
@@ -196,7 +198,7 @@ class ChatStreamServiceTest {
         verify(sessionService, never()).appendMessage(anyString(), any());
         // 用量落库一次，非 partial
         ArgumentCaptor<Boolean> partial = ArgumentCaptor.forClass(Boolean.class);
-        verify(qaUsageService, times(1)).record(eq(KB_ID), eq(SESSION), eq(UID), any(),
+        verify(qaUsageService, times(1)).recordWithId(eq(KB_ID), eq(SESSION), eq(UID), any(),
                 anyLong(), partial.capture(), any(LocalDateTime.class));
         assertThat(partial.getValue()).isFalse();
     }
@@ -231,8 +233,9 @@ class ChatStreamServiceTest {
         stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
         when(qaUsageService.extract(any())).thenReturn(
                 new QaUsageService.UsageSnapshot(1000, 50, 1050, 0, 0, "deepseek-flash"));
-        when(qaUsageService.record(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
-                .thenReturn(new QaUsageService.Cost(0, 1000, new BigDecimal("0.00020000"), "OFFPEAK"));
+        when(qaUsageService.recordWithId(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(0, 1000, new BigDecimal("0.00020000"), "OFFPEAK"), 2L));
 
         AtomicBoolean cancelled = new AtomicBoolean(false);
         Flux<ChatClientResponse> infinite = Flux.just(response("部分", 1000, 50, 0L))
@@ -247,7 +250,7 @@ class ChatStreamServiceTest {
         sink.cancel();
         assertThat(cancelled.get()).as("取消时应 dispose 上游订阅并触发 doOnCancel").isTrue();
         ArgumentCaptor<Boolean> partial = ArgumentCaptor.forClass(Boolean.class);
-        verify(qaUsageService, times(1)).record(eq(KB_ID), eq(SESSION), eq(UID), any(),
+        verify(qaUsageService, times(1)).recordWithId(eq(KB_ID), eq(SESSION), eq(UID), any(),
                 anyLong(), partial.capture(), any(LocalDateTime.class));
         assertThat(partial.getValue()).isTrue();
         // 取消后不再发 done
@@ -268,7 +271,7 @@ class ChatStreamServiceTest {
         assertThat(sink.errored).isTrue();
         assertThat(sink.errorCode).isEqualTo(502);
         assertThat(sink.errorMessage).contains("对话模型暂时不可用");
-        verify(qaUsageService, times(1)).record(eq(KB_ID), eq(SESSION), eq(UID), any(),
+        verify(qaUsageService, times(1)).recordWithId(eq(KB_ID), eq(SESSION), eq(UID), any(),
                 anyLong(), eq(true), any(LocalDateTime.class));
     }
 

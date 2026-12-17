@@ -61,6 +61,48 @@ spring:
 # 文件存储（技术报告 §3.3）：接口抽象 + MinIO 主实现 + 本地磁盘兜底。
 # MinIO 部署前（当前阶段）local profile 用 type=local；MinIO 就绪后改 minio 即可，代码零改动。
 app:
+  # P1.1 G1 混合检索：默认 vector（与现状完全一致）；hybrid 走 v2 集合（dense+BM25+RRF），
+  # 失败自动降级纯向量。v2 集合需先 POST /api/admin/search/rebuild 重建。
+  retrieval:
+    mode: vector                 # vector | hybrid
+    collection-name: kb_chunks_v2
+    rrf-k: 60
+    candidate-factor: 4
+    analyzer: chinese
+    # P1.1-S7 加权 RRF：默认等权（w=1:1）。
+    # S5 sweep 实测：w=2:1 会把 table recall 从 1.00 打回 0.25（total 0.64），w=0.7 更差（0.48）；
+    # 等权（1:1）+ 浅池 + 无 rerank 是实测最优（0.72 / table 1.00 / P50 52ms）。
+    dense-weight: 1.0
+    bm25-weight: 1.0
+    # P1.1-S10 每路 top1 保席位：dense/BM25 各自第一名无条件进前 2（规避 RRF 位置偏差，救回 P02）
+    channel-top1-seat: true
+    # P1.1 G3 Query 改写（本地 Ollama 小模型；不加载 qwen3:8b，避免挤占 embedding 显存）
+    # experimental，默认关闭：S5 实测 G1/G2 未胜 P0 向量基线，G3 不默认叠加；显式开启才生效
+    # 失败/超时/空返回 → 原 query；编号类/过短/无指代词 → 规则短路不发 HTTP；缓存命中不计延迟
+    query-rewrite:
+      enabled: false
+      endpoint: http://localhost:11434
+      model: qwen2.5:1.5b
+      timeout-ms: 300
+      max-variants: 1
+      num-predict: 64
+      keep-alive: 5m
+      cache-size: 1000
+      cache-ttl-ms: 1800000
+    # P1.1 G2 rerank：本地 bge-reranker-base CPU sidecar（tools/rerank/serve_rerank.py，端口 8010）
+    # experimental，默认关闭：S5 实测 160 字截断下 Recall 0.52（负收益）；放开截断质量 0.68–0.72
+    # 但 P50 1.4–1.6s（不可接受）。代码与 sidecar 保留，开启需另起 8010 sidecar。
+    # 失败/超时自动原序降级（绝不 500）；连续 3 次失败熔断 60s
+    rerank:
+      enabled: false
+      endpoint: http://localhost:8010
+      timeout-ms: 2000
+      max-candidates: 32
+      circuit-failure-threshold: 3
+      circuit-open-ms: 60000
+      char-budget: 4000       # 送 rerank 的总字符预算（深池 20 候选时只重排前 N 段）
+      # S10：160→512 且按句边界截断（160 字会把答案 span 切出送检文本：-0.227 vs +2.176）
+      max-doc-chars: 512
   # M4 对话模型开关（与 spring.ai.model.chat 共用 LLM_PROVIDER 环境变量；
   # ChatModelConfig 的 @Primary Bean 读此项做二选一与启动校验）
   llm:

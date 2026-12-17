@@ -22,6 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import com.example.ragagent.manage.admin.document.DocumentChunkMapper;
 import com.example.ragagent.manage.admin.document.entity.DocumentChunk;
+import com.example.ragagent.manage.admin.retrieval.MilvusV2IndexService;
 
 /**
  * 分段向量化同步（排期 M3 #1；技术报告 §3.6）。
@@ -51,11 +52,14 @@ public class VectorSyncService {
     private final VectorStore vectorStore;
     private final DocumentChunkMapper chunkMapper;
     private final JdbcTemplate jdbc;
+    private final MilvusV2IndexService v2Index;
 
-    public VectorSyncService(VectorStore vectorStore, DocumentChunkMapper chunkMapper, JdbcTemplate jdbc) {
+    public VectorSyncService(VectorStore vectorStore, DocumentChunkMapper chunkMapper, JdbcTemplate jdbc,
+                             MilvusV2IndexService v2Index) {
         this.vectorStore = vectorStore;
         this.chunkMapper = chunkMapper;
         this.jdbc = jdbc;
+        this.v2Index = v2Index;
     }
 
     // ===== 解析成功后整文档向量化（ParseTaskService 调用） =====
@@ -103,8 +107,9 @@ public class VectorSyncService {
     }
 
     private void doUpsertChunk(Long kbId, Long docId, Long chunkId) {
+        DocumentChunk chunk = null;
         try {
-            DocumentChunk chunk = chunkMapper.selectById(chunkId);
+            chunk = chunkMapper.selectById(chunkId);
             if (chunk == null) {
                 removeChunk(chunkId);
                 return;
@@ -122,6 +127,12 @@ public class VectorSyncService {
                 // 标记失败仅导致补刷提前触发，不影响正确性（补刷按 id 重写幂等）
             }
         }
+        // v2 双写（G1：单段编辑同步 hybrid 集合；v2 未就绪/失败仅记日志）
+        if (chunk != null) {
+            v2Index.tryInsertBatch(kbId, docId, List.of(Map.of(
+                    "id", chunk.getId(), "doc_id", docId, "seq", chunk.getSeq(),
+                    "content", chunk.getContent(), "kb_id", kbId)));
+        }
     }
 
     /** 删除单分段：同步删向量（失败仅记日志，召回侧以 DB 联查兜底过滤）。 */
@@ -136,6 +147,7 @@ public class VectorSyncService {
             log.error("删除分段向量失败 chunkId={}（残留向量由召回 DB 联查兜底过滤）reason={}",
                     chunkId, e.getMessage());
         }
+        v2Index.tryDeleteByFilter("id", String.valueOf(chunkId));
     }
 
     /** 删除文档：按 doc_id 过滤删除其全部向量。 */
@@ -150,6 +162,7 @@ public class VectorSyncService {
             log.error("删除文档向量失败 docId={}（残留向量由召回 DB 联查兜底过滤）reason={}",
                     docId, e.getMessage());
         }
+        v2Index.tryDeleteByFilter("doc_id", String.valueOf(docId));
     }
 
     /** 删除知识库：按 kb_id 过滤删除其全部向量（KnowledgeBaseService 级联调用）。 */
@@ -164,6 +177,7 @@ public class VectorSyncService {
             log.error("删除知识库向量失败 kbId={}（残留向量由召回 DB 联查兜底过滤）reason={}",
                     kbId, e.getMessage());
         }
+        v2Index.tryDeleteByFilter("kb_id", String.valueOf(kbId));
     }
 
     // ===== 启动补刷（排期 M3 验收：M2 存量文档自动补刷向量） =====
@@ -246,6 +260,11 @@ public class VectorSyncService {
                 vectorStore.add(batch.stream().map(c -> toDocument(kbId, docId, c)).toList());
                 jdbc.batchUpdate("UPDATE document_chunk SET embedded = 1 WHERE id = ?",
                         batch.stream().<Object[]>map(c -> new Object[] {c.getId()}).toList());
+                // v2 双写（G1：hybrid 集合增量同步；v2 未就绪/失败仅记日志，不影响 v1 成功）
+                v2Index.tryInsertBatch(kbId, docId,
+                        batch.stream().map(c -> Map.<String, Object>of(
+                                "id", c.getId(), "doc_id", c.getDocId(), "seq", c.getSeq(),
+                                "content", c.getContent(), "kb_id", kbId)).toList());
                 return true;
             } catch (Exception e) {
                 if (attempt < EMBED_RETRY_TIMES) {

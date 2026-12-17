@@ -19,6 +19,11 @@ import com.example.ragagent.manage.admin.common.BizException;
 import com.example.ragagent.manage.admin.knowledge.KnowledgeBaseMapper;
 import com.example.ragagent.manage.admin.knowledge.QaConfigService;
 import com.example.ragagent.manage.admin.recall.dto.RecallResult;
+import com.example.ragagent.manage.admin.eval.QaTraceService;
+import com.example.ragagent.manage.admin.retrieval.HybridRetrievalService;
+import com.example.ragagent.manage.admin.retrieval.QueryRewriteService;
+import com.example.ragagent.manage.admin.retrieval.RerankService;
+import com.example.ragagent.manage.admin.retrieval.RetrievalProperties;
 
 /**
  * 召回测试（排期 M3 #2 核心；功能设计 4.4）。
@@ -42,17 +47,32 @@ public class RecallService {
 
     private static final int MAX_TOP_N = 20;
 
+    /** 深池候选的最大深度（topN×factor 的上限，防止 topN=20 时池过深）。 */
+    private static final int MAX_CANDIDATE_DEPTH = 32;
+
     private final VectorStore vectorStore;
     private final JdbcTemplate jdbc;
     private final KnowledgeBaseMapper kbMapper;
     private final QaConfigService qaConfigService;
+    private final HybridRetrievalService hybridRetrievalService;
+    private final RetrievalProperties retrievalProperties;
+    private final RerankService rerankService;
+    private final QueryRewriteService queryRewriteService;
+    private final QaTraceService qaTraceService;
 
     public RecallService(VectorStore vectorStore, JdbcTemplate jdbc, KnowledgeBaseMapper kbMapper,
-                         QaConfigService qaConfigService) {
+                         QaConfigService qaConfigService, HybridRetrievalService hybridRetrievalService,
+                         RetrievalProperties retrievalProperties, RerankService rerankService,
+                         QueryRewriteService queryRewriteService, QaTraceService qaTraceService) {
         this.vectorStore = vectorStore;
         this.jdbc = jdbc;
         this.kbMapper = kbMapper;
         this.qaConfigService = qaConfigService;
+        this.hybridRetrievalService = hybridRetrievalService;
+        this.retrievalProperties = retrievalProperties;
+        this.rerankService = rerankService;
+        this.queryRewriteService = queryRewriteService;
+        this.qaTraceService = qaTraceService;
     }
 
     /**
@@ -77,62 +97,213 @@ public class RecallService {
             throw new BizException(400, "相似度阈值需在 0~1 之间");
         }
 
-        // ① 向量检索（query 侧同样走 Ollama embedding；停机时友好 503 而非白屏/堆栈）
-        List<Document> raw;
-        try {
-            raw = vectorStore.similaritySearch(
-                    VectorSyncService.searchRequest(question.strip(), effectiveTopN, effectiveThreshold, kbId));
-        } catch (Exception e) {
-            log.error("召回检索失败 kbId={} reason={}", kbId, e.getMessage());
-            throw new BizException(503, "召回服务不可用（向量模型未就绪），请稍后重试");
+        // G3：检索前置 Query 改写（失败/超时/空返回自动回退原 query，绝不 500）；
+        // 改写结果仅用于检索，rerank 仍按用户原问题判断相关性（更贴近真实意图）。
+        String effectiveQuery = queryRewriteService.rewrite(question.strip());
+
+        long traceStart = System.currentTimeMillis();
+        int rerankMs = 0;
+
+        // 候选深度与 rerank 解耦（P1.1-S7）：只有 rerank「真正可用」才放大深池；
+        // 关闭或熔断打开时回落浅池 topN——否则 rerank 不可用会退化成“无 rerank 的深池 RRF”，
+        // 实测 Recall@5 从 0.72 掉到 0.52（dense 强命中被 BM25 尾部共现压过）。
+        boolean rerankActive = rerankService.isEnabled() && !rerankService.isCircuitOpen();
+        int candidateLimit = rerankActive
+                ? Math.max(effectiveTopN, Math.min(
+                        Math.min(retrievalProperties.getRerank().getMaxCandidates(), MAX_CANDIDATE_DEPTH),
+                        effectiveTopN * retrievalProperties.getCandidateFactor()))
+                : effectiveTopN;
+
+        // ① 检索：hybrid 模式优先走 v2（dense+BM25+RRF）；失败自动降级纯向量（不许 500）
+        List<Candidate> candidates = null;
+        boolean usedHybrid = false;
+        if (retrievalProperties.getMode() == RetrievalProperties.Mode.HYBRID) {
+            try {
+                List<HybridRetrievalService.HybridHit> hybridHits =
+                        hybridRetrievalService.search(kbId, effectiveQuery, candidateLimit, effectiveThreshold);
+                usedHybrid = true;
+                candidates = new ArrayList<>(hybridHits.size());
+                for (HybridRetrievalService.HybridHit h : hybridHits) {
+                    // 展示口径：命中在 dense 路时展示其 COSINE 相似度（与 vector 模式同量纲）；
+                    // 纯 BM25 命中无向量分，展示 RRF 融合分（小数值）——source 字段区分来源
+                    double display = h.denseScore() != null ? h.denseScore() : h.fusedScore();
+                    candidates.add(new Candidate(h.chunkId(), display,
+                            h.source(), h.fusedScore()));
+                }
+            } catch (Exception e) {
+                log.warn("hybrid 检索失败，降级纯向量 kbId={} reason={}", kbId, e.getMessage());
+            }
         }
-        if (raw == null || raw.isEmpty()) {
-            return new RecallResult(effectiveTopN, effectiveThreshold, List.of());
+
+        if (candidates == null) {
+            // ①' 纯向量路径（vector 模式或 hybrid 降级；与既有行为完全一致）
+            List<Document> raw;
+            try {
+                raw = vectorStore.similaritySearch(
+                        VectorSyncService.searchRequest(effectiveQuery, candidateLimit, effectiveThreshold, kbId));
+            } catch (Exception e) {
+                log.error("召回检索失败 kbId={} reason={}", kbId, e.getMessage());
+                throw new BizException(503, "召回服务不可用（向量模型未就绪），请稍后重试");
+            }
+            if (raw == null || raw.isEmpty()) {
+                return new RecallResult(effectiveTopN, effectiveThreshold, List.of(), effectiveQuery,
+                        recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, false));
+            }
+            candidates = new ArrayList<>(raw.size());
+            for (Document d : raw) {
+                double score = d.getScore() == null ? 0.0 : d.getScore();
+                if (score < effectiveThreshold) {
+                    continue; // 兜底：即便存储层未应用阈值，此处也按阈值过滤
+                }
+                try {
+                    candidates.add(new Candidate(Long.valueOf(d.getId()), score, "vector", null));
+                } catch (NumberFormatException ignored) {
+                    // 非本系统写入的向量 id（如历史实验集合混入）直接跳过
+                }
+            }
+        }
+        if (candidates.isEmpty()) {
+            return new RecallResult(effectiveTopN, effectiveThreshold, List.of(), effectiveQuery,
+                        recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, false));
         }
 
         // ② DB 联查：权威展示数据 + 过滤已删分段残留（向量删除失败的兜底防线）
         List<Long> hitIds = new ArrayList<>();
-        for (Document d : raw) {
-            try {
-                hitIds.add(Long.valueOf(d.getId()));
-            } catch (NumberFormatException ignored) {
-                // 非本系统写入的向量 id（如历史实验集合混入）直接跳过
-            }
-        }
-        if (hitIds.isEmpty()) {
-            return new RecallResult(effectiveTopN, effectiveThreshold, List.of());
+        for (Candidate c : candidates) {
+            hitIds.add(c.chunkId());
         }
         Map<Long, Map<String, Object>> rowsById = loadChunkRows(kbId, hitIds);
 
-        // ③ 按检索分数降序重排（过滤已删段后 rank 连续无空洞）；双重阈值防线
-        List<RecallResult.Hit> hits = new ArrayList<>();
-        int rank = 1;
-        for (Document d : raw) {
-            double score = d.getScore() == null ? 0.0 : d.getScore();
-            if (score < effectiveThreshold) {
-                continue; // 兜底：即便存储层未应用阈值，此处也按阈值过滤
-            }
-            Map<String, Object> row;
-            try {
-                row = rowsById.get(Long.valueOf(d.getId()));
-            } catch (NumberFormatException e) {
-                continue;
-            }
+        // ③ 过滤已删分段（向量残留）后进入 rerank
+        List<Candidate> surviving = new ArrayList<>(candidates.size());
+        List<String> texts = new ArrayList<>(candidates.size());
+        for (Candidate c : candidates) {
+            Map<String, Object> row = rowsById.get(c.chunkId());
             if (row == null) {
                 continue; // 分段已删（向量残留）→ 不展示
             }
+            surviving.add(c);
+            texts.add((String) row.get("content"));
+        }
+
+        // ④ rerank 重排（G2）：只重排不过滤——dense 阈值仍只作用于检索候选阶段
+        //    （见 HybridRetrievalService 类注释）；失败/熔断/关闭时 order 为原序、scores=null。
+        //    延迟预算：本机 CPU rerank 吞吐约 1.6–2.5 字/ms，按 char-budget 只 rerank
+        //    前 k 个候选（每段截 max-doc-chars），其余候选保持融合序追加——保证 P95 增量
+        //    ≤~800ms，不因候选多而频繁触发超时降级。深池 20 候选时只重排前 N 段。
+        List<Integer> order = new ArrayList<>(surviving.size());
+        List<Double> rerankScores = new ArrayList<>(surviving.size());
+        if (rerankActive && !texts.isEmpty()) {
+            int maxDocs = Math.min(surviving.size(), retrievalProperties.getRerank().getMaxCandidates());
+            int perDoc = retrievalProperties.getRerank().getMaxDocChars();
+            int charBudget = retrievalProperties.getRerank().getCharBudget();
+            int k = 0;
+            int budget = 0;
+            while (k < maxDocs) {
+                int len = Math.min(texts.get(k).length(), perDoc);
+                if (k > 0 && budget + len > charBudget) {
+                    break;
+                }
+                budget += len;
+                k++;
+            }
+            long rerankBegin = System.currentTimeMillis();
+            RerankService.RerankResult reranked =
+                    rerankService.rerank(question.strip(), texts.subList(0, k));
+            rerankMs = (int) Math.max(0, System.currentTimeMillis() - rerankBegin);
+            List<Integer> prefixOrder = reranked.order();
+            for (int pos = 0; pos < prefixOrder.size(); pos++) {
+                order.add(prefixOrder.get(pos));
+                rerankScores.add(reranked.scores() == null ? null : reranked.scores().get(pos));
+            }
+            for (int i = k; i < surviving.size(); i++) {
+                order.add(i);
+                rerankScores.add(null);
+            }
+        } else {
+            for (int i = 0; i < surviving.size(); i++) {
+                order.add(i);
+                rerankScores.add(null);
+            }
+        }
+
+        // ⑤ 按 rerank 顺序构建结果并截断 topN（rank 连续无空洞）
+        List<RecallResult.Hit> hits = new ArrayList<>(Math.min(effectiveTopN, surviving.size()));
+        int rank = 1;
+        for (int pos = 0; pos < order.size(); pos++) {
+            if (rank > effectiveTopN) {
+                break;
+            }
+            Candidate c = surviving.get(order.get(pos));
+            Map<String, Object> row = rowsById.get(c.chunkId());
             hits.add(new RecallResult.Hit(
                     rank++,
-                    score,
+                    c.score(),
                     ((Number) row.get("doc_id")).longValue(),
                     (String) row.get("filename"),
                     ((Number) row.get("seq")).intValue(),
                     ((Number) row.get("id")).longValue(),
-                    (String) row.get("content")));
+                    (String) row.get("content"),
+                    c.source(),
+                    c.fusionScore(),
+                    rerankScores.get(pos)));
         }
-        log.info("召回测试 kbId={} queryTopN={} threshold={} rawHits={} validHits={}",
-                kbId, effectiveTopN, effectiveThreshold, raw.size(), hits.size());
-        return new RecallResult(effectiveTopN, effectiveThreshold, hits);
+        log.info("召回测试 kbId={} queryTopN={} threshold={} mode={} usedHybrid={} rewritten={} candidates={} rerankedCount={} validHits={}",
+                kbId, effectiveTopN, effectiveThreshold, retrievalProperties.getMode(), usedHybrid,
+                !effectiveQuery.equals(question.strip()),
+                surviving.size(), rerankScores.stream().filter(java.util.Objects::nonNull).count(), hits.size());
+
+        // G11a：检索 trace（异步尽力写；失败绝不影响本次返回）
+        boolean rerankApplied = rerankScores.stream().anyMatch(java.util.Objects::nonNull);
+        Long traceId = recordTrace(kbId, question, effectiveQuery, hits, traceStart,
+                rerankMs, rerankApplied, usedHybrid);
+        return new RecallResult(effectiveTopN, effectiveThreshold, hits, effectiveQuery, traceId);
+    }
+
+    /**
+     * 记录 trace（异步尽力写；任何异常都吞掉，绝不影响召回返回）。返回 traceId（失败也返回预生成 id）。
+     *
+     * <p>{@code usedHybrid} 必须传**实际生效**的模式：mode=hybrid 但 v2 未就绪/检索失败会降级为纯向量，
+     * 此时 trace 若仍记 HYBRID，事后按 mode 过滤会误判（S8 验收口径）。</p>
+     */
+    private Long recordTrace(Long kbId, String question, String effectiveQuery,
+                             java.util.List<RecallResult.Hit> hits, long traceStart,
+                             int rerankMs, boolean rerankApplied, boolean usedHybrid) {
+        try {
+            return qaTraceService.record(new QaTraceService.TraceEntry(
+                    kbId, currentUid(), null, question == null ? "" : question.strip(), effectiveQuery,
+                    usedHybrid ? RetrievalProperties.Mode.HYBRID.name() : RetrievalProperties.Mode.VECTOR.name(),
+                    rerankApplied, traceHits(hits),
+                    (int) Math.max(0, System.currentTimeMillis() - traceStart - rerankMs),
+                    rerankMs));
+        } catch (Exception e) {
+            log.warn("qa_trace 记录失败（不影响召回）reason={}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** trace 用的命中快照（字段名与离线脚本 compact_hits 对齐）。 */
+    private static java.util.List<Map<String, Object>> traceHits(java.util.List<RecallResult.Hit> hits) {
+        java.util.List<Map<String, Object>> out = new java.util.ArrayList<>(hits.size());
+        for (RecallResult.Hit h : hits) {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("rank", h.rank());
+            m.put("score", h.score());
+            m.put("docId", h.docId() == null ? null : String.valueOf(h.docId()));
+            m.put("chunkId", h.chunkId() == null ? null : String.valueOf(h.chunkId()));
+            m.put("chunkSeq", h.chunkSeq());
+            m.put("filename", h.filename());
+            m.put("source", h.source());
+            m.put("fusionScore", h.fusionScore());
+            m.put("rerankScore", h.rerankScore());
+            m.put("content", h.content());
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** 检索候选的统一中间形态（vector/hybrid 两路收敛后共用 DB 联查与排序）。 */
+    private record Candidate(long chunkId, double score, String source, Double fusionScore) {
     }
 
     /** 批量取分段及其文档文件名（限定 kb_id：向量层已过滤，此处双保险防越库泄露）。 */
@@ -180,5 +351,11 @@ public class RecallService {
         if (n == null || n == 0) {
             throw new BizException(403, "无权限");
         }
+    }
+
+    /** 当前登录 uid（trace 归因用；认证主体为 Long）。 */
+    private Long currentUid() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth == null ? null : (Long) auth.getPrincipal();
     }
 }

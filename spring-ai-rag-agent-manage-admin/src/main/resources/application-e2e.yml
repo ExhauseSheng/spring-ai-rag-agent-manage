@@ -26,6 +26,9 @@ spring:
         collection-name: kb_chunks_e2e
 
 app:
+  # G1 混合检索 v2 集合隔离：e2e 使用独立 collection，绝不污染生产 kb_chunks_v2
+  retrieval:
+    collection-name: kb_chunks_v2_e2e
   auth:
     jwt-secret: e2e-only-secret-key-0123456789abcdef0123456789abcdef
     token-ttl: 24h

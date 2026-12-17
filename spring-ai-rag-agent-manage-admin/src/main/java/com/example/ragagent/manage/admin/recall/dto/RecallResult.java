@@ -8,21 +8,53 @@ import java.util.List;
  * @param topN     本次实际生效的取回条数（临时参数回落后的值，前端展示用）
  * @param threshold 本次实际生效的阈值
  * @param hits     命中列表（按分数降序，rank 从 1 起；空 = 无命中空态）
+ * @param effectiveQuery 实际用于检索的 query（P1.1 G3 新增；改写关闭/失败/短路时等于原问题）
+ * @param traceId  本次检索的 qa_trace id（P1.1 G11a 新增；问答路径用它回填 usage_id，可能为 null）
  */
-public record RecallResult(int topN, double threshold, List<Hit> hits) {
+public record RecallResult(int topN, double threshold, List<Hit> hits, String effectiveQuery,
+                           Long traceId) {
+
+    /** 兼容构造（G3 形态）：traceId=null。 */
+    public RecallResult(int topN, double threshold, List<Hit> hits, String effectiveQuery) {
+        this(topN, threshold, hits, effectiveQuery, null);
+    }
+
+    /** 兼容构造（G3 前形态）：effectiveQuery/traceId=null。 */
+    public RecallResult(int topN, double threshold, List<Hit> hits) {
+        this(topN, threshold, hits, null, null);
+    }
 
     /**
      * 单条命中。
      *
-     * @param rank     排名（1 起，过滤已删分段后重排）
-     * @param score    相似度分数（COSINE，0~1 越高越相似）
-     * @param docId    来源文档 id
-     * @param filename 来源文档名（DB 联查权威值）
-     * @param chunkSeq 分段序号（DB 联查权威值）
-     * @param chunkId  分段 id（前端"查看原文"定位用）
-     * @param content  分段内容（DB 权威值——即使向量残留旧文，展示也以库内为准）
+     * @param rank        排名（1 起，过滤已删分段后重排）
+     * @param score       相似度分数（vector 模式：COSINE 0~1；hybrid 模式：命中在 dense
+     *                    路时为其 COSINE 分，纯 BM25 命中时为融合分小数）
+     * @param docId       来源文档 id
+     * @param filename    来源文档名（DB 联查权威值）
+     * @param chunkSeq    分段序号（DB 联查权威值）
+     * @param chunkId     分段 id（前端"查看原文"定位用）
+     * @param content     分段内容（DB 权威值——即使向量残留旧文，展示也以库内为准）
+     * @param source      命中来源（P1.1 G1 新增，兼容字段）：vector（纯向量模式）/
+     *                    dense（仅向量路命中）/ bm25（仅关键词路命中）/ hybrid（两路都命中）
+     * @param fusionScore RRF 融合分（仅 hybrid 模式非空；vector 模式为 null）
+     * @param rerankScore rerank 模型分（P1.1 G2 新增；rerank 关闭/降级时为 null，越高越相关）
      */
     public record Hit(int rank, double score, Long docId, String filename,
-                      int chunkSeq, Long chunkId, String content) {
+                      int chunkSeq, Long chunkId, String content,
+                      String source, Double fusionScore, Double rerankScore) {
+
+        /** 兼容构造（G1 形态）：rerankScore=null。 */
+        public Hit(int rank, double score, Long docId, String filename,
+                   int chunkSeq, Long chunkId, String content,
+                   String source, Double fusionScore) {
+            this(rank, score, docId, filename, chunkSeq, chunkId, content, source, fusionScore, null);
+        }
+
+        /** 兼容构造（P0 形态）：source=vector、fusionScore/rerankScore=null。 */
+        public Hit(int rank, double score, Long docId, String filename,
+                   int chunkSeq, Long chunkId, String content) {
+            this(rank, score, docId, filename, chunkSeq, chunkId, content, "vector", null, null);
+        }
     }
 }

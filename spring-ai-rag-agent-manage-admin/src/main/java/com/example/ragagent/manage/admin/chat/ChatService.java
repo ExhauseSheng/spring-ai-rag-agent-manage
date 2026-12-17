@@ -68,11 +68,13 @@ public class ChatService {
     private final KnowledgeBaseMapper kbMapper;
     private final JdbcTemplate jdbc;
     private final QaUsageService qaUsageService;
+    private final com.example.ragagent.manage.admin.eval.QaTraceService qaTraceService;
 
     public ChatService(RecallService recallService, QaConfigService qaConfigService,
                        ChatSessionService chatSessionService, ChatClientProvider chatClientProvider,
                        SessionService sessionService, KnowledgeBaseMapper kbMapper, JdbcTemplate jdbc,
-                       QaUsageService qaUsageService) {
+                       QaUsageService qaUsageService,
+                       com.example.ragagent.manage.admin.eval.QaTraceService qaTraceService) {
         this.recallService = recallService;
         this.qaConfigService = qaConfigService;
         this.chatSessionService = chatSessionService;
@@ -81,6 +83,7 @@ public class ChatService {
         this.kbMapper = kbMapper;
         this.jdbc = jdbc;
         this.qaUsageService = qaUsageService;
+        this.qaTraceService = qaTraceService;
     }
 
     /**
@@ -134,8 +137,10 @@ public class ChatService {
                 ? extractCitations(safeAnswer, hits)
                 : List.of();
         // ⑤ token 用量记录（G11b；非流式同样记一条）
-        recordUsage(uid, kbId, sessionId, qaUsageService.extract(response), safeAnswer,
+        QaUsageService.UsageRecord usageRecord = recordUsage(uid, kbId, sessionId,
+                qaUsageService.extract(response), safeAnswer,
                 System.currentTimeMillis() - startMs, false);
+        attachUsage(recall, usageRecord);
         return new ChatAnswer(safeAnswer, citations, false, sessionId);
     }
 
@@ -199,8 +204,8 @@ public class ChatService {
                     subscription[0].dispose();
                 }
                 log.info("流式问答客户端断开，取消上游订阅 kbId={} sessionId={}", kbId, sessionId);
-                recordUsage(uid, kbId, sessionId, usageRef.get(), answer.toString(),
-                        System.currentTimeMillis() - startMs, true, recorded);
+                attachUsage(recall, recordUsage(uid, kbId, sessionId, usageRef.get(),
+                        answer.toString(), System.currentTimeMillis() - startMs, true, recorded));
             }
         };
         sink.onCancel(cancelHandler);
@@ -230,8 +235,8 @@ public class ChatService {
                         if (terminal.compareAndSet(false, true)) {
                             log.error("流式问答模型调用失败 kbId={} sessionId={} reason={}",
                                     kbId, sessionId, err.getMessage());
-                            recordUsage(uid, kbId, sessionId, usageRef.get(), answer.toString(),
-                                    System.currentTimeMillis() - startMs, true, recorded);
+                            attachUsage(recall, recordUsage(uid, kbId, sessionId, usageRef.get(),
+                                    answer.toString(), System.currentTimeMillis() - startMs, true, recorded));
                             sink.error(502, "对话模型暂时不可用，请稍后重试");
                         }
                     },
@@ -242,8 +247,10 @@ public class ChatService {
                                     ? extractCitations(safeAnswer, hits)
                                     : List.of();
                             QaUsageService.UsageSnapshot snap = usageRef.get();
-                            QaUsageService.Cost cost = recordUsage(uid, kbId, sessionId, snap, safeAnswer,
-                                    System.currentTimeMillis() - startMs, false, recorded);
+                            QaUsageService.UsageRecord usageRecord = recordUsage(uid, kbId, sessionId,
+                                    snap, safeAnswer, System.currentTimeMillis() - startMs, false, recorded);
+                            attachUsage(recall, usageRecord);
+                            QaUsageService.Cost cost = usageRecord == null ? null : usageRecord.cost();
                             log.info("流式问答完成 kbId={} sessionId={} 答案长度={}",
                                     kbId, sessionId, safeAnswer.length());
 
@@ -308,13 +315,21 @@ public class ChatService {
     }
 
     /** 记录用量（只写一次；失败不影响问答）。partial 时若无最终 usage 则按已收到文本估算 output。 */
-    private QaUsageService.Cost recordUsage(Long uid, Long kbId, String sessionId,
-                                            QaUsageService.UsageSnapshot snap, String answer,
-                                            long latencyMs, boolean partial) {
+    private QaUsageService.UsageRecord recordUsage(Long uid, Long kbId, String sessionId,
+                                                   QaUsageService.UsageSnapshot snap, String answer,
+                                                   long latencyMs, boolean partial) {
         return recordUsage(uid, kbId, sessionId, snap, answer, latencyMs, partial, new AtomicBoolean(false));
     }
 
-    private QaUsageService.Cost recordUsage(Long uid, Long kbId, String sessionId,
+    /** G11a：把 qa_usage.id 回填到本次问答的 trace（尽力而为，失败不影响问答）。 */
+    private void attachUsage(RecallResult recall, QaUsageService.UsageRecord record) {
+        if (recall == null || record == null) {
+            return;
+        }
+        qaTraceService.attachUsage(recall.traceId(), record.id());
+    }
+
+    private QaUsageService.UsageRecord recordUsage(Long uid, Long kbId, String sessionId,
                                             QaUsageService.UsageSnapshot snap, String answer,
                                             long latencyMs, boolean partial, AtomicBoolean recorded) {
         if (qaUsageService == null || !recorded.compareAndSet(false, true)) {
@@ -325,7 +340,7 @@ public class ChatService {
             int est = estimateTokens(answer);
             effective = new QaUsageService.UsageSnapshot(0, est, est, 0, 0, null);
         }
-        return qaUsageService.record(kbId, sessionId, uid, effective, latencyMs, partial,
+        return qaUsageService.recordWithId(kbId, sessionId, uid, effective, latencyMs, partial,
                 QaUsageService.utcNow());
     }
 

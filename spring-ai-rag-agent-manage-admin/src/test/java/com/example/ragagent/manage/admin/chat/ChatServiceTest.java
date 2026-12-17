@@ -73,7 +73,8 @@ class ChatServiceTest {
         when(chatSessionService.ensureSession(UID, KB_ID)).thenReturn(SESSION);
 
         service = spy(new ChatService(recallService, qaConfigService, chatSessionService,
-                chatClientProvider, sessionService, kbMapper, jdbc, qaUsageService));
+                chatClientProvider, sessionService, kbMapper, jdbc, qaUsageService,
+                mock(com.example.ragagent.manage.admin.eval.QaTraceService.class)));
     }
 
     private static ChatClientResponse response(String text) {

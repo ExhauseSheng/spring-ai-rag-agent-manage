@@ -56,6 +56,10 @@ public class QaUsageService {
     public record Cost(int cacheHitTokens, int cacheMissTokens, BigDecimal costUsd, String phase) {
     }
 
+    /** 落库结果：成本 + 行 id（G11a：问答 trace 用它回填 usage_id）。 */
+    public record UsageRecord(Cost cost, Long id) {
+    }
+
     /** 峰时判定：UTC 周一至周五 01:00–04:00 与 06:00–10:00。 */
     public static boolean isPeak(LocalDateTime utc) {
         DayOfWeek d = utc.getDayOfWeek();
@@ -139,6 +143,12 @@ public class QaUsageService {
      */
     public Cost record(Long kbId, String sessionId, Long userId, UsageSnapshot snapshot,
                        long latencyMs, boolean partial, LocalDateTime utcNow) {
+        return recordWithId(kbId, sessionId, userId, snapshot, latencyMs, partial, utcNow).cost();
+    }
+
+    /** 与 {@link #record} 相同，但额外返回落库行 id（失败时 id=null）。 */
+    public UsageRecord recordWithId(Long kbId, String sessionId, Long userId, UsageSnapshot snapshot,
+                                    long latencyMs, boolean partial, LocalDateTime utcNow) {
         UsageSnapshot s = snapshot == null
                 ? new UsageSnapshot(0, 0, 0, 0, 0, fallbackModel()) : snapshot;
         Cost cost = computeCost(s.model(), s.promptTokens(), s.completionTokens(), s.cacheReadTokens(), utcNow);
@@ -158,11 +168,12 @@ public class QaUsageService {
             row.setLatencyMs(Math.max(0, latencyMs));
             row.setPartial(partial ? 1 : 0);
             mapper.insert(row);
+            return new UsageRecord(cost, row.getId());
         } catch (Exception e) {
             log.error("qa_usage 写入失败 kbId={} sessionId={} userId={} model={}",
                     kbId, sessionId, userId, s.model(), e);
+            return new UsageRecord(cost, null);
         }
-        return cost;
     }
 
     /** 当前 UTC 时间（便于统一时区语义）。 */

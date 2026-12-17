@@ -1,6 +1,17 @@
 #!/usr/bin/env python3
 """
-P0 vector-only retrieval quality baseline for golden-set-v1.
+Retrieval quality evaluation for golden-set-v1.
+
+Baseline (P0, vector-only):
+    python tools/eval/run_baseline.py --base-url http://localhost:8089
+G1 (hybrid):
+    python tools/eval/run_baseline.py --base-url http://localhost:8089 \
+        --out docs/eval/hybrid-v1.json --system "G1 hybrid (dense+bm25, RRF k=60)" \
+        --mode hybrid --collection kb_chunks_v2
+
+Scoring: a question is a hit when an expected span appears in the content of a
+top-5 hit; no_answer questions count as correct refusals only when zero hits are
+returned.
 """
 from __future__ import annotations
 
@@ -104,6 +115,10 @@ def compact_hits(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "chunkId": str(hit.get("chunkId") or ""),
         "chunkSeq": hit.get("chunkSeq"),
         "filename": hit.get("filename"),
+        # P1.1 G1：hybrid 模式新增字段；vector 模式为 null（老字段保持不变）
+        "source": hit.get("source"),
+        "fusionScore": hit.get("fusionScore"),
+        "rerankScore": hit.get("rerankScore"),
         "content": hit.get("content"),
     } for hit in hits]
 
@@ -115,6 +130,12 @@ def main() -> None:
     parser.add_argument("--out", default="docs/eval/baseline-vector-v1.json")
     parser.add_argument("--username", default="admin")
     parser.add_argument("--password", default="admin123")
+    parser.add_argument("--system", default="P0 vector-only",
+                        help="system label recorded in the summary (e.g. 'P0 vector-only', 'G1 hybrid')")
+    parser.add_argument("--mode", default="vector",
+                        help="retrieval mode actually served (vector|hybrid); recorded in the summary")
+    parser.add_argument("--collection", default=None,
+                        help="index collection name, when different from the default")
     args = parser.parse_args()
 
     golden_path = Path(args.golden)
@@ -217,7 +238,9 @@ def main() -> None:
     latency_values = [float(value) for value in latencies]
     summary = {
         "dataset": "golden-set-v1",
-        "system": "P0 vector-only",
+        "system": args.system,
+        "retrieval_mode": args.mode,
+        "collection": args.collection,
         "recall_api": "POST /api/knowledge-bases/{kbId}/recall-test",
         "profile": "local (database=spring_ai_rag_agent_manage)",
         "base_url": args.base_url,

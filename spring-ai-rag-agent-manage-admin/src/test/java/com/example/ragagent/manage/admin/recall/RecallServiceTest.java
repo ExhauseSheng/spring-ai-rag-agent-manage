@@ -29,6 +29,10 @@ import com.example.ragagent.manage.admin.knowledge.KnowledgeBaseMapper;
 import com.example.ragagent.manage.admin.knowledge.QaConfigService;
 import com.example.ragagent.manage.admin.knowledge.entity.KnowledgeBase;
 import com.example.ragagent.manage.admin.recall.dto.RecallResult;
+import com.example.ragagent.manage.admin.retrieval.HybridRetrievalService;
+import com.example.ragagent.manage.admin.retrieval.QueryRewriteService;
+import com.example.ragagent.manage.admin.retrieval.RerankService;
+import com.example.ragagent.manage.admin.retrieval.RetrievalProperties;
 
 /**
  * 召回排序 / 阈值边界单测（排期 M3 工程验收项：
@@ -45,6 +49,10 @@ class RecallServiceTest {
     private JdbcTemplate jdbc;
     private KnowledgeBaseMapper kbMapper;
     private QaConfigService qaConfigService;
+    private HybridRetrievalService hybridRetrievalService;
+    private RetrievalProperties retrievalProperties;
+    private RerankService rerankService;
+    private QueryRewriteService queryRewriteService;
     private RecallService service;
 
     @BeforeEach
@@ -61,7 +69,34 @@ class RecallServiceTest {
         // 库配置默认（参数缺省时的回落源）
         when(qaConfigService.effective(KB_ID)).thenReturn(new QaConfigService.Effective(5, 0.50));
 
-        service = new RecallService(vectorStore, jdbc, kbMapper, qaConfigService);
+        // G1 混合检索外协（默认 mode=vector 时不会被调用）
+        HybridRetrievalService hybridRetrievalService = mock(HybridRetrievalService.class);
+        RetrievalProperties retrievalProperties = new RetrievalProperties();
+        // G2 rerank：旧用例（topK=topN 等）按 rerank 关闭基线跑；rerank 专项用例单独开启
+        retrievalProperties.getRerank().setEnabled(false);
+        RerankService rerankService = mock(RerankService.class);
+        when(rerankService.isEnabled()).thenReturn(false);
+        // 默认桩：原序降级（等价真实服务 disabled/降级路径）；rerank 专项用例覆盖返回值
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+                .thenAnswer(inv -> {
+                    List<String> docs = inv.getArgument(1);
+                    List<Integer> order = new java.util.ArrayList<>();
+                    for (int i = 0; i < docs.size(); i++) {
+                        order.add(i);
+                    }
+                    return new RerankService.RerankResult(order, null, false);
+                });
+        // G3 Query 改写：默认透传原 query（改写专项用例单独覆盖）
+        QueryRewriteService queryRewriteService = mock(QueryRewriteService.class);
+        when(queryRewriteService.rewrite(anyString()))
+                .thenAnswer(inv -> inv.getArgument(0));
+        service = new RecallService(vectorStore, jdbc, kbMapper, qaConfigService,
+                hybridRetrievalService, retrievalProperties, rerankService, queryRewriteService,
+                mock(com.example.ragagent.manage.admin.eval.QaTraceService.class));
+        this.hybridRetrievalService = hybridRetrievalService;
+        this.retrievalProperties = retrievalProperties;
+        this.rerankService = rerankService;
+        this.queryRewriteService = queryRewriteService;
     }
 
     @AfterEach
@@ -188,5 +223,232 @@ class RecallServiceTest {
                 .isInstanceOf(BizException.class).hasMessageContaining("请输入问题");
 
         verifyNoInteractions(vectorStore);
+    }
+
+    // ===== G1 混合检索：mode 开关、降级与出参口径 =====
+
+    @Test
+    void vectorModeNeverTouchesHybrid() {
+        // 默认 mode=vector：行为与现状一致，hybrid 外协完全不参与
+        stubSearch(List.of(hit("11", 0.9)));
+        stubDbRows(11L);
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        assertThat(result.hits()).hasSize(1);
+        assertThat(result.hits().get(0).source()).isEqualTo("vector");
+        assertThat(result.hits().get(0).fusionScore()).isNull();
+        org.mockito.Mockito.verifyNoInteractions(hybridRetrievalService);
+    }
+
+    @Test
+    void hybridModeUsesFusedOrderAndEnrichesFromDb() {
+        retrievalProperties.setMode(RetrievalProperties.Mode.HYBRID);
+        // 融合序：1(两路) → 3(仅 bm25)；2 号分段已删 → 跳过后 rank 连续
+        when(hybridRetrievalService.search(org.mockito.ArgumentMatchers.eq(KB_ID),
+                anyString(), org.mockito.ArgumentMatchers.eq(5), org.mockito.ArgumentMatchers.eq(0.5)))
+                .thenReturn(List.of(
+                        new HybridRetrievalService.HybridHit(1L, 0.032, 0.9, "hybrid"),
+                        new HybridRetrievalService.HybridHit(2L, 0.020, null, "bm25"),
+                        new HybridRetrievalService.HybridHit(3L, 0.016, null, "bm25")));
+        stubDbRows(1L, 3L); // 2 查不到（已删）
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        assertThat(result.hits()).hasSize(2);
+        assertThat(result.hits().get(0).chunkId()).isEqualTo(1L);
+        assertThat(result.hits().get(0).source()).isEqualTo("hybrid");
+        assertThat(result.hits().get(0).score()).isEqualTo(0.9); // dense 原始分展示
+        assertThat(result.hits().get(0).fusionScore()).isEqualTo(0.032);
+        assertThat(result.hits().get(1).rank()).isEqualTo(2);
+        assertThat(result.hits().get(1).chunkId()).isEqualTo(3L);
+        assertThat(result.hits().get(1).source()).isEqualTo("bm25");
+        // vector 模式的向量检索完全未被调用
+        org.mockito.Mockito.verifyNoInteractions(vectorStore);
+    }
+
+    @Test
+    void hybridFailureFallsBackToVectorPathWithoutError() {
+        retrievalProperties.setMode(RetrievalProperties.Mode.HYBRID);
+        when(hybridRetrievalService.search(org.mockito.ArgumentMatchers.eq(KB_ID),
+                anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyDouble()))
+                .thenThrow(new RuntimeException("v2 collection not loaded"));
+        stubSearch(List.of(hit("11", 0.9)));
+        stubDbRows(11L);
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        // 降级纯向量：结果来自 v1，不允许 500
+        assertThat(result.hits()).hasSize(1);
+        assertThat(result.hits().get(0).chunkId()).isEqualTo(11L);
+        assertThat(result.hits().get(0).source()).isEqualTo("vector");
+    }
+
+    @Test
+    void hybridEmptyResultReturnsEmptyHits() {
+        retrievalProperties.setMode(RetrievalProperties.Mode.HYBRID);
+        when(hybridRetrievalService.search(org.mockito.ArgumentMatchers.eq(KB_ID),
+                anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyDouble()))
+                .thenReturn(List.of());
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        assertThat(result.hits()).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(vectorStore);
+    }
+
+    // ===== G2 rerank 接线 =====
+
+    @Test
+    void rerankEnabledExpandsCandidatesAndReordersHits() {
+        // 开启 rerank：候选放大 = min(32, topN*factor)；rerank 返回逆序 → 命中按新序、带 rerankScore
+        retrievalProperties.getRerank().setEnabled(true);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(new RerankService.RerankResult(List.of(1, 0), List.of(5.0, 1.0), true));
+
+        stubSearch(List.of(hit("11", 0.9), hit("22", 0.8)));
+        stubDbRows(11L, 22L);
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        // 候选放大后的检索请求：topK = 20（5×4，<32）
+        ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
+        verify(vectorStore).similaritySearch(captor.capture());
+        assertThat(captor.getValue().getTopK()).isEqualTo(20);
+        // rerank 逆序：22 排第一，11 第二；rerankScore 对齐
+        assertThat(result.hits()).extracting(RecallResult.Hit::chunkId).containsExactly(22L, 11L);
+        assertThat(result.hits().get(0).rerankScore()).isEqualTo(5.0);
+        assertThat(result.hits().get(1).rerankScore()).isEqualTo(1.0);
+        assertThat(result.hits().get(0).rank()).isEqualTo(1);
+    }
+
+    @Test
+    void rerankFallbackKeepsOriginalOrderAndNullScores() {
+        // rerank 降级（applied=false，order 原序）→ 命中保持检索原序、rerankScore=null
+        retrievalProperties.getRerank().setEnabled(true);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(new RerankService.RerankResult(List.of(0, 1), null, false));
+
+        stubSearch(List.of(hit("11", 0.9), hit("22", 0.8)));
+        stubDbRows(11L, 22L);
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        assertThat(result.hits()).extracting(RecallResult.Hit::chunkId).containsExactly(11L, 22L);
+        assertThat(result.hits()).allSatisfy(h -> assertThat(h.rerankScore()).isNull());
+        assertThat(result.hits().get(0).rank()).isEqualTo(1);
+    }
+
+    @Test
+    void rerankAppliesToHybridModeToo() {
+        retrievalProperties.setMode(RetrievalProperties.Mode.HYBRID);
+        retrievalProperties.getRerank().setEnabled(true);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(hybridRetrievalService.search(org.mockito.ArgumentMatchers.eq(KB_ID),
+                anyString(), org.mockito.ArgumentMatchers.eq(20),
+                org.mockito.ArgumentMatchers.anyDouble()))
+                .thenReturn(List.of(
+                        new HybridRetrievalService.HybridHit(1L, 0.03, 0.9, "hybrid"),
+                        new HybridRetrievalService.HybridHit(3L, 0.02, null, "bm25")));
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(new RerankService.RerankResult(List.of(1, 0), List.of(4.0, 2.0), true));
+        stubDbRows(1L, 3L);
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        assertThat(result.hits()).extracting(RecallResult.Hit::chunkId).containsExactly(3L, 1L);
+        assertThat(result.hits().get(0).source()).isEqualTo("bm25");
+        assertThat(result.hits().get(1).source()).isEqualTo("hybrid");
+        org.mockito.Mockito.verifyNoInteractions(vectorStore);
+    }
+
+    @Test
+    void rewritesQueryBeforeRetrievalAndExposesEffectiveQuery() {
+        // G3：改写结果用于检索；响应 effectiveQuery 记录实际查询
+        when(queryRewriteService.rewrite(anyString())).thenReturn("数据库 连接 配置 安装步骤");
+        stubSearch(List.of(hit("11", 0.9)));
+        stubDbRows(11L);
+
+        RecallResult result = service.recall(KB_ID, "请问这个怎么弄？", null, null);
+
+        ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
+        verify(vectorStore).similaritySearch(captor.capture());
+        assertThat(captor.getValue().getQuery()).isEqualTo("数据库 连接 配置 安装步骤");
+        assertThat(result.effectiveQuery()).isEqualTo("数据库 连接 配置 安装步骤");
+    }
+
+    @Test
+    void rewriteFallbackKeepsOriginalQuery() {
+        // 改写失败/关闭 → 回退原 query（RecallResult.effectiveQuery 等于原问题）
+        when(queryRewriteService.rewrite(anyString())).thenAnswer(inv -> inv.getArgument(0));
+        stubSearch(List.of(hit("11", 0.9)));
+        stubDbRows(11L);
+
+        RecallResult result = service.recall(KB_ID, "原始问题内容", null, null);
+
+        ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
+        verify(vectorStore).similaritySearch(captor.capture());
+        assertThat(captor.getValue().getQuery()).isEqualTo("原始问题内容");
+        assertThat(result.effectiveQuery()).isEqualTo("原始问题内容");
+    }
+
+    @Test
+    void circuitOpenFallsBackToShallowPoolTopN() {
+        // P1.1-S7 核心：rerank 熔断打开 → 候选深度回落 topN（不是深池），
+        // 避免“无 rerank 的深池 RRF”导致 Recall 0.72→0.52 + P95 690ms。
+        retrievalProperties.getRerank().setEnabled(true);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.isCircuitOpen()).thenReturn(true);
+        stubSearch(List.of(hit("11", 0.9), hit("22", 0.8)));
+        stubDbRows(11L, 22L);
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
+        verify(vectorStore).similaritySearch(captor.capture());
+        assertThat(captor.getValue().getTopK())
+                .as("熔断打开时检索深度必须回落 topN(=5)，而不是 topN×factor=20")
+                .isEqualTo(5);
+        // 熔断时不再发起 rerank 调用（rerankActive=false 分支）
+        org.mockito.Mockito.verify(rerankService, org.mockito.Mockito.never())
+                .rerank(anyString(), org.mockito.ArgumentMatchers.anyList());
+        assertThat(result.hits()).extracting(RecallResult.Hit::rerankScore).containsOnlyNulls();
+    }
+
+    @Test
+    void circuitOpenHybridAlsoUsesShallowPool() {
+        retrievalProperties.setMode(RetrievalProperties.Mode.HYBRID);
+        retrievalProperties.getRerank().setEnabled(true);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.isCircuitOpen()).thenReturn(true);
+        when(hybridRetrievalService.search(org.mockito.ArgumentMatchers.eq(KB_ID),
+                anyString(), org.mockito.ArgumentMatchers.eq(5),
+                org.mockito.ArgumentMatchers.anyDouble()))
+                .thenReturn(List.of(new HybridRetrievalService.HybridHit(1L, 0.03, 0.9, "hybrid")));
+        stubDbRows(1L);
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        assertThat(result.hits()).hasSize(1);
+        assertThat(result.hits().get(0).rerankScore()).isNull();
+    }
+
+    @Test
+    void rerankTruncatesToTopN() {
+        retrievalProperties.getRerank().setEnabled(true);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(new RerankService.RerankResult(List.of(2, 1, 0), List.of(3.0, 2.0, 1.0), true));
+        stubSearch(List.of(hit("11", 0.9), hit("22", 0.8), hit("33", 0.7)));
+        stubDbRows(11L, 22L, 33L);
+
+        RecallResult result = service.recall(KB_ID, "问题", 2, null);
+
+        assertThat(result.hits()).extracting(RecallResult.Hit::chunkId).containsExactly(33L, 22L);
+        assertThat(result.hits()).hasSize(2);
     }
 }

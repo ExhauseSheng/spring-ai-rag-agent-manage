@@ -1,0 +1,2537 @@
+{
+  "summary": {
+    "dataset": "golden-set-v1",
+    "system": "S10 arm C': hybrid w=1.0 seat=true rerank=true (512/4000/2000)",
+    "retrieval_mode": "hybrid",
+    "collection": "kb_chunks_v2",
+    "recall_api": "POST /api/knowledge-bases/{kbId}/recall-test",
+    "profile": "local (database=spring_ai_rag_agent_manage)",
+    "base_url": "http://localhost:8089",
+    "question_count": 30,
+    "answer_question_count": 25,
+    "no_answer_question_count": 5,
+    "recall_at_5": 0.6,
+    "mrr_at_5": 0.3526666666666667,
+    "ndcg_at_5": 0.487062412228308,
+    "correct_refusal_rate": 0.0,
+    "latency_ms": {
+      "p50": 1882.0,
+      "p95": 2155.8,
+      "min": 134.0,
+      "max": 2182.0
+    },
+    "by_difficulty": {
+      "direct": {
+        "count": 8,
+        "recall_at_5": 0.875,
+        "mrr_at_5": 0.59375,
+        "ndcg_at_5": 0.7279332273484707
+      },
+      "multi_doc": {
+        "count": 4,
+        "recall_at_5": 0.5,
+        "mrr_at_5": 0.375,
+        "ndcg_at_5": 0.7371147797198481
+      },
+      "no_answer": {
+        "count": 5,
+        "correct_refusal_rate": 0.0
+      },
+      "paraphrase": {
+        "count": 9,
+        "recall_at_5": 0.4444444444444444,
+        "mrr_at_5": 0.22592592592592592,
+        "ndcg_at_5": 0.27975361786733327
+      },
+      "table": {
+        "count": 4,
+        "recall_at_5": 0.5,
+        "mrr_at_5": 0.13333333333333333,
+        "ndcg_at_5": 0.2217132018086354
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "D01",
+      "difficulty": "direct",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "珀金（William Henry Perkin）是哪一年、在哪里出生的？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1976,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7050570845603943,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558147",
+          "chunkSeq": 3,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03200204813108039,
+          "rerankScore": 8.029740333557129,
+          "content": "dified the young man's enthusiasm for chemistry.\n\n> 译文：威廉·亨利·珀金于1838年3月12日出生在英国伦敦。小时候，珀金的好奇心促使他早早对艺术、科学、摄影和工程产生了兴趣。但真正让这个年轻人对化学的热情坚定下来的，是他在已故祖父家中偶然闯入的一间破旧却仍能使用的实验室。\n\n**【第2段】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.7509565353393555,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558146",
+          "chunkSeq": 2,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": 7.917909145355225,
+          "content": ")\n- [三、复盘要点](#三复盘要点)\n\n---\n\n## 一、原文与译文\n\n**【第1段】**\n\nWilliam Henry Perkin was born on March 12, 1838, in London, England. As a boy, Perkin's curiosity prompted early interests in the arts, sciences, photography, and engineering. But it was a chance stumbling upon a run-down, yet functional, laboratory in his late grandfather's home that solidified the young man's enthusiasm for chemistry.\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.5177794098854065,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858122358786",
+          "chunkSeq": 35,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.028958333333333336,
+          "rerankScore": 3.3540544509887695,
+          "content": "手（\"he became Hofmann's youngest assistant\"），主宾对调。\n4. **Perkin 成名致富时还年轻 → TRUE**。1838年出生、1856年发明，才18岁；同义替换：rich and famous = fame and fortune；discovery = scientific breakthrough。\n5. **奎宁来源的树只生长在南美洲 → 争议题**。原文是\"the cinchona tree, native to South America\"（原产于南美）。剑9官方答案一般给 TRUE（视\"native to\"为等价），部分解析网站给 NOT GIVEN（认为\"只长在\"未明说）。**以书后答案页为准**，两种思路都值得体会。\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.5429245233535767,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667021",
+          "chunkSeq": 29,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.028577260665441927,
+          "rerankScore": -1.6366854906082153,
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年开始生产世界上第一批合成染色的织物。公司从法国皇后欧仁妮那里获得了一波商业助力——她认定这种新颜色很衬她。很快，mauve成了法国所有时尚女性的必备色。英国维多利亚女王不甘示弱，也身穿mauve礼服公开亮相，这股风潮随即席卷英国。这种染料色泽大胆又不易褪色，公众争相抢购。珀金又回到了绘图板前继续钻研。\n\n**【第10段】**\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.5682578682899475,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558151",
+          "chunkSeq": 7,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.027272727272727275,
+          "rerankScore": -2.165942668914795,
+          "content": "succeeded in entering in 1853, at the age of 15.\n\n> 译文：在伦敦城市学校读书期间，珀金沉浸于化学研究。他的天赋和对这门学科的投入被老师托马斯·霍尔看在眼里，霍尔鼓励他去皇家研究院听著名科学家迈克尔·法拉第的一系列讲座。那些演讲进一步点燃了这位年轻化学家的热情，后来他进入皇家化学学院学习，1853年、年仅15岁时成功入学。\n\n**【第3段】**\n\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "born on March 12, 1838, in London, England"
+      ],
+      "hit_spans": [
+        "born on March 12, 1838, in London, England"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 2,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "D02",
+      "difficulty": "direct",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "珀金几岁进入皇家化学学院？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1493,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7676321268081665,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558151",
+          "chunkSeq": 7,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": 7.47627592086792,
+          "content": "succeeded in entering in 1853, at the age of 15.\n\n> 译文：在伦敦城市学校读书期间，珀金沉浸于化学研究。他的天赋和对这门学科的投入被老师托马斯·霍尔看在眼里，霍尔鼓励他去皇家研究院听著名科学家迈克尔·法拉第的一系列讲座。那些演讲进一步点燃了这位年轻化学家的热情，后来他进入皇家化学学院学习，1853年、年仅15岁时成功入学。\n\n**【第3段】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.6652907729148865,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558152",
+          "chunkSeq": 8,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03149801587301587,
+          "rerankScore": 7.271758556365967,
+          "content": "学家的热情，后来他进入皇家化学学院学习，1853年、年仅15岁时成功入学。\n\n**【第3段】**\n\nAt the time of Perkin's enrolment, the Royal College of Chemistry was headed by the noted German chemist August Wilhelm Hofmann. Perkin's scientific gifts soon caught Hofmann's attention and, within two years, he became Hofmann's youngest assistant. Not long after that, Perkin made the scientific breakthrough that would bring him both fame and fortune.\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.5656543970108032,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558149",
+          "chunkSeq": 5,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.015151515151515152,
+          "rerankScore": 6.336101055145264,
+          "content": "Royal College of Chemistry, which he succeeded in entering in 1853, at the age of 15.\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.6805519461631775,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558153",
+          "chunkSeq": 9,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03200204813108039,
+          "rerankScore": 2.1413190364837646,
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最年轻的助手。不久之后，珀金取得了那项既为他带来名望、也带来财富的科学突破。\n\n**【第4段】**\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.5180512070655823,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858109775874",
+          "chunkSeq": 34,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.029910714285714284,
+          "rerankScore": 0.3170984387397766,
+          "content": "再看！）\n\n### Questions 1-7 TRUE / FALSE / NOT GIVEN\n\n1. **Faraday 是第一个赏识 Perkin 化学才能的人 → FALSE**。张冠李戴：最先赏识他的是老师 Thomas Hall（\"His talent and devotion ... were perceived by his teacher, Thomas Hall\"），Faraday 只是 Hall 推荐他去听讲座的科学家。\n2. **Faraday 建议 Perkin 入读皇家化学学院 → NOT GIVEN**。原文只说\"he later went on to attend the Royal College of Chemistry\"，没说谁建议的——无中生有。\n3. **Perkin 雇了 Hofmann 当助手 → FALSE**。反了：是 Perkin 成为 Hofmann 最年轻的助手（\"he became Hofmann's youngest assistant\"），主宾对调。\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "entering in 1853, at the age of 15"
+      ],
+      "hit_spans": [
+        "entering in 1853, at the age of 15"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 1,
+      "ndcg_at_5": 1.5
+    },
+    {
+      "id": "D03",
+      "difficulty": "direct",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "世界上第一批合成染色织物是哪一年生产出来的？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1883,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.6220345497131348,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667021",
+          "chunkSeq": 29,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": 8.285894393920898,
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年开始生产世界上第一批合成染色的织物。公司从法国皇后欧仁妮那里获得了一波商业助力——她认定这种新颜色很衬她。很快，mauve成了法国所有时尚女性的必备色。英国维多利亚女王不甘示弱，也身穿mauve礼服公开亮相，这股风潮随即席卷英国。这种染料色泽大胆又不易褪色，公众争相抢购。珀金又回到了绘图板前继续钻研。\n\n**【第10段】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.5857725739479065,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667018",
+          "chunkSeq": 26,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.015625,
+          "rerankScore": 6.2824530601501465,
+          "content": "可图。于是，尽管导师霍夫曼强烈反对，他还是离开了学院，去缔造现代化学工业。\n\n**【第9段】**\n\nWith the help of his father and brother, Perkin set up a factory not far from London. Utilising the cheap and plentiful coal tar that was an almost unlimited byproduct of London's gas street lighting, the dye works began producing the world's first synthetically dyed material in 1857. The company received a commercial boost from the Empress Eugénie of France, when she decided the new colour flattered her. Very soon, mauve was the necessary shade "
+        },
+        {
+          "rank": 3,
+          "score": 0.015873015873015872,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858109775873",
+          "chunkSeq": 33,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.015873015873015872,
+          "rerankScore": 1.2941941022872925,
+          "content": " is in the search for a vaccine against malaria.\n\n> 译文：尽管第一次发现就让珀金功成名就、财富无忧，这位化学家仍继续研究。他开发推出的其他染料还包括苯胺红（1859年）、苯胺黑（1863年）以及1860年代末的\"珀金绿\"。值得注意的是，珀金的合成染料发现带来的成果远远超出了装饰用途。这些染料还在许多方面成为医学研究的关键工具。例如，它们被用来给此前不可见的微生物和细菌染色，使研究者能够识别结核、霍乱和炭疽等杆菌。人工染料至今仍发挥着至关重要的作用。而最令珀金欣慰的或许是——它们目前正被用于寻找疟疾疫苗。\n\n---\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 1-7 TRUE / FALSE / NOT GIVEN\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.5917253494262695,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667012",
+          "chunkSeq": 20,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.015873015873015872,
+          "rerankScore": -0.895097017288208,
+          "content": "此外，天然染料往往色泽浑浊、容易褪色。珀金的发现正是在这样的背景下诞生的。\n\n**【第7段】**\n\nPerkin quickly grasped that his purple solution could be used to colour fabric, thus making it the world's first synthetic dye. Realising the importance of this breakthrough, he lost no time in patenting it. But perhaps the most fascinating of all Perkin's reactions to his find was his nearly instant recognition that the new dye had commercial possibilities.\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.6029189229011536,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667013",
+          "chunkSeq": 21,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03225806451612903,
+          "rerankScore": -1.144292950630188,
+          "content": "n that the new dye had commercial possibilities.\n\n> 译文：珀金迅速意识到，他的紫色溶液可以用来给布料着色，由此成为世界上第一种合成染料。他立刻意识到这一突破的重要性，马上申请了专利。但最令人惊叹的，或许是他对这个发现的反应中那近乎本能的一点：他几乎立刻就看出这种新染料具有商业潜力。\n\n**【第8段】**\n\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "world's first synthetically dyed material in 1857"
+      ],
+      "hit_spans": [
+        "world's first synthetically dyed material in 1857"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 2,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "D04",
+      "difficulty": "direct",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "是谁最早发现并鼓励珀金的化学天赋？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 2048,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.6906259655952454,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858109775874",
+          "chunkSeq": 34,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.031009615384615385,
+          "rerankScore": 7.641024112701416,
+          "content": "再看！）\n\n### Questions 1-7 TRUE / FALSE / NOT GIVEN\n\n1. **Faraday 是第一个赏识 Perkin 化学才能的人 → FALSE**。张冠李戴：最先赏识他的是老师 Thomas Hall（\"His talent and devotion ... were perceived by his teacher, Thomas Hall\"），Faraday 只是 Hall 推荐他去听讲座的科学家。\n2. **Faraday 建议 Perkin 入读皇家化学学院 → NOT GIVEN**。原文只说\"he later went on to attend the Royal College of Chemistry\"，没说谁建议的——无中生有。\n3. **Perkin 雇了 Hofmann 当助手 → FALSE**。反了：是 Perkin 成为 Hofmann 最年轻的助手（\"he became Hofmann's youngest assistant\"），主宾对调。\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.6903893947601318,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558151",
+          "chunkSeq": 7,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03177805800756621,
+          "rerankScore": 6.589453220367432,
+          "content": "succeeded in entering in 1853, at the age of 15.\n\n> 译文：在伦敦城市学校读书期间，珀金沉浸于化学研究。他的天赋和对这门学科的投入被老师托马斯·霍尔看在眼里，霍尔鼓励他去皇家研究院听著名科学家迈克尔·法拉第的一系列讲座。那些演讲进一步点燃了这位年轻化学家的热情，后来他进入皇家化学学院学习，1853年、年仅15岁时成功入学。\n\n**【第3段】**\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.7207357883453369,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558147",
+          "chunkSeq": 3,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03128054740957967,
+          "rerankScore": 5.042445659637451,
+          "content": "dified the young man's enthusiasm for chemistry.\n\n> 译文：威廉·亨利·珀金于1838年3月12日出生在英国伦敦。小时候，珀金的好奇心促使他早早对艺术、科学、摄影和工程产生了兴趣。但真正让这个年轻人对化学的热情坚定下来的，是他在已故祖父家中偶然闯入的一间破旧却仍能使用的实验室。\n\n**【第2段】**\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.7346198558807373,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558153",
+          "chunkSeq": 9,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03252247488101534,
+          "rerankScore": 4.913790225982666,
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最年轻的助手。不久之后，珀金取得了那项既为他带来名望、也带来财富的科学突破。\n\n**【第4段】**\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.6550757884979248,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558152",
+          "chunkSeq": 8,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.014925373134328358,
+          "rerankScore": 4.4672465324401855,
+          "content": "学家的热情，后来他进入皇家化学学院学习，1853年、年仅15岁时成功入学。\n\n**【第3段】**\n\nAt the time of Perkin's enrolment, the Royal College of Chemistry was headed by the noted German chemist August Wilhelm Hofmann. Perkin's scientific gifts soon caught Hofmann's attention and, within two years, he became Hofmann's youngest assistant. Not long after that, Perkin made the scientific breakthrough that would bring him both fame and fortune.\n\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "perceived by his teacher, Thomas Hall"
+      ],
+      "hit_spans": [
+        "perceived by his teacher, Thomas Hall"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 1,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "D05",
+      "difficulty": "direct",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "SETI 科学家在讨论'人类是否孤独'时，对 UFO 的态度是什么？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1940,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.745025098323822,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858214633479",
+          "chunkSeq": 16,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03252247488101534,
+          "rerankScore": 7.394665241241455,
+          "content": "a chemistry, like us, based on carbon and water.\n\n> 译文：讨论\"是否孤独\"时，大多数 SETI 科学家遵循两条基本规则。第一，UFO（不明飞行物）通常被忽略——多数科学家认为支持它的证据不够有力、不值得认真考虑（但保持开放心态也很重要，以防未来出现真正有说服力的证据）。第二，我们做一个非常保守的假设：我们要找的生命形式跟我们很像。因为如果它跟我们截然不同，我们很可能根本认不出它是生命——更不用说能否与它交流了。换句话说，我们要找的生命可能长着两个绿脑袋、七根手指，但它仍然与我们相似：应该会与同伴交流、对宇宙有兴趣、住在绕着类似太阳的恒星运转的行星上，而且也许限制最严的是——它像我们一样，拥有基于碳和水的化学体系。\n\n**【C】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.7625049948692322,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858214633475",
+          "chunkSeq": 12,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.01639344262295082,
+          "rerankScore": 2.1757559776306152,
+          "content": "们应对生存威胁（核战争、全球污染以及我们尚未发现的其他威胁）的经验传授给我们。\n\n**【B】**\n\nIn discussing whether we are alone, most SETI scientists adopt two ground rules. First, UFOs (Unidentified Flying Objects) are generally ignored since most scientists don't consider the evidence for them to be strong enough to bear serious consideration (although it is also important to keep an open mind in case any really convincing evidence emerges in the future). Second, we make a very conservative assumption that we are looking for a life "
+        },
+        {
+          "rank": 3,
+          "score": 0.6873952746391296,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858189467649",
+          "chunkSeq": 5,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.031746031746031744,
+          "rerankScore": 1.7375764846801758,
+          "content": "to search all nearby stars for any sign of life.\n\n> 译文：\"人类是否孤独\"这个问题萦绕了几个世纪，但如今我们或许正站在答案的门槛上——因为我们正在搜寻来自其他智慧文明的无线电信号。这项搜寻常以缩写 SETI（搜寻地外智慧生命）为人所知，是一条艰难的路。尽管世界各地的团队断断续续搜寻了三十年，直到现在我们才达到这样的技术水平，可以下定决心尝试搜寻附近所有恒星，寻找生命的任何迹象。\n\n**【A】**\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.6524785757064819,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858214633474",
+          "chunkSeq": 11,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03128054740957967,
+          "rerankScore": 1.2075461149215698,
+          "content": "nd other threats that we haven't yet discovered.\n\n> 译文：搜寻的首要原因是纯粹的好奇心——和驱动一切纯科学的、对自然世界的好奇一样。我们想知道我们在宇宙中是否孤独。我们想知道生命在合适条件下是否自然演化，还是地球有什么特别之处，孕育出了我们身边多样的生命形态。探测到一个无线电信号就足以回答这个最根本的问题。从这个意义上说，SETI 是纯科学机器里的又一个齿轮，不断把知识的边界往外推。但我们对\"别处是否有生命\"感兴趣还有别的原因：地球上的文明也许才存在了几千年，核战争和污染的威胁让我们意识到生存可能是脆弱的。我们还能再撑两千年，还是会把自己毁灭？像地球这样的行星寿命长达几十亿年，所以如果其他文明能在银河系存活，它们的年龄从零到几十亿年不等——我们听到的任何文明平均都比我们古老得多。这样的文明只要存在，就说明长期生存是可能的，给了我们乐观的理由；甚至有可能，更古老的文明会把他们应对生存威胁（核战争、全球污染以及我们尚未发现的其他威胁）的经验传授给我们。\n\n**【B】**\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.668699324131012,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858323685379",
+          "chunkSeq": 38,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.031009615384615385,
+          "rerankScore": 0.237823948264122,
+          "content": "rgest。\n\n### Questions 21-26 YES / NO / NOT GIVEN\n\n- **21. 外星文明可能帮助人类应对严重问题 → YES**。定位段A：\"the older civilisation may pass on the benefits of their experience in dealing with threats to survival such as nuclear war and global pollution\"。\n- **22. SETI 科学家想找与人类相似的生命 → YES**。定位段B：\"we are looking for a life form that is pretty well like us\"。同义替换：resembles = is like。\n- **23. 美国人和澳大利亚人合作过研究项目 → NOT GIVEN**。段D 只提到双方各自搜寻，没说合作——关键词出现但没这回事，无中生有！\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "UFOs (Unidentified Flying Objects) are generally ignored"
+      ],
+      "hit_spans": [
+        "UFOs (Unidentified Flying Objects) are generally ignored"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 2,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "D06",
+      "difficulty": "direct",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "SETI 定向搜索使用的世界最大射电望远镜分别位于哪里？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 2095,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.6591346859931946,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858189467649",
+          "chunkSeq": 5,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03177805800756621,
+          "rerankScore": null,
+          "content": "to search all nearby stars for any sign of life.\n\n> 译文：\"人类是否孤独\"这个问题萦绕了几个世纪，但如今我们或许正站在答案的门槛上——因为我们正在搜寻来自其他智慧文明的无线电信号。这项搜寻常以缩写 SETI（搜寻地外智慧生命）为人所知，是一条艰难的路。尽管世界各地的团队断断续续搜寻了三十年，直到现在我们才达到这样的技术水平，可以下定决心尝试搜寻附近所有恒星，寻找生命的任何迹象。\n\n**【A】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.6235547661781311,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858260770825",
+          "chunkSeq": 26,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.032266458495966696,
+          "rerankScore": null,
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在发射功率给定的情况下，频率在 1000 到 3000 兆赫之间的无线电波传得最远，因此迄今为止所有搜寻都集中在这个频率范围内寻找无线电波。到目前为止，世界各地的多个团队已进行了若干搜寻，包括澳大利亚使用新南威尔士帕克斯射电望远镜的搜寻。但已搜寻的几百颗恒星还没有任何探测结果。1992 年以来搜寻规模大幅扩大——当年美国国会投票通过 NASA 每年 1000 万美元、连续十年的预算，开展彻底的地外生命搜寻。该项目的大部分资金用于开发同时搜寻多个频率所需的特殊硬件。项目分两部分：一部分是定向搜寻，使用世界上最大的射电望远镜——美国运营的波多黎各阿雷西博望远镜和法国南锡的望远镜——以高灵敏度搜寻最近的 1000 颗可能的恒星，寻找 1000 到 3000 兆赫频率范围内的信号；另一部分是无定向搜寻，使用 NASA "
+        },
+        {
+          "rank": 3,
+          "score": 0.5758213400840759,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858260770827",
+          "chunkSeq": 28,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.030834914611005692,
+          "rerankScore": null,
+          "content": "范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.569042980670929,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858260770828",
+          "chunkSeq": 29,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.030158730158730156,
+          "rerankScore": null,
+          "content": "围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n**【E】**\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.5692305564880371,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858260770826",
+          "chunkSeq": 27,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.030117753623188408,
+          "rerankScore": null,
+          "content": "能的恒星，寻找 1000 到 3000 兆赫频率范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [
+        "Arecibo, Puerto Rico and the French telescope in Nancy"
+      ],
+      "hit_spans": [],
+      "missed_spans": [
+        "Arecibo, Puerto Rico and the French telescope in Nancy"
+      ],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "D07",
+      "difficulty": "direct",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "海龟与鲸、儒艮相比，在'回归海洋'这件事上有什么不同？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 2121,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.6952738165855408,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887335686148",
+          "chunkSeq": 10,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": 4.57896089553833,
+          "content": "gs, for turtles still lay their eggs on beaches.\n\n> 译文：从水里搬到陆地，意味着生命方方面面的彻底重新设计，包括呼吸和繁殖。然而，相当多彻底的陆生动物后来调转方向，放弃了来之不易的陆地改造，重新回到水中。海豹只是走了一半的回头路——它们向我们展示了在通往鲸类、儒艮这类极端案例的道路上，中间形态可能是什么样子。鲸类（包括我们称为海豚的小鲸）、儒艮以及近亲海牛，彻底放弃了陆地生物的身份，回归了远古祖先完全海洋化的生活方式。它们甚至不上岸繁殖。不过它们仍然呼吸空气——从未进化出类似其早期海洋化身时代的鳃那样的器官。海龟在很久很久以前就回到了海里，而且和所有重返水域的脊椎动物一样呼吸空气。不过在一个方面，它们回归得没有鲸和儒艮彻底：海龟仍然在海滩上产卵。\n\n**【第3段】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.5376499891281128,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887335686149",
+          "chunkSeq": 11,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.029116045245077504,
+          "rerankScore": 3.164757251739502,
+          "content": "吸空气。不过在一个方面，它们回归得没有鲸和儒艮彻底：海龟仍然在海滩上产卵。\n\n**【第3段】**\n\nThere is evidence that all modern turtles are descended from a terrestrial ancestor which lived before most of the dinosaurs. There are two key fossils called Proganochelys quenstedti and Palaeochersis talampayensis dating from early dinosaur times, which appear to be close to the ancestry of all modern turtles and tortoises. You might wonder how we can tell whether fossil animals lived on land or in water, especially if only fragments are "
+        },
+        {
+          "rank": 3,
+          "score": 0.6449986100196838,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887545401346",
+          "chunkSeq": 27,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.031746031746031744,
+          "rerankScore": 0.2978905737400055,
+          "content": "some of which now live in the driest of deserts.\n\n> 译文：因此，龟类代表了一次非凡的\"双重回归\"。与所有哺乳动物、爬行动物和鸟类一样，它们的远祖是海洋鱼类，再往前是各种多少像虫子的生物，一路回溯到海洋里的原始细菌。后来的祖先在陆地上生活并延续了极多代。再后来的祖先又演化回水中成为海龟。最后它们再次回到陆地成为陆龟——其中一些如今生活在最干旱的沙漠里。\n\n---\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 27-30 NO MORE THAN TWO WORDS\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.5979124307632446,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887503458308",
+          "chunkSeq": 23,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.029857397504456328,
+          "rerankScore": -1.2036699056625366,
+          "content": "onto the land in (relatively) more recent times.\n\n> 译文：因此你可能会想，现代陆龟大概从那些早期陆地时代起就一直待在陆地上——就像大多数哺乳动物在少数同类重返海洋之后那样。但显然不是。如果你画出现代海龟和陆龟的家族树，几乎所有的分支都是水生的。今天的陆龟只构成一个单独的分支，深深嵌套在由水生海龟组成的分支之中。这说明现代陆龟自 P. quenstedti 和 P. talampayensis 的时代以来并没有一直在陆地上生活；相反，它们的祖先属于那批重返水中的一员，后来（在相对更近的年代）才再次冒出来回到陆地。\n\n**【第6段】**\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.6069759130477905,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887419572231",
+          "chunkSeq": 19,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03055037313432836,
+          "rerankScore": -1.3785792589187622,
+          "content": "he era before our turtles returned to the water.\n\n> 译文：耶鲁大学的沃尔特·乔伊斯和雅克·戈蒂埃对 71 种现存海龟和陆龟的这类骨骼获取了三项测量数据。他们用一种三角坐标纸把三项测量值两两相互标绘出来。所有陆龟物种在三角形上部形成一个紧密的点簇；所有水栖海龟聚在三角图的下部。两组毫无重叠——除了加入一些既在水中又在陆地生活的物种后。果然，这些两栖物种出现在三角图上海龟\"湿点簇\"与陆龟\"干点簇\"之间的大约中间位置。下一步是确定化石落在哪里。P. quenstedti 和 P. talampayensis 的骨骼让我们毫无疑问：它们在图上的点就落在干点簇的正中央。这两个化石都是陆生龟类，来自我们的海龟重返海洋之前的年代。\n\n**【第5段】**\n\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "turtles still lay their eggs on beaches"
+      ],
+      "hit_spans": [
+        "turtles still lay their eggs on beaches"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 1,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "D08",
+      "difficulty": "direct",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "新西兰对学龄儿童听力损失的研究持续了多久？结论比例是多少？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1881,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7367624640464783,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426888052912130",
+          "chunkSeq": 28,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03200204813108039,
+          "rerankScore": 6.2733473777771,
+          "content": "果。新西兰卫生部历经二十年的研究发现，该国 6-10% 的儿童受听力损失困扰。\n\n### B 段\n\nA preliminary study in New Zealand has shown that classroom noise presents a major concern for teachers and pupils. Modern teaching practices, the organisation of desks in the classroom, poor classroom acoustics, and mechanical means of ventilation such as air conditioning units all contribute to the number of children unable to comprehend the teacher's voice.【Q11-12】 Education researchers Nelson and Soli have also suggested that recent trends "
+        },
+        {
+          "rank": 2,
+          "score": 0.7739973664283752,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426887969026059",
+          "chunkSeq": 13,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.01639344262295082,
+          "rerankScore": 5.113981246948242,
+          "content": " 全文只出现这一次，在 A 段；H 段虽然也满是 New Zealand，但讲的是政策不是数据。\n\n### Questions 7-10：简答题（NO MORE THAN TWO WORDS AND/OR A NUMBER）\n\n**7. For what period of time has hearing loss in schoolchildren been studied in New Zealand? → two decades**\n定位：A 段 *\"research carried out over **two decades**\"*。\n陷阱：**6-10% 是研究结果不是时长**；照答案键写 two decades 最稳（写 twenty years 可能超纲被判错，因为原文给的是 decades）。\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.7368258833885193,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426888010969101",
+          "chunkSeq": 27,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03252247488101534,
+          "rerankScore": 3.9496941566467285,
+          "content": "t country are affected by hearing loss.【Q6 / Q7】\n\n> 中文：幼儿的听力损伤或其他听觉功能缺陷，会对其语言和沟通能力的发展造成重大影响，进而妨碍他们在校的学习能力。这很可能给个人乃至整个社会带来严重后果。新西兰卫生部历经二十年的研究发现，该国 6-10% 的儿童受听力损失困扰。\n\n### B 段\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.7010674476623535,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426888010969098",
+          "chunkSeq": 24,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.015625,
+          "rerankScore": 1.2501800060272217,
+          "content": "看全文走向，新西兰只是案例。\n\n---\n\n## 三、原文英中对照（A-I 段）\n\n### A 段\n\nHearing impairment or other auditory function deficit in young children can have a major impact on their development of speech and communication, resulting in a detrimental effect on their ability to learn at school. This is likely to have major consequences for the individual and the population as a whole. The New Zealand Ministry of Health has found from research carried out over two decades that 6-10% of children in that country are affected "
+        },
+        {
+          "rank": 5,
+          "score": 0.5921456217765808,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426887969026058",
+          "chunkSeq": 12,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.030090497737556562,
+          "rerankScore": 0.705461859703064,
+          "content": " 和 ADD 的\"详细介绍\"，但题目要的是\"清单\"——D 段一句话列全三种，才叫 a list。\n\n**6. the estimated proportion of children in New Zealand with auditory problems（新西兰听觉问题儿童的估计比例）→ A**\n定位：*\"The New Zealand Ministry of Health has found… that **6-10% of children** in that country are affected by **hearing loss**.\"*\n同义替换：estimated proportion = 6-10%；auditory problems = hearing loss；New Zealand = that country。\n陷阱：数字 6-10% 全文只出现这一次，在 A 段；H 段虽然也满是 New Zealand，但讲的是政策不是数据。\n\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "research carried out over two decades that 6-10% of children"
+      ],
+      "hit_spans": [
+        "research carried out over two decades that 6-10% of children"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 4,
+      "ndcg_at_5": 0.43067655807339306
+    },
+    {
+      "id": "P01",
+      "difficulty": "paraphrase",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "1856 年时奎宁（抗疟药）的市场供应出现了什么情况？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 2118,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7744629383087158,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558155",
+          "chunkSeq": 11,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": null,
+          "content": "s star pupil was moved to take up the challenge.\n\n> 译文：当时，奎宁是唯一可用的疟疾治疗药物。这种药提取自金鸡纳树的树皮，该树原产于南美洲；到1856年，市场对奎宁的需求已超过供给。因此，当霍夫曼随口提到\"要是有奎宁的人工替代品就好了\"时，他这位得意门生会动心接受挑战，也就毫不意外了。\n\n**【第5段】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.5556526184082031,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858122358786",
+          "chunkSeq": 35,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03128054740957967,
+          "rerankScore": null,
+          "content": "手（\"he became Hofmann's youngest assistant\"），主宾对调。\n4. **Perkin 成名致富时还年轻 → TRUE**。1838年出生、1856年发明，才18岁；同义替换：rich and famous = fame and fortune；discovery = scientific breakthrough。\n5. **奎宁来源的树只生长在南美洲 → 争议题**。原文是\"the cinchona tree, native to South America\"（原产于南美）。剑9官方答案一般给 TRUE（视\"native to\"为等价），部分解析网站给 NOT GIVEN（认为\"只长在\"未明说）。**以书后答案页为准**，两种思路都值得体会。\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.5799036026000977,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558159",
+          "chunkSeq": 15,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03125763125763126,
+          "rerankScore": null,
+          "content": "Perkin saw the potential of his unexpected find.\n\n> 译文：1856年假期期间，珀金把时间都花在了自家顶楼的实验室里。他试图用苯胺——一种廉价易得的煤焦油废料产品——来制造奎宁。然而尽管竭尽全力，他并没有得到奎宁，反而搞出了一坨神秘的黑色污泥。幸运的是，珀金受到的科学训练和他的天性促使他进一步研究这种物质。在实验的不同阶段把重铬酸钾和酒精加入苯胺中，他终于制出了一种深紫色的溶液。这正印证了著名科学家路易·巴斯德的名言\"机遇只偏爱有准备的头脑\"——珀金敏锐地看到了这个意外发现的潜力。\n\n**【第6段】**\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.6221026182174683,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558156",
+          "chunkSeq": 12,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03125,
+          "rerankScore": null,
+          "content": "奎宁的人工替代品就好了\"时，他这位得意门生会动心接受挑战，也就毫不意外了。\n\n**【第5段】**\n\nDuring his vacation in 1856, Perkin spent his time in the laboratory on the top floor of his family's house. He was attempting to manufacture quinine from aniline, an inexpensive and readily available coal tar waste product. Despite his best efforts, however, he did not end up with quinine. Instead, he produced a mysterious dark sludge. Luckily, Perkin's scientific training and nature prompted him to investigate the substance further. "
+        },
+        {
+          "rank": 5,
+          "score": 0.6840832829475403,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558154",
+          "chunkSeq": 10,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.029116045245077504,
+          "rerankScore": null,
+          "content": "年轻的助手。不久之后，珀金取得了那项既为他带来名望、也带来财富的科学突破。\n\n**【第4段】**\n\nAt the time, quinine was the only viable medical treatment for malaria. The drug is derived from the bark of the cinchona tree, native to South America, and by 1856 demand for the drug was surpassing the available supply. Thus, when Hofmann made some passing comments about the desirability of a synthetic substitute for quinine, it was unsurprising that his star pupil was moved to take up the challenge.\n\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "demand for the drug was surpassing the available supply"
+      ],
+      "hit_spans": [
+        "demand for the drug was surpassing the available supply"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 5,
+      "ndcg_at_5": 0.38685280723454163
+    },
+    {
+      "id": "P02",
+      "difficulty": "paraphrase",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "珀金在决定投产染料前，向谁征询了商业建议？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 2163,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7204194664955139,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667021",
+          "chunkSeq": 29,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": null,
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年开始生产世界上第一批合成染色的织物。公司从法国皇后欧仁妮那里获得了一波商业助力——她认定这种新颜色很衬她。很快，mauve成了法国所有时尚女性的必备色。英国维多利亚女王不甘示弱，也身穿mauve礼服公开亮相，这股风潮随即席卷英国。这种染料色泽大胆又不易褪色，公众争相抢购。珀金又回到了绘图板前继续钻研。\n\n**【第10段】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.7194804549217224,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667013",
+          "chunkSeq": 21,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03225806451612903,
+          "rerankScore": null,
+          "content": "n that the new dye had commercial possibilities.\n\n> 译文：珀金迅速意识到，他的紫色溶液可以用来给布料着色，由此成为世界上第一种合成染料。他立刻意识到这一突破的重要性，马上申请了专利。但最令人惊叹的，或许是他对这个发现的反应中那近乎本能的一点：他几乎立刻就看出这种新染料具有商业潜力。\n\n**【第8段】**\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.703374981880188,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667017",
+          "chunkSeq": 25,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.030798389007344232,
+          "rerankScore": null,
+          "content": "e to give birth to the modern chemical industry.\n\n> 译文：珀金最初把他的染料命名为\"提尔紫\"，但后来它普遍被称为\"mauve/淡紫\"（源自法语中那种用来制作紫色的植物名称）。他咨询了苏格兰染厂老板罗伯特·普拉尔，对方向他保证：只要这种颜色固色（即不易褪色）且成本较低，生产这种染料就大为有利可图。于是，尽管导师霍夫曼强烈反对，他还是离开了学院，去缔造现代化学工业。\n\n**【第9段】**\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.6470912098884583,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858109775873",
+          "chunkSeq": 33,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.030798389007344232,
+          "rerankScore": null,
+          "content": " is in the search for a vaccine against malaria.\n\n> 译文：尽管第一次发现就让珀金功成名就、财富无忧，这位化学家仍继续研究。他开发推出的其他染料还包括苯胺红（1859年）、苯胺黑（1863年）以及1860年代末的\"珀金绿\"。值得注意的是，珀金的合成染料发现带来的成果远远超出了装饰用途。这些染料还在许多方面成为医学研究的关键工具。例如，它们被用来给此前不可见的微生物和细菌染色，使研究者能够识别结核、霍乱和炭疽等杆菌。人工染料至今仍发挥着至关重要的作用。而最令珀金欣慰的或许是——它们目前正被用于寻找疟疾疫苗。\n\n---\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 1-7 TRUE / FALSE / NOT GIVEN\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.6564436554908752,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667012",
+          "chunkSeq": 20,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.029910714285714284,
+          "rerankScore": null,
+          "content": "此外，天然染料往往色泽浑浊、容易褪色。珀金的发现正是在这样的背景下诞生的。\n\n**【第7段】**\n\nPerkin quickly grasped that his purple solution could be used to colour fabric, thus making it the world's first synthetic dye. Realising the importance of this breakthrough, he lost no time in patenting it. But perhaps the most fascinating of all Perkin's reactions to his find was his nearly instant recognition that the new dye had commercial possibilities.\n\n"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [
+        "asked advice of Scottish dye works owner Robert Pullar"
+      ],
+      "hit_spans": [],
+      "missed_spans": [
+        "asked advice of Scottish dye works owner Robert Pullar"
+      ],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "P03",
+      "difficulty": "paraphrase",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "珀金发明的合成染料如今在医学上还被用于什么方向？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 2048,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7896052598953247,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858109775873",
+          "chunkSeq": 33,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": 7.179206371307373,
+          "content": " is in the search for a vaccine against malaria.\n\n> 译文：尽管第一次发现就让珀金功成名就、财富无忧，这位化学家仍继续研究。他开发推出的其他染料还包括苯胺红（1859年）、苯胺黑（1863年）以及1860年代末的\"珀金绿\"。值得注意的是，珀金的合成染料发现带来的成果远远超出了装饰用途。这些染料还在许多方面成为医学研究的关键工具。例如，它们被用来给此前不可见的微生物和细菌染色，使研究者能够识别结核、霍乱和炭疽等杆菌。人工染料至今仍发挥着至关重要的作用。而最令珀金欣慰的或许是——它们目前正被用于寻找疟疾疫苗。\n\n---\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 1-7 TRUE / FALSE / NOT GIVEN\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.7128075361251831,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667022",
+          "chunkSeq": 30,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.015873015873015872,
+          "rerankScore": 3.4841861724853516,
+          "content": "这种染料色泽大胆又不易褪色，公众争相抢购。珀金又回到了绘图板前继续钻研。\n\n**【第10段】**\n\nAlthough Perkin's fame was achieved and fortune assured by his first discovery, the chemist continued his research. Among other dyes he developed and introduced were aniline red (1859) and aniline black (1863) and, in the late 1860s, Perkin's green. It is important to note that Perkin's synthetic dye discoveries had outcomes far beyond the merely decorative. The dyes also became vital to medical research in many ways. For instance, they were "
+        },
+        {
+          "rank": 3,
+          "score": 0.7006810903549194,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667012",
+          "chunkSeq": 20,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.030117753623188408,
+          "rerankScore": 2.3156116008758545,
+          "content": "此外，天然染料往往色泽浑浊、容易褪色。珀金的发现正是在这样的背景下诞生的。\n\n**【第7段】**\n\nPerkin quickly grasped that his purple solution could be used to colour fabric, thus making it the world's first synthetic dye. Realising the importance of this breakthrough, he lost no time in patenting it. But perhaps the most fascinating of all Perkin's reactions to his find was his nearly instant recognition that the new dye had commercial possibilities.\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.739093005657196,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667013",
+          "chunkSeq": 21,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03225806451612903,
+          "rerankScore": 1.3069666624069214,
+          "content": "n that the new dye had commercial possibilities.\n\n> 译文：珀金迅速意识到，他的紫色溶液可以用来给布料着色，由此成为世界上第一种合成染料。他立刻意识到这一突破的重要性，马上申请了专利。但最令人惊叹的，或许是他对这个发现的反应中那近乎本能的一点：他几乎立刻就看出这种新染料具有商业潜力。\n\n**【第8段】**\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.6998316645622253,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667021",
+          "chunkSeq": 29,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.031009615384615385,
+          "rerankScore": 1.0409011840820312,
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年开始生产世界上第一批合成染色的织物。公司从法国皇后欧仁妮那里获得了一波商业助力——她认定这种新颜色很衬她。很快，mauve成了法国所有时尚女性的必备色。英国维多利亚女王不甘示弱，也身穿mauve礼服公开亮相，这股风潮随即席卷英国。这种染料色泽大胆又不易褪色，公众争相抢购。珀金又回到了绘图板前继续钻研。\n\n**【第10段】**\n\n"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [
+        "their current use is in the search for a vaccine against malaria"
+      ],
+      "hit_spans": [],
+      "missed_spans": [
+        "their current use is in the search for a vaccine against malaria"
+      ],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "P04",
+      "difficulty": "paraphrase",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "SETI 科学家假设外星生命应当具备怎样的化学基础？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1733,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7565814256668091,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858214633479",
+          "chunkSeq": 16,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": 4.184193134307861,
+          "content": "a chemistry, like us, based on carbon and water.\n\n> 译文：讨论\"是否孤独\"时，大多数 SETI 科学家遵循两条基本规则。第一，UFO（不明飞行物）通常被忽略——多数科学家认为支持它的证据不够有力、不值得认真考虑（但保持开放心态也很重要，以防未来出现真正有说服力的证据）。第二，我们做一个非常保守的假设：我们要找的生命形式跟我们很像。因为如果它跟我们截然不同，我们很可能根本认不出它是生命——更不用说能否与它交流了。换句话说，我们要找的生命可能长着两个绿脑袋、七根手指，但它仍然与我们相似：应该会与同伴交流、对宇宙有兴趣、住在绕着类似太阳的恒星运转的行星上，而且也许限制最严的是——它像我们一样，拥有基于碳和水的化学体系。\n\n**【C】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.660757839679718,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858260770833",
+          "chunkSeq": 34,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03200204813108039,
+          "rerankScore": 2.451911449432373,
+          "content": "--\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 14-17 段落匹配\n\n- **14. Paragraph B → iv**。段落主旨是\"SETI 科学家遵循两条基本规则\"，第二条规则是保守假设\"要找的生命跟我们很像\"。同义替换：ground rules = assumptions。\n- **15. Paragraph C → vii**。全段讲外星生命存在的可能性：我们理解有限，但按最佳推测\"每十万颗恒星或有一颗生命行星\"。同义替换：likelihood = best educated guess。\n- **16. Paragraph D → i**。全段讲搜寻无线电信号：1000-3000 MHz 无线电波传得最远，搜寻集中在这一频段。同义替换：signals = radio waves；seeking = looking for。\n- **17. Paragraph E → ii**。全段讲探测到信号后如何回应：所有人都同意不应立即回复。同义替换：response = reply。\n\n### Questions 18-20 简答\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.6929439306259155,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858323685379",
+          "chunkSeq": 38,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03200204813108039,
+          "rerankScore": -2.389512538909912,
+          "content": "rgest。\n\n### Questions 21-26 YES / NO / NOT GIVEN\n\n- **21. 外星文明可能帮助人类应对严重问题 → YES**。定位段A：\"the older civilisation may pass on the benefits of their experience in dealing with threats to survival such as nuclear war and global pollution\"。\n- **22. SETI 科学家想找与人类相似的生命 → YES**。定位段B：\"we are looking for a life form that is pretty well like us\"。同义替换：resembles = is like。\n- **23. 美国人和澳大利亚人合作过研究项目 → NOT GIVEN**。段D 只提到双方各自搜寻，没说合作——关键词出现但没这回事，无中生有！\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.658750057220459,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858214633474",
+          "chunkSeq": 11,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.030117753623188408,
+          "rerankScore": -3.163625717163086,
+          "content": "nd other threats that we haven't yet discovered.\n\n> 译文：搜寻的首要原因是纯粹的好奇心——和驱动一切纯科学的、对自然世界的好奇一样。我们想知道我们在宇宙中是否孤独。我们想知道生命在合适条件下是否自然演化，还是地球有什么特别之处，孕育出了我们身边多样的生命形态。探测到一个无线电信号就足以回答这个最根本的问题。从这个意义上说，SETI 是纯科学机器里的又一个齿轮，不断把知识的边界往外推。但我们对\"别处是否有生命\"感兴趣还有别的原因：地球上的文明也许才存在了几千年，核战争和污染的威胁让我们意识到生存可能是脆弱的。我们还能再撑两千年，还是会把自己毁灭？像地球这样的行星寿命长达几十亿年，所以如果其他文明能在银河系存活，它们的年龄从零到几十亿年不等——我们听到的任何文明平均都比我们古老得多。这样的文明只要存在，就说明长期生存是可能的，给了我们乐观的理由；甚至有可能，更古老的文明会把他们应对生存威胁（核战争、全球污染以及我们尚未发现的其他威胁）的经验传授给我们。\n\n**【B】**\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.6401500105857849,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858189467651",
+          "chunkSeq": 7,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.015151515151515152,
+          "rerankScore": -3.6203970909118652,
+          "content": "t. The simple detection of a radio signal will be sufficient to answer this most basic of all questions. In this sense, SETI is another cog in the machinery of pure science which is continually pushing out the horizon of our knowledge. However, there are other reasons for being interested in whether life exists elsewhere. For example, we have had civilisation on Earth for perhaps only a few thousand years, and the threats of nuclear war and pollution over the last few decades have told us that "
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "a chemistry, like us, based on carbon and water"
+      ],
+      "hit_spans": [
+        "a chemistry, like us, based on carbon and water"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 1,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "P05",
+      "difficulty": "paraphrase",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "按文中估计，平均多少颗恒星中可能有一颗带生命的行星？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1979,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7115802764892578,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858260770819",
+          "chunkSeq": 20,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": 3.7773642539978027,
+          "content": "which is almost next door in astronomical terms.\n\n> 译文：即使做了这些假设，我们对其他生命形式的理解仍然极其有限。比如，我们甚至不知道有多少恒星拥有行星，也当然不知道在合适条件下生命自然产生的可能性有多大。然而，当我们看看自己星系（银河系）里的 1000 亿颗恒星、以及可观测宇宙中的 1000 亿个星系，很难想象这些行星中竟然没有一颗存在生命；事实上，利用我们对碳基生命条件的那点了解能做出的最佳有根据猜测是：也许每十万颗恒星中就有一颗拥有孕育生命的行星绕其运转。这意味着我们最近的邻居也许在 100 光年之外——用天文学的尺度说，几乎是隔壁了。\n\n**【D】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.016129032258064516,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858260770833",
+          "chunkSeq": 34,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.016129032258064516,
+          "rerankScore": 3.6348767280578613,
+          "content": "--\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 14-17 段落匹配\n\n- **14. Paragraph B → iv**。段落主旨是\"SETI 科学家遵循两条基本规则\"，第二条规则是保守假设\"要找的生命跟我们很像\"。同义替换：ground rules = assumptions。\n- **15. Paragraph C → vii**。全段讲外星生命存在的可能性：我们理解有限，但按最佳推测\"每十万颗恒星或有一颗生命行星\"。同义替换：likelihood = best educated guess。\n- **16. Paragraph D → i**。全段讲搜寻无线电信号：1000-3000 MHz 无线电波传得最远，搜寻集中在这一频段。同义替换：signals = radio waves；seeking = looking for。\n- **17. Paragraph E → ii**。全段讲探测到信号后如何回应：所有人都同意不应立即回复。同义替换：response = reply。\n\n### Questions 18-20 简答\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.7011851668357849,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858214633481",
+          "chunkSeq": 18,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.016129032258064516,
+          "rerankScore": 2.280731201171875,
+          "content": "erse, it seems inconceivable that at least one of these planets does not have a life form on it; in fact, the best educated guess we can make, using the little that we do know about the conditions for carbon-based life, leads us to estimate that perhaps one in 100,000 stars might have a life-bearing planet orbiting it. That means that our nearest neighbours are perhaps 100 light years away, which is almost next door in astronomical terms.\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.6614230275154114,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858214633480",
+          "chunkSeq": 17,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.015873015873015872,
+          "rerankScore": -2.2968835830688477,
+          "content": "运转的行星上，而且也许限制最严的是——它像我们一样，拥有基于碳和水的化学体系。\n\n**【C】**\n\nEven when we make these assumptions, our understanding of other life forms is still severely limited. We do not even know, for example, how many stars have planets, and we certainly do not know how likely it is that life will arise naturally, given the right conditions. However, when we look at the 100 billion stars in our galaxy (the Milky Way), and 100 billion galaxies in the observable Universe, it seems inconceivable that at least one of "
+        },
+        {
+          "rank": 5,
+          "score": 0.5318398475646973,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893543256066",
+          "chunkSeq": 57,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.028991596638655463,
+          "rerankScore": -3.520282030105591,
+          "content": "突破之一铺平了道路——探测环绕其他恒星的类地行星。\n\n（原文完）\n\n---\n\n## 四、复盘要点\n\n1. **段落配对的节奏**：Q14-17 全篇乱窜，放最后做；每题抓唯一锚点——different ways→F（两种用法）、prevented→D（ruled out/clouded out 三连）、future→G（最后一段送分规律）、physical states→E（黑滴+光晕）。\n2. **同一个人出现在两段**：Halley 在 B 段讲\"原理\"（两地对比计时）、C 段讲\"推算\"（金星 1/500 精度）——人物配对题按\"理解原理 vs 具体计算\"区分，别看到人名就选。Kepler 藏在 C 段第二句，别顺段首误选 A。\n3. **FALSE 的两种姿势**：Q22 是\"张冠李戴\"（观测的是水星不是金星，且预言的两次都没活到）；Q23 是\"动作做了但结果失败\"（去了菲律宾准备观测 ≠ 观测成功）。**去了/准备了 ≠ 成功**，这是判断题经典陷阱。\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "one in 100,000 stars might have a life-bearing planet"
+      ],
+      "hit_spans": [
+        "one in 100,000 stars might have a life-bearing planet"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 3,
+      "ndcg_at_5": 0.5
+    },
+    {
+      "id": "P06",
+      "difficulty": "paraphrase",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "耶鲁大学的两位研究者测量了多少种现存龟类的骨骼？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1657,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7025811672210693,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887419572231",
+          "chunkSeq": 19,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": 7.521300315856934,
+          "content": "he era before our turtles returned to the water.\n\n> 译文：耶鲁大学的沃尔特·乔伊斯和雅克·戈蒂埃对 71 种现存海龟和陆龟的这类骨骼获取了三项测量数据。他们用一种三角坐标纸把三项测量值两两相互标绘出来。所有陆龟物种在三角形上部形成一个紧密的点簇；所有水栖海龟聚在三角图的下部。两组毫无重叠——除了加入一些既在水中又在陆地生活的物种后。果然，这些两栖物种出现在三角图上海龟\"湿点簇\"与陆龟\"干点簇\"之间的大约中间位置。下一步是确定化石落在哪里。P. quenstedti 和 P. talampayensis 的骨骼让我们毫无疑问：它们在图上的点就落在干点簇的正中央。这两个化石都是陆生龟类，来自我们的海龟重返海洋之前的年代。\n\n**【第5段】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.6773104071617126,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887419572227",
+          "chunkSeq": 15,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.031754032258064516,
+          "rerankScore": 5.312802791595459,
+          "content": "也像海豚——在水里。海龟就没那么明显了。一种判断方法是测量它们前肢的骨骼。\n\n**【第4段】**\n\nWalter Joyce and Jacques Gauthier, at Yale University, obtained three measurements in these particular bones of 71 species of living turtles and tortoises. They used a kind of triangular graph paper to plot the three measurements against one another. All the land tortoise species formed a tight cluster of points in the upper part of the triangle; all the water turtles cluster in the lower part of the triangular graph. There was no overlap, "
+        },
+        {
+          "rank": 3,
+          "score": 0.6013249754905701,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887545401350",
+          "chunkSeq": 31,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.015625,
+          "rerankScore": 0.775191068649292,
+          "content": "phins, in the water\"。\n\n### Questions 34-39 流程图填空\n\n- **34. 从 71 种龟的前肢骨获取了……→ three measurements**。定位第4段：\"obtained three measurements in these particular bones of 71 species\"。\n- **35. 数据记录在……上 → (triangular) graph**。定位：\"used a kind of triangular graph paper to plot...\"。同义替换：recorded = plot。\n- **36. 陆龟在图上形成一个密集的……→ cluster**。定位：\"formed a tight cluster of points in the upper part\"。同义替换：dense = tight。\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.5233656167984009,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887419572225",
+          "chunkSeq": 13,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.015151515151515152,
+          "rerankScore": -1.2341808080673218,
+          "content": "ell is by measuring the bones of their forelimbs.\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.6424441337585449,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887419572226",
+          "chunkSeq": 14,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.031024531024531024,
+          "rerankScore": -3.5537028312683105,
+          "content": "ll is by measuring the bones of their forelimbs.\n\n> 译文：有证据表明，所有现代海龟都起源于一个生活在多数恐龙之前时代的陆生祖先。有两个关键化石——Proganochelys quenstedti 和 Palaeochersis talampayensis——来自恐龙时代早期，看起来与所有现代海龟和陆龟的祖先关系密切。你可能会想，尤其当只找到碎片时，我们怎么判断化石动物是住在陆地还是水里。有时候很明显：鱼龙是恐龙时代的爬行动物同代生物，长着鳍和流线型身体。它们的化石看起来像海豚，生活肯定也像海豚——在水里。海龟就没那么明显了。一种判断方法是测量它们前肢的骨骼。\n\n**【第4段】**\n\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "71 species of living turtles and tortoises"
+      ],
+      "hit_spans": [
+        "71 species of living turtles and tortoises"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 2,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "P07",
+      "difficulty": "paraphrase",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "现代陆龟的祖先在演化史上经历了什么？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1617,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7325258255004883,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887503458308",
+          "chunkSeq": 23,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": 4.0815958976745605,
+          "content": "onto the land in (relatively) more recent times.\n\n> 译文：因此你可能会想，现代陆龟大概从那些早期陆地时代起就一直待在陆地上——就像大多数哺乳动物在少数同类重返海洋之后那样。但显然不是。如果你画出现代海龟和陆龟的家族树，几乎所有的分支都是水生的。今天的陆龟只构成一个单独的分支，深深嵌套在由水生海龟组成的分支之中。这说明现代陆龟自 P. quenstedti 和 P. talampayensis 的时代以来并没有一直在陆地上生活；相反，它们的祖先属于那批重返水中的一员，后来（在相对更近的年代）才再次冒出来回到陆地。\n\n**【第6段】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.6568742990493774,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887335686149",
+          "chunkSeq": 11,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.015384615384615385,
+          "rerankScore": 2.2743120193481445,
+          "content": "吸空气。不过在一个方面，它们回归得没有鲸和儒艮彻底：海龟仍然在海滩上产卵。\n\n**【第3段】**\n\nThere is evidence that all modern turtles are descended from a terrestrial ancestor which lived before most of the dinosaurs. There are two key fossils called Proganochelys quenstedti and Palaeochersis talampayensis dating from early dinosaur times, which appear to be close to the ancestry of all modern turtles and tortoises. You might wonder how we can tell whether fossil animals lived on land or in water, especially if only fragments are "
+        },
+        {
+          "rank": 3,
+          "score": 0.6935710310935974,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887545401346",
+          "chunkSeq": 27,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03225806451612903,
+          "rerankScore": 1.7263786792755127,
+          "content": "some of which now live in the driest of deserts.\n\n> 译文：因此，龟类代表了一次非凡的\"双重回归\"。与所有哺乳动物、爬行动物和鸟类一样，它们的远祖是海洋鱼类，再往前是各种多少像虫子的生物，一路回溯到海洋里的原始细菌。后来的祖先在陆地上生活并延续了极多代。再后来的祖先又演化回水中成为海龟。最后它们再次回到陆地成为陆龟——其中一些如今生活在最干旱的沙漠里。\n\n---\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 27-30 NO MORE THAN TWO WORDS\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.6846241354942322,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887419572226",
+          "chunkSeq": 14,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03149801587301587,
+          "rerankScore": 1.1596463918685913,
+          "content": "ll is by measuring the bones of their forelimbs.\n\n> 译文：有证据表明，所有现代海龟都起源于一个生活在多数恐龙之前时代的陆生祖先。有两个关键化石——Proganochelys quenstedti 和 Palaeochersis talampayensis——来自恐龙时代早期，看起来与所有现代海龟和陆龟的祖先关系密切。你可能会想，尤其当只找到碎片时，我们怎么判断化石动物是住在陆地还是水里。有时候很明显：鱼龙是恐龙时代的爬行动物同代生物，长着鳍和流线型身体。它们的化石看起来像海豚，生活肯定也像海豚——在水里。海龟就没那么明显了。一种判断方法是测量它们前肢的骨骼。\n\n**【第4段】**\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.6360664963722229,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887503458309",
+          "chunkSeq": 24,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.015151515151515152,
+          "rerankScore": 0.4633006453514099,
+          "content": "祖先属于那批重返水中的一员，后来（在相对更近的年代）才再次冒出来回到陆地。\n\n**【第6段】**\n\nTortoises therefore represent a remarkable double return. In common with all mammals, reptiles and birds, their remote ancestors were marine fish and before that various more or less worm-like creatures stretching back, still in the sea, to the primeval bacteria. Later ancestors lived on land and stayed there for a very large number of generations. Later ancestors still evolved back into the water and became sea turtles. And finally they "
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [
+        "their ancestors were among those who went back to the water"
+      ],
+      "hit_spans": [],
+      "missed_spans": [
+        "their ancestors were among those who went back to the water"
+      ],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "P08",
+      "difficulty": "paraphrase",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "反传统思考者（iconoclast）的大脑有什么不同之处？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1420,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.8288016319274902,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897376849923",
+          "chunkSeq": 40,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.02938045560996381,
+          "rerankScore": 7.08062744140625,
+          "content": "。简单说，反传统者（iconoclast）就是去做别人认为做不到之事的人。\n\n### 第 2 段\n\nThis definition implies that iconoclasts are different from other people, but more precisely, it is their brains that are different in three distinct ways: perception, fear response, and social intelligence. Each of these three functions utilizes a different circuit in the brain. Naysayers might suggest that the brain is irrelevant, that thinking in an original, even revolutionary, way is more a matter of personality than brain function. But the "
+        },
+        {
+          "rank": 2,
+          "score": 0.746274471282959,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897158746117",
+          "chunkSeq": 4,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03055037313432836,
+          "rerankScore": 6.883141040802002,
+          "content": "经经济学视角下的\"反传统者（iconoclast）\"大脑有何不同——感知、恐惧、社交智能三部曲。\n\n## 目录\n\n- [一、答案速查表（Q27-40）](#一答案速查表q27-40)\n- [二、逐题解析](#二逐题解析)\n  - [Questions 27-31：单选题](#questions-27-31单选题)\n  - [Questions 32-37：判断题（YES / NO / NOT GIVEN）](#questions-32-37判断题yes--no--not-given)\n  - [Questions 38-40：句子完成配对](#questions-38-40句子完成配对)\n- [三、原文英中对照（8 段）](#三原文英中对照8-段)\n- [四、复盘要点](#四复盘要点)\n\n---\n\n## 一、答案速查表（Q27-40）\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.8052719831466675,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897225854982",
+          "chunkSeq": 9,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03021353930031804,
+          "rerankScore": 6.529734134674072,
+          "content": "nderstand brain chemistry\" 无中生有（chemistry 压根没提）。\n\n**28. According to the writer, iconoclasts are distinctive because（反传统者与众不同是因为）→ B**\n答案：B their brains function differently（他们的大脑运作方式不同）。\n定位：P2 *\"it is their **brains that are different** in three distinct ways: perception, fear response, and social intelligence.\"*\n同义替换：distinctive = **different**；their brains function differently = **their brains are different**。\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.726905345916748,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897158746116",
+          "chunkSeq": 3,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03177805800756621,
+          "rerankScore": 6.074121952056885,
+          "content": "经科学家 Gregory Berns 的《Iconoclast》一书（背景信息，非原文内容）。\n>\n> ✅ 答案说明：Q27-40 全部经三个独立来源交叉核对（GitHub mdhira-ai 题库 correctAnswers、readingielts.com 全套逐题详解、雅思考满分答案键），结果**完全一致**，无【存疑】项。注意本篇判断题（Q32-37）问的是 \"claims of the writer\"，答 **YES / NO / NOT GIVEN**，不是 TRUE/FALSE——答题卡写错格式可是不给分的。\n>\n> 📌 本篇题型：单选题（27-31）+ 判断题（32-37）+ 句子完成配对（38-40）。主题：神经经济学视角下的\"反传统者（iconoclast）\"大脑有何不同——感知、恐惧、社交智能三部曲。\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.7107451558113098,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897439764481",
+          "chunkSeq": 53,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03055037313432836,
+          "rerankScore": 4.9618239402771,
+          "content": "tential iconoclasts, what other people say.【Q31】\n\n> 中文：感知是反传统的核心。反传统者看事情跟别人不一样，他们的大脑不像普通人那样容易掉进\"高效捷径\"的坑里。反传统者——不管是天生如此还是后天习得——总有办法绕过困扰大多数人的感知捷径。感知并不是天生硬连线在大脑里的，它是一个习得的过程；这既是一种诅咒，也是改变的机会。大脑面临一个根本问题：如何解读感官传来的物理刺激。大脑看到、听到、摸到的每样东西都有多种解读，最终被选中的那个，只是大脑自认为的最佳理论。用技术术语说，这些推测基于一种解读在统计上比另一种更有可能，同时深受过往经验的影响——对潜在的反传统者来说更要命的是，还深受\"别人怎么说\"的影响。\n\n### 第 5 段\n\n"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [
+        "work around the perceptual shortcuts that plague most people"
+      ],
+      "hit_spans": [],
+      "missed_spans": [
+        "work around the perceptual shortcuts that plague most people"
+      ],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "P09",
+      "difficulty": "paraphrase",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "描述派与规定派的对立被类比成什么政治框架？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1557,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7075282335281372,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902925914121",
+          "chunkSeq": 56,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": 5.683929920196533,
+          "content": "al liberalism vs elitist conservatism.【Q8 / Q13】\n\n> 中文：到了今天，\"描述派\"与\"规定派\"的对立常常走向极端，双方都把对方描画得面目全非。描述派语法学家被说成不在乎标准的人，理由是他们把一切用法都看得同样有效；规定派语法学家则被说成历史传统的盲从者。这场对立甚至被套上准政治的框架——激进自由主义对阵精英保守主义。\n\n（原文完）\n\n---\n\n## 四、复盘要点\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.6007285714149475,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902963662850",
+          "chunkSeq": 59,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03200204813108039,
+          "rerankScore": 1.1557856798171997,
+          "content": " experts、G modern linguists 是万能假大空干扰，谁在原文没被点名就不选。\n8. **派别对照表背下来**：prescriptivists/规定派 = 一种形式更高贵、规则至上（P3-4）；descriptivists/描述派 = 描述不规定、口语即标准（P5）。搞混这两个，9-12 直接崩。\n9. **主旨题靠结构**：Q13 用\"时间线 + 并置陈述\"秒杀——P3 规定主义 → P5 18 世纪 Priestley → P6 in our own time 对立 = present a historical account of differing views。选项里出现\"作者站队/驳倒某观点\"要警惕，本文作者是**陈列者**姿态。\n10. **答案分布**：1-8 = Y N Y NG Y Y N Y；9-12 = H F A C（4 空 4 个不同字母，无重复）；13 = B。做完整体扫一眼，分布合理就放心交。\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.5855367183685303,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902812667919",
+          "chunkSeq": 28,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03076923076923077,
+          "rerankScore": 0.9883025884628296,
+          "content": "诉你\"这句是上一句的反面\"）；such as Joseph Priestley 定位到\"另一派\"。\n陷阱：B language experts / G modern linguists 又来蹭——Priestley 是 18 世纪的语法学家，代表的是**描述派（A）**。**先看连接词再选派别**：Conversely 之后 = 与规定派相反的那一派。\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.5664213299751282,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902812667922",
+          "chunkSeq": 31,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.029857397504456328,
+          "rerankScore": 0.9597939252853394,
+          "content": "正好相反**；I change 是干扰——原文说语言变化\"挡不住\"，没说语法要以\"变化\"为基础。\n\n### Question 13：单选题\n\n> 🎯 题型真相：问**全文主旨**（writer's purpose），定位失效，得靠**结构**做题：P3 规定主义是什么 → P5 描述主义是什么（18 世纪 Priestley）→ P6 今天的两派对立。一条时间线串下来就是答案。\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.5336262583732605,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902812667917",
+          "chunkSeq": 26,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.029206349206349208,
+          "rerankScore": 0.40490299463272095,
+          "content": "；grammatical rules = **'rules' of grammar** 原词复现。\n陷阱：E evaluation 是 P5 里描述派那句 \"not to attempt the impossible tasks of **evaluating**\" 里的词——**派别搞混就掉坑**（规定派=规则，描述派=不评判）。\n\n"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [
+        "quasi-political terms - of radical liberalism vs elitist conservatism"
+      ],
+      "hit_spans": [],
+      "missed_spans": [
+        "quasi-political terms - of radical liberalism vs elitist conservatism"
+      ],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "T01",
+      "difficulty": "table",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "《Children with auditory problems》第 4 题（段落信息配对）的答案字母是什么？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1641,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.5614281892776489,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426888010969095",
+          "chunkSeq": 21,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.02761904761904762,
+          "rerankScore": 2.2791924476623535,
+          "content": "语只有这两个在选项里出现，照选。\n\n### Question 13：单选题（作者写作的总体目的）\n\n**13. What is the writer's overall purpose in writing this article? → C（to increase awareness of the situation of children with auditory problems）**\n定位：A 段主旨句 *\"Hearing impairment or other auditory function deficit in young children can have a major impact… likely to have major consequences for the individual and the population as a whole.\"* + 全文结构：提出问题（A-C）→ 病症与影响（D-G）→ 各国对策与呼吁（H-I）。\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.6780158877372742,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426887927083009",
+          "chunkSeq": 1,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03252247488101534,
+          "rerankScore": 1.369134783744812,
+          "content": "# 剑9阅读 Test 2 Passage 1《Children with auditory problems》原文解析\n\n> 做完题后复习用｜答案速查（多源交叉核对）+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点｜2026-11-10\n>\n> ✅ 原文说明：全文 A-I 段取自免费题库站完整文字版（dolenglish、mini-ielts），关键定位句与 readingielts、新航道、粤秀等解析站的引用逐句互校一致。个别转写差异（如 \"already existing (local) school\"、\"I-INCE\" 的连字符）已按多数版本定稿，不影响做题。\n>\n> ✅ 答案说明：Q1-13 全部经至少两个独立来源交叉核对（readingielts.com、新航道、粤秀教育、mini-ielts 答案键、VUS 答案键），结果完全一致。新航道页面 Q10 因排版笔误重复了 Q9 答案，已按其余四源更正为 Objective 3。无【存疑】项。\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.5300271511077881,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426888052912135",
+          "chunkSeq": 33,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.02631578947368421,
+          "rerankScore": 1.272390365600586,
+          "content": "的儿童可能尤为不利。教室噪音只会加重他们理解和处理同伴交流、老师指令时的困难。\n\n### C 段\n\nChildren with auditory function deficit are potentially failing to learn to their maximum potential because of noise levels generated in classrooms. The effects of noise on the ability of children to learn effectively in typical classroom environments are now the subject of increasing concern. The International Institute of Noise Control Engineering (I-INCE), on the advice of the World Health Organization, has established an international "
+        },
+        {
+          "rank": 4,
+          "score": 0.5796370506286621,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426888010969089",
+          "chunkSeq": 15,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.02964426877470356,
+          "rerankScore": 1.026368498802185,
+          "content": "之外**的另一种——答案是 crowd noise（人群噪音）。只写 crowd 也在答案键内。\n\n**9. What term is used to describe the hearing problems of schoolchildren which have not been diagnosed? → invisible (disabilities)**\n定位：G 段末 *\"It is probable that many **undiagnosed** children exist in the education system with **'invisible'** disabilities.\"*\n同义替换：have not been diagnosed = **undiagnosed**；term = 'invisible'。\n陷阱：题目要的是\"术语\"，即原文带引号的 invisible。答案键收 invisible / invisible disabilities / invisible disability 三种写法。\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.6137480735778809,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426887927083011",
+          "chunkSeq": 3,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03252247488101534,
+          "rerankScore": 0.8063961267471313,
+          "content": "-i-段)\n- [四、复盘要点](#四复盘要点)\n\n---\n\n## 一、答案速查表（Q1-13）\n\n| 题号 | 题型 | 答案 |\n| --- | --- | --- |\n| 1 | 段落信息配对 | H |\n| 2 | 段落信息配对 | C |\n| 3 | 段落信息配对 | B |\n| 4 | 段落信息配对 | I |\n| 5 | 段落信息配对 | D |\n| 6 | 段落信息配对 | A |\n| 7 | 简答（≤2词+数字） | two decades |\n| 8 | 简答 | crowd (noise) |\n| 9 | 简答 | invisible（= invisible disabilities / invisible disability，答案键三写法均收） |\n| 10 | 简答 | Objective 3 |\n| 11-12 | 多选（选两个） | A, C（顺序不限） |\n| 13 | 单选 | C |\n\n---\n\n## 二、逐题解析\n\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "| 4 | 段落信息配对 | I |"
+      ],
+      "hit_spans": [
+        "| 4 | 段落信息配对 | I |"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 5,
+      "ndcg_at_5": 0.38685280723454163
+    },
+    {
+      "id": "T02",
+      "difficulty": "table",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "《Venus in transit》第 18 题人物信息配对的答案是谁？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1863,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.5885611176490784,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893333540874",
+          "chunkSeq": 29,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.02976190476190476,
+          "rerankScore": 1.828833818435669,
+          "content": "同一句话**——先做哪个，另一个都是白送。注意题干要的是\"恒星\"，不是\"太阳/行星\"。\n\n---\n\n## 三、原文英中对照（A-G 段）\n\n### 引言（标题与导语）\n\nVenus in transit\n\nJune 2004 saw the first passage, known as a 'transit', of the planet Venus across the face of the Sun in 122 years. Transits have helped shape our view of the whole Universe, as Heather Cooper and Nigel Henbest explain\n\n> 中文：金星凌日\n>\n> 2004 年 6 月，122 年来金星首次横越太阳表面，这一现象被称为\"凌日\"。凌日如何塑造了我们对整个宇宙的认知？Heather Cooper 和 Nigel Henbest 为你讲解。\n\n### A 段\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.016129032258064516,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893291597826",
+          "chunkSeq": 14,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.016129032258064516,
+          "rerankScore": 1.71160089969635,
+          "content": "d（困扰）是两把定位钥匙。注意 E 段说的是\"仪器已尽力但物理现象克服不了\"，不是仪器本身坏了。\n\n### Questions 18-21：人物信息配对（Match each statement with the correct person, A-D）\n\n> 🎯 题型真相：四个人（A Halley / B Kepler / C Le Gentil / D Encke）对四句话，**一一对应、不重复**。先读人名再扫原文，人名所在段落就是答案段。\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.5379342436790466,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893253849094",
+          "chunkSeq": 5,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.031099324975891997,
+          "rerankScore": 0.6969223022460938,
+          "content": "g-段)\n- [四、复盘要点](#四复盘要点)\n\n---\n\n## 一、答案速查表（Q14-26）\n\n| 题号 | 题型 | 答案 |\n| --- | --- | --- |\n| 14 | 段落信息配对 | F |\n| 15 | 段落信息配对 | D |\n| 16 | 段落信息配对 | G |\n| 17 | 段落信息配对 | E |\n| 18 | 人物信息配对 | D（Johann Franz Encke） |\n| 19 | 人物信息配对 | A（Edmond Halley） |\n| 20 | 人物信息配对 | B（Johannes Kepler） |\n| 21 | 人物信息配对 | C（Guillaume Le Gentil） |\n| 22 | TRUE/FALSE/NOT GIVEN | FALSE |\n| 23 | TRUE/FALSE/NOT GIVEN | FALSE |\n| 24 | TRUE/FALSE/NOT GIVEN | TRUE |\n| 25 | TRUE/FALSE/NOT GIVEN | NOT GIVEN |\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.5725399255752563,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893333540867",
+          "chunkSeq": 22,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.031009615384615385,
+          "rerankScore": 0.5939668416976929,
+          "content": "是 Halley，Kepler 只是第二句被引用——**别顺着段首人名选 A**，谁的观点归谁。\n\n**21. He witnessed a Venus transit but was unable to make any calculations. → C（Guillaume Le Gentil）**\n定位：D 段 *\"Le Gentil **saw** a wonderful transit - but the ship's pitching and rolling **ruled out any attempt at making accurate observations**.\"*\n同义替换：witnessed = **saw**；unable to make any calculations = **ruled out any attempt at making accurate observations**。\n陷阱：D 段还提到他第二次（菲律宾）也失败了——两次都栽在\"看到了/接近了但没测成\"，C 稳。\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.560051679611206,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893333540869",
+          "chunkSeq": 24,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.029877369007803793,
+          "rerankScore": -1.0327004194259644,
+          "content": "序出题，定位不难；难点在 FALSE（与原文相反）和 NOT GIVEN（原文压根没提）的分界。\n\n**22. Halley observed one transit of the planet Venus. → FALSE**\n定位：B 段 *\"In November 1677, Halley observed a transit of the innermost planet, **Mercury**...\"* + C 段末 *\"Nevertheless, he accurately predicted that Venus would cross... in both 1761 and 1769 - **though he didn't survive to see either**.\"*\n同义替换：题干说观测的是 **Venus**，原文观测的是 **Mercury（水星）**——直接矛盾。\n陷阱：**两个证据缺一不可**：他观测的那次是水星凌日；他预言的两次金星凌日他都没活到。只看 B 段也能判 FALSE，但 C 段末句是命题人留的\"补刀\"。\n\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "| 18 | 人物信息配对 | D（Johann Franz Encke） |"
+      ],
+      "hit_spans": [
+        "| 18 | 人物信息配对 | D（Johann Franz Encke） |"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 3,
+      "ndcg_at_5": 0.5
+    },
+    {
+      "id": "T03",
+      "difficulty": "table",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "《A neuroscientist reveals how to think differently》第 34 题的判断答案是什么？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 1975,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7190824151039124,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897334906887",
+          "chunkSeq": 35,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03225806451612903,
+          "rerankScore": 1.824198842048645,
+          "content": "问 asset 的原因，答\"跨界通用的创造力\"。E 没用上（5 选 3，剩 2 个干扰很正常）。\n\n---\n\n## 三、原文英中对照（8 段）\n\n### 引言（标题）\n\nA neuroscientist reveals how to think differently\n\n> 中文：一位神经科学家揭示：如何换个方式思考\n\n### 第 1 段\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.7021484971046448,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897158746115",
+          "chunkSeq": 2,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.031746031746031744,
+          "rerankScore": 0.6510244607925415,
+          "content": "oscientist reveals how to think differently》原文解析\n\n> 做完题后复习用｜答案速查（多源交叉核对）+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点｜2026-11-19\n>\n> ✅ 原文说明：全文 8 段取自新东方在线题库（m.koolearn.com/liuxue/ielts/read/2293.html）内嵌完整英文文本，与新通教育（m.igo.cn）转载版逐段互校，**两源完全一致**；雅思考满分（kmf）版末句被截断（\"how the iconoclastic.\" 后丢了 \"mind works\"），已按前两源补全。本文改编自神经科学家 Gregory Berns 的《Iconoclast》一书（背景信息，非原文内容）。\n>\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.6406580209732056,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897334906888",
+          "chunkSeq": 36,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.030536130536130537,
+          "rerankScore": 0.625933051109314,
+          "content": " differently\n\n> 中文：一位神经科学家揭示：如何换个方式思考\n\n### 第 1 段\n\nIn the last decade a revolution has occurred in the way that scientists think about the brain. We now know that the decisions humans make can be traced to the firing patterns of neurons in specific parts of the brain. These discoveries have led to the field known as neuroeconomics, which studies the brain's secrets to success in an economic environment that demands innovation and being able to do things differently from competitors. A brain that "
+        },
+        {
+          "rank": 4,
+          "score": 0.5997704863548279,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897225854991",
+          "chunkSeq": 18,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.027242401779095628,
+          "rerankScore": -0.07145455479621887,
+          "content": " TRUE/FALSE 不给分）。按段落顺序出题；重点盯\"因果方向\"和\"无中生有的原因/关系\"。\n\n**32. Exposure to different events forces the brain to think differently.（接触不同事件迫使大脑换种方式思考）→ YES**\n定位：P5 *\"**Novelty** releases the perceptual process from the chains of past experience and **forces the brain to make new judgments**.\"* + *\"The best way to **see things differently** ... is to bombard the brain with **things it has never encountered before**.\"*\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.8093971014022827,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897158746114",
+          "chunkSeq": 1,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": -1.3640424013137817,
+          "content": "# 剑9阅读 Test 2 Passage 3《A neuroscientist reveals how to think differently》原文解析\n\n"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [
+        "| 34 | 判断 | NOT GIVEN |"
+      ],
+      "hit_spans": [],
+      "missed_spans": [
+        "| 34 | 判断 | NOT GIVEN |"
+      ],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "T04",
+      "difficulty": "table",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "《Attitudes to language》第 9 题选词填空的答案字母是什么？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 2092,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.7722727060317993,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902682644482",
+          "chunkSeq": 2,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.032018442622950824,
+          "rerankScore": 1.1144862174987793,
+          "content": "剑9阅读 Test 3 Passage 1《Attitudes to language》原文解析\n\n> 做完题后复习用｜答案速查（多源交叉核对）+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点｜2026-11-23\n>\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.5696840882301331,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902875582468",
+          "chunkSeq": 35,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.030798389007344232,
+          "rerankScore": 0.7297745943069458,
+          "content": "双方互相丑化（painting unreal pictures），**作者没有宣布谁被推翻**。\n\n---\n\n## 三、原文英中对照（6 段）\n\n> Q13 问全文主旨，贯穿六段；其余题按段落顺序落位：1/2→P1、3→P2、9→P3、10→P4、5/6/7/11/12→P5、8→P6。\n\n### 引言（标题）\n\nAttitudes to language\n\n> 中文：对语言的态度\n\n### 第 1 段\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.5816384553909302,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902812667913",
+          "chunkSeq": 22,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.031754032258064516,
+          "rerankScore": -0.21252068877220154,
+          "content": "识它；另外别被 \"both sides\" 骗成\"只是互相吐槽\"——互相丑化正是\"双方都被歪曲\"。\n\n### Questions 9-12：选词摘要填空\n\n> 🎯 题型真相：摘要（The language debate）压了原文 P3-P5 的内容，备选词 A-I 共 9 个、4 个空，**几乎每段用一次**。摘要填空的答案跟着原文走：先按空格前后语义回原文定位，再用**语篇连接词**（Conversely ↔ Nevertheless）校准派别，最后从 A-I 里挑同义项。干扰项 B（language experts）、G（modern linguists）是\"看着最像正确答案的假大空\"。\n>\n> 备选词：A descriptivists / B language experts / C popular speech / D formal language / E evaluation / F rules / G modern linguists / H prescriptivists / I change\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.6241106986999512,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902682644483",
+          "chunkSeq": 3,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.028531243721117136,
+          "rerankScore": -0.3227044939994812,
+          "content": "+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点｜2026-11-23\n>\n> ✅ 原文说明：全文 6 段（约 640 词）取自 GitHub mdhira-ai 题库（app/cambridge/book-9/reading/test-3/page.tsx）内嵌完整英文文本，与雅思考满分（ielts.kmf.com）题库版**逐段互校完全一致**（均为英式拼写 characterised / judgement / behaviour）；新东方在线（liuxue.koolearn.com/ielts/read/2277.html）内嵌版带现成中文译文，但夹有美式拼写与笔误（behavior、characterized、\"hold an option\"），已按前两源修正。⚠️ 识破一个改写版：dolenglish.vn 的同名《Attitudes to language》首句、人名（Priestley→Merrow）、题目全被重写，非剑9原题，已弃用。\n>\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.5396002531051636,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902963662850",
+          "chunkSeq": 59,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.027692895339954164,
+          "rerankScore": -0.3325518071651459,
+          "content": " experts、G modern linguists 是万能假大空干扰，谁在原文没被点名就不选。\n8. **派别对照表背下来**：prescriptivists/规定派 = 一种形式更高贵、规则至上（P3-4）；descriptivists/描述派 = 描述不规定、口语即标准（P5）。搞混这两个，9-12 直接崩。\n9. **主旨题靠结构**：Q13 用\"时间线 + 并置陈述\"秒杀——P3 规定主义 → P5 18 世纪 Priestley → P6 in our own time 对立 = present a historical account of differing views。选项里出现\"作者站队/驳倒某观点\"要警惕，本文作者是**陈列者**姿态。\n10. **答案分布**：1-8 = Y N Y NG Y Y N Y；9-12 = H F A C（4 空 4 个不同字母，无重复）；13 = B。做完整体扫一眼，分布合理就放心交。\n\n"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [
+        "| 9 | 选词填空 | H |"
+      ],
+      "hit_spans": [],
+      "missed_spans": [
+        "| 9 | 选词填空 | H |"
+      ],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "M01",
+      "difficulty": "multi_doc",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "剑9 Test 2 的 Passage 2 与 Passage 3，哪一篇答案速查表里的 NOT GIVEN 更多？各几题？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 2182,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.6692618727684021,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902682644482",
+          "chunkSeq": 2,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.032266458495966696,
+          "rerankScore": null,
+          "content": "剑9阅读 Test 3 Passage 1《Attitudes to language》原文解析\n\n> 做完题后复习用｜答案速查（多源交叉核对）+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点｜2026-11-23\n>\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.597562849521637,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897158746114",
+          "chunkSeq": 1,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.032018442622950824,
+          "rerankScore": null,
+          "content": "# 剑9阅读 Test 2 Passage 3《A neuroscientist reveals how to think differently》原文解析\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.584279477596283,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893253849090",
+          "chunkSeq": 1,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.030834914611005692,
+          "rerankScore": null,
+          "content": "# 剑9阅读 Test 2 Passage 2《Venus in transit》原文解析\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.5935903191566467,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902682644481",
+          "chunkSeq": 1,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03076923076923077,
+          "rerankScore": null,
+          "content": "# 剑9阅读 Test 3 Passage 1《Attitudes to language》原文解析\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.5749465227127075,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902745559042",
+          "chunkSeq": 6,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.029910714285714284,
+          "rerankScore": null,
+          "content": "照6-段)\n- [四、复盘要点](#四复盘要点)\n\n---\n\n## 一、答案速查表（Q1-13）\n\n| 题号 | 题型 | 答案 |\n| --- | --- | --- |\n| 1 | 判断 | YES |\n| 2 | 判断 | NO |\n| 3 | 判断 | YES |\n| 4 | 判断 | NOT GIVEN |\n| 5 | 判断 | YES |\n| 6 | 判断 | YES |\n| 7 | 判断 | NO |\n| 8 | 判断 | YES |\n| 9 | 选词填空 | H |\n| 10 | 选词填空 | F |\n| 11 | 选词填空 | A |\n| 12 | 选词填空 | C |\n| 13 | 单选 | B |\n\n> 三源核对：GitHub 题库 correctAnswers、readingielts.com 详解、新东方 koolearn 内嵌答案，13 题全部一致。答案分布：1-8 = 5 YES、2 NO、1 NOT GIVEN；9-12 = H F A C；13 = B。\n\n---\n\n## 二、逐题解析\n\n"
+        }
+      ],
+      "passed": false,
+      "mode": "all",
+      "expected_spans": [
+        "| 25 | TRUE/FALSE/NOT GIVEN | NOT GIVEN |",
+        "| 34 | 判断 | NOT GIVEN |"
+      ],
+      "hit_spans": [],
+      "missed_spans": [
+        "| 25 | TRUE/FALSE/NOT GIVEN | NOT GIVEN |",
+        "| 34 | 判断 | NOT GIVEN |"
+      ],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "M02",
+      "difficulty": "multi_doc",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "SETI 扫描外星信号使用的射电频段是多少？金星凌日观测最终把日地距离定为多少公里？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 2147,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.6407345533370972,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893375483911",
+          "chunkSeq": 37,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03177805800756621,
+          "rerankScore": null,
+          "content": "own as the 'astronomical unit' or AU.【Q19 / Q22】\n\n> 中文：几百年来，金星凌日把探险家和天文学家吸引到地球的四面八方。这全要归功于那位非凡的博学家 Edmond Halley。1677 年 11 月，哈雷在南太平洋荒凉的圣赫勒拿岛上观测到了内行星水星的凌日。他意识到，从不同纬度看，行星横越太阳圆面的路径会不一样。只要在两个相距遥远的地方分别计时，天文学家团队就能算出视差角——即天体因观测者位置不同而表现出的位置差。算出这个角度，就能测量出当时的终极目标：地球到太阳的距离。这个距离被称为\"天文单位\"，简称 AU。\n\n### C 段\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.6055457592010498,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893291597828",
+          "chunkSeq": 16,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03131881575727918,
+          "rerankScore": null,
+          "content": "000 km. **Reasonably accurate** for the time...\"*\n同义替换：calculated the distance of the Sun from the Earth = **determined a value for the AU**（AU 即地日距离）；with a fair degree of accuracy = **reasonably accurate**；observations of Venus = **parallax measurements**（金星凌日的观测数据）。\n陷阱：F 段开头还有\"天文学家们努力分析\"，容易误选没在名单里的人——认准 **Encke** 这个名字 + 数字。\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.6296495795249939,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858260770825",
+          "chunkSeq": 26,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03149801587301587,
+          "rerankScore": null,
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在发射功率给定的情况下，频率在 1000 到 3000 兆赫之间的无线电波传得最远，因此迄今为止所有搜寻都集中在这个频率范围内寻找无线电波。到目前为止，世界各地的多个团队已进行了若干搜寻，包括澳大利亚使用新南威尔士帕克斯射电望远镜的搜寻。但已搜寻的几百颗恒星还没有任何探测结果。1992 年以来搜寻规模大幅扩大——当年美国国会投票通过 NASA 每年 1000 万美元、连续十年的预算，开展彻底的地外生命搜寻。该项目的大部分资金用于开发同时搜寻多个频率所需的特殊硬件。项目分两部分：一部分是定向搜寻，使用世界上最大的射电望远镜——美国运营的波多黎各阿雷西博望远镜和法国南锡的望远镜——以高灵敏度搜寻最近的 1000 颗可能的恒星，寻找 1000 到 3000 兆赫频率范围内的信号；另一部分是无定向搜寻，使用 NASA "
+        },
+        {
+          "rank": 4,
+          "score": 0.597353994846344,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893375483907",
+          "chunkSeq": 33,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.03036576949620428,
+          "rerankScore": null,
+          "content": "h the accuracy of their observations.【Q15 干扰项排除】\n\n> 中文：2004 年 6 月 8 日，全球一半以上的人都欣赏到了一场罕见的天文盛况。六个多小时里，金星缓缓爬过太阳表面。这次金星\"凌日\"是自 1882 年 12 月 6 日以来的第一次。那一次，美国天文学家 Simon Newcomb 教授带队前往南非观测。他们驻扎在一所女子学校——据说，三位女教师联手观测，精度反而盖过了专业人士。\n\n### B 段\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.6013415455818176,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858260770833",
+          "chunkSeq": 34,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.029857397504456328,
+          "rerankScore": null,
+          "content": "--\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 14-17 段落匹配\n\n- **14. Paragraph B → iv**。段落主旨是\"SETI 科学家遵循两条基本规则\"，第二条规则是保守假设\"要找的生命跟我们很像\"。同义替换：ground rules = assumptions。\n- **15. Paragraph C → vii**。全段讲外星生命存在的可能性：我们理解有限，但按最佳推测\"每十万颗恒星或有一颗生命行星\"。同义替换：likelihood = best educated guess。\n- **16. Paragraph D → i**。全段讲搜寻无线电信号：1000-3000 MHz 无线电波传得最远，搜寻集中在这一频段。同义替换：signals = radio waves；seeking = looking for。\n- **17. Paragraph E → ii**。全段讲探测到信号后如何回应：所有人都同意不应立即回复。同义替换：response = reply。\n\n### Questions 18-20 简答\n\n"
+        }
+      ],
+      "passed": false,
+      "mode": "all",
+      "expected_spans": [
+        "radio waves in the frequency range 1000 to 3000 MHz",
+        "153,340,000 km"
+      ],
+      "hit_spans": [],
+      "missed_spans": [
+        "153,340,000 km",
+        "radio waves in the frequency range 1000 to 3000 MHz"
+      ],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "MKB-01",
+      "difficulty": "multi_doc",
+      "kb_id": "2130599512159920130",
+      "kb_name": "M2测试库A",
+      "question": "安装步骤的第一步是什么？",
+      "http_status": 200,
+      "effective_top_n": 6,
+      "effective_threshold": 0.6,
+      "latency_ms": 2141,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.6579230427742004,
+          "docId": "2130617699677061123",
+          "chunkId": "2130617767838695426",
+          "chunkSeq": 1,
+          "filename": "sample.pdf",
+          "source": "dense",
+          "fusionScore": 0.01639344262295082,
+          "rerankScore": null,
+          "content": "Page one: introduction of chapter one.\r\n\n\nPage two: installation steps detail.\r\n\n\nPage three: faq and conclusion.\r\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.6516907215118408,
+          "docId": "2130627118641004545",
+          "chunkId": "2130627784902000643",
+          "chunkSeq": 2,
+          "filename": "sample.md",
+          "source": "hybrid",
+          "fusionScore": 0.032266458495966696,
+          "rerankScore": null,
+          "content": "第一章 入门 > 1.1 安装步骤\n\n## 1.1 安装步骤\n第一步：安装 Java 21。第二步：配置 Maven 仓库。第三步：启动服务。\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.6101595759391785,
+          "docId": "2130625656435326978",
+          "chunkId": "2130625656754094081",
+          "chunkSeq": 1,
+          "filename": "sample.md",
+          "source": "hybrid",
+          "fusionScore": 0.031009615384615385,
+          "rerankScore": null,
+          "content": "# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。\n\n## 1.1 安装步骤\n第一步：安装 Java 21。第二步：配置 Maven 仓库。第三步：启动服务。\n\n## 1.2 常见问题\n问：启动失败怎么办？答：检查端口占用与数据库连接。\n\n# 第二章 进阶\n本"
+        },
+        {
+          "rank": 4,
+          "score": 0.6101595759391785,
+          "docId": "2130627784436432897",
+          "chunkId": "2130627784507736065",
+          "chunkSeq": 1,
+          "filename": "sample.md",
+          "source": "hybrid",
+          "fusionScore": 0.030536130536130537,
+          "rerankScore": null,
+          "content": "# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。\n\n## 1.1 安装步骤\n第一步：安装 Java 21。第二步：配置 Maven 仓库。第三步：启动服务。\n\n## 1.2 常见问题\n问：启动失败怎么办？答：检查端口占用与数据库连接。\n\n# 第二章 进阶\n本"
+        },
+        {
+          "rank": 5,
+          "score": 0.6101595759391785,
+          "docId": "2130646561953759234",
+          "chunkId": "2130646563077832705",
+          "chunkSeq": 1,
+          "filename": "sample.txt",
+          "source": "hybrid",
+          "fusionScore": 0.03007688828584351,
+          "rerankScore": null,
+          "content": "# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。\n\n## 1.1 安装步骤\n第一步：安装 Java 21。第二步：配置 Maven 仓库。第三步：启动服务。\n\n## 1.2 常见问题\n问：启动失败怎么办？答：检查端口占用与数据库连接。\n\n# 第二章 进阶\n本"
+        },
+        {
+          "rank": 6,
+          "score": 0.6101595759391785,
+          "docId": "2130646561890844673",
+          "chunkId": "2130646563161718786",
+          "chunkSeq": 1,
+          "filename": "sample.md",
+          "source": "hybrid",
+          "fusionScore": 0.029631255487269532,
+          "rerankScore": null,
+          "content": "# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。\n\n## 1.1 安装步骤\n第一步：安装 Java 21。第二步：配置 Maven 仓库。第三步：启动服务。\n\n## 1.2 常见问题\n问：启动失败怎么办？答：检查端口占用与数据库连接。\n\n# 第二章 进阶\n本"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "第一步：安装 Java 21"
+      ],
+      "hit_spans": [
+        "第一步：安装 Java 21"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 2,
+      "ndcg_at_5": 1.9484591188793923
+    },
+    {
+      "id": "MKB-02",
+      "difficulty": "multi_doc",
+      "kb_id": "2129044697994842114",
+      "kb_name": "测试库A",
+      "question": "安装步骤的第一步是什么？",
+      "http_status": 200,
+      "effective_top_n": 8,
+      "effective_threshold": 0.5,
+      "latency_ms": 159,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.5876488089561462,
+          "docId": "2130628603160379394",
+          "chunkId": "2130628603223293953",
+          "chunkSeq": 1,
+          "filename": "sample.md",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": null,
+          "content": "# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。\n\n## 1.1 安装步骤\n第一步：安装 Java 21。第二步：配置 Maven 仓库。第三步：启动服务。\n\n## 1.2 常见问题\n问：启动失败怎么办？答：检查端口占用与数据库连接。\n\n# 第二章 进阶\n本章讨论高级话题，包括性能调优与集群部署方案，内容较长以便观察切分效果。\n\n"
+        }
+      ],
+      "passed": true,
+      "mode": "any",
+      "expected_spans": [
+        "第一步：安装 Java 21"
+      ],
+      "hit_spans": [
+        "第一步：安装 Java 21"
+      ],
+      "missed_spans": [],
+      "first_hit_rank": 1,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "NA-01",
+      "difficulty": "no_answer",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "珀金的妻子是谁？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 188,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.5329262614250183,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558153",
+          "chunkSeq": 9,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.01639344262295082,
+          "rerankScore": null,
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最年轻的助手。不久之后，珀金取得了那项既为他带来名望、也带来财富的科学突破。\n\n**【第4段】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.01639344262295082,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893333540866",
+          "chunkSeq": 21,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.01639344262295082,
+          "rerankScore": null,
+          "content": "eeds**（周期快慢）；depends on = **governed by**（受……支配）。\n陷阱：C 段主语是 Halley，Kepler 只是第二句被引用——**别顺着段首人名选 A**，谁的观点归谁。\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.016129032258064516,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858109775873",
+          "chunkSeq": 33,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.016129032258064516,
+          "rerankScore": null,
+          "content": " is in the search for a vaccine against malaria.\n\n> 译文：尽管第一次发现就让珀金功成名就、财富无忧，这位化学家仍继续研究。他开发推出的其他染料还包括苯胺红（1859年）、苯胺黑（1863年）以及1860年代末的\"珀金绿\"。值得注意的是，珀金的合成染料发现带来的成果远远超出了装饰用途。这些染料还在许多方面成为医学研究的关键工具。例如，它们被用来给此前不可见的微生物和细菌染色，使研究者能够识别结核、霍乱和炭疽等杆菌。人工染料至今仍发挥着至关重要的作用。而最令珀金欣慰的或许是——它们目前正被用于寻找疟疾疫苗。\n\n---\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 1-7 TRUE / FALSE / NOT GIVEN\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.015873015873015872,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558147",
+          "chunkSeq": 3,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.015873015873015872,
+          "rerankScore": null,
+          "content": "dified the young man's enthusiasm for chemistry.\n\n> 译文：威廉·亨利·珀金于1838年3月12日出生在英国伦敦。小时候，珀金的好奇心促使他早早对艺术、科学、摄影和工程产生了兴趣。但真正让这个年轻人对化学的热情坚定下来的，是他在已故祖父家中偶然闯入的一间破旧却仍能使用的实验室。\n\n**【第2段】**\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.015625,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897288769541",
+          "chunkSeq": 25,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.015625,
+          "rerankScore": null,
+          "content": "惧只是**并列出现**，且都\"难以应付\"——原文没说谁压倒谁。\"编关系\"型 NOT GIVEN。\n\n**37. Fear of public speaking is a psychological illness.（公开演讲恐惧是一种心理疾病）→ NO**\n定位：P6 *\"fear of public speaking ... **afflicts one-third of the population**. This makes it **too common to be considered a mental disorder**. It is simply **a common variant of human nature**\"*\n同义替换：psychological illness = **mental disorder**；原文明说\"太常见了，**算不上**精神疾病\"，只是人性的常见变体——与题干直接矛盾。\n"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [],
+      "hit_spans": [],
+      "missed_spans": [],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "NA-02",
+      "difficulty": "no_answer",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "珀金是否获得过诺贝尔奖？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 188,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.54413241147995,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426857975558153",
+          "chunkSeq": 9,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "hybrid",
+          "fusionScore": 0.032266458495966696,
+          "rerankScore": null,
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最年轻的助手。不久之后，珀金取得了那项既为他带来名望、也带来财富的科学突破。\n\n**【第4段】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.01639344262295082,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667011",
+          "chunkSeq": 19,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.01639344262295082,
+          "rerankScore": null,
+          "content": " this backdrop that Perkin's discovery was made.\n\n> 译文：历史上，纺织染料取自植物、动物排泄物等天然来源。其中一些——比如蜗牛的腺体黏液——极难获得，还贵得离谱。事实上，从蜗牛中提取的紫色染料一度昂贵到只有富人才用得起。此外，天然染料往往色泽浑浊、容易褪色。珀金的发现正是在这样的背景下诞生的。\n\n**【第7段】**\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.016129032258064516,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858042667021",
+          "chunkSeq": 29,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.016129032258064516,
+          "rerankScore": null,
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年开始生产世界上第一批合成染色的织物。公司从法国皇后欧仁妮那里获得了一波商业助力——她认定这种新颜色很衬她。很快，mauve成了法国所有时尚女性的必备色。英国维多利亚女王不甘示弱，也身穿mauve礼服公开亮相，这股风潮随即席卷英国。这种染料色泽大胆又不易褪色，公众争相抢购。珀金又回到了绘图板前继续钻研。\n\n**【第10段】**\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.015625,
+          "docId": "2133426856436248577",
+          "chunkId": "2133426858214633474",
+          "chunkSeq": 11,
+          "filename": "剑9T1P2_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.015625,
+          "rerankScore": null,
+          "content": "nd other threats that we haven't yet discovered.\n\n> 译文：搜寻的首要原因是纯粹的好奇心——和驱动一切纯科学的、对自然世界的好奇一样。我们想知道我们在宇宙中是否孤独。我们想知道生命在合适条件下是否自然演化，还是地球有什么特别之处，孕育出了我们身边多样的生命形态。探测到一个无线电信号就足以回答这个最根本的问题。从这个意义上说，SETI 是纯科学机器里的又一个齿轮，不断把知识的边界往外推。但我们对\"别处是否有生命\"感兴趣还有别的原因：地球上的文明也许才存在了几千年，核战争和污染的威胁让我们意识到生存可能是脆弱的。我们还能再撑两千年，还是会把自己毁灭？像地球这样的行星寿命长达几十亿年，所以如果其他文明能在银河系存活，它们的年龄从零到几十亿年不等——我们听到的任何文明平均都比我们古老得多。这样的文明只要存在，就说明长期生存是可能的，给了我们乐观的理由；甚至有可能，更古老的文明会把他们应对生存威胁（核战争、全球污染以及我们尚未发现的其他威胁）的经验传授给我们。\n\n**【B】**\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.015384615384615385,
+          "docId": "2133426856364945409",
+          "chunkId": "2133426858109775873",
+          "chunkSeq": 33,
+          "filename": "剑9T1P1_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.015384615384615385,
+          "rerankScore": null,
+          "content": " is in the search for a vaccine against malaria.\n\n> 译文：尽管第一次发现就让珀金功成名就、财富无忧，这位化学家仍继续研究。他开发推出的其他染料还包括苯胺红（1859年）、苯胺黑（1863年）以及1860年代末的\"珀金绿\"。值得注意的是，珀金的合成染料发现带来的成果远远超出了装饰用途。这些染料还在许多方面成为医学研究的关键工具。例如，它们被用来给此前不可见的微生物和细菌染色，使研究者能够识别结核、霍乱和炭疽等杆菌。人工染料至今仍发挥着至关重要的作用。而最令珀金欣慰的或许是——它们目前正被用于寻找疟疾疫苗。\n\n---\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 1-7 TRUE / FALSE / NOT GIVEN\n\n"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [],
+      "hit_spans": [],
+      "missed_spans": [],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "NA-03",
+      "difficulty": "no_answer",
+      "kb_id": "2130599512159920130",
+      "kb_name": "M2测试库A",
+      "question": "深海鮟鱇鱼的天敌是什么？",
+      "http_status": 200,
+      "effective_top_n": 6,
+      "effective_threshold": 0.6,
+      "latency_ms": 134,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.70697021484375,
+          "docId": "2131026712881377281",
+          "chunkId": "2131027080860250113",
+          "chunkSeq": 1,
+          "filename": "deepsea.txt",
+          "source": "hybrid",
+          "fusionScore": 0.03278688524590164,
+          "rerankScore": null,
+          "content": "深海鮟鱇鱼通过发光器吸引猎物，生活在阳光无法到达的海沟底部，水压超过一千个大气压。\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.016129032258064516,
+          "docId": "2130619831402708993",
+          "chunkId": "2130622295522754561",
+          "chunkSeq": 1,
+          "filename": "bigtext.txt",
+          "source": "bm25",
+          "fusionScore": 0.016129032258064516,
+          "rerankScore": null,
+          "content": "【编辑测试】# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目"
+        },
+        {
+          "rank": 3,
+          "score": 0.015873015873015872,
+          "docId": "2130625657743949826",
+          "chunkId": "2130625657873973249",
+          "chunkSeq": 1,
+          "filename": "sample.md",
+          "source": "bm25",
+          "fusionScore": 0.015873015873015872,
+          "rerankScore": null,
+          "content": "# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。"
+        },
+        {
+          "rank": 4,
+          "score": 0.015625,
+          "docId": "2130627118641004545",
+          "chunkId": "2130627784902000642",
+          "chunkSeq": 1,
+          "filename": "sample.md",
+          "source": "bm25",
+          "fusionScore": 0.015625,
+          "rerankScore": null,
+          "content": "第一章 入门\n\n# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.015384615384615385,
+          "docId": "2130619831402708993",
+          "chunkId": "2130622295522754562",
+          "chunkSeq": 2,
+          "filename": "bigtext.txt",
+          "source": "bm25",
+          "fusionScore": 0.015384615384615385,
+          "rerankScore": null,
+          "content": "果。\n# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。\n\n## 1.1 安装步骤\n第一步：安装 Java 21。第二步：配置 Maven 仓库。第三步：启动服务。\n\n## 1.2 常见问题\n问：启动失败怎么办？答：检查端口占用与数据库连接。\n\n# 第二章 进阶\n本章讨论高级话题，包括性能调优与集群部署方案，内容较长以便观察切分效果。\n# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。\n\n## 1.1 安装步骤\n第一步：安装 Java 21。第二步：配置 Maven 仓库。第三步：启动服务。\n\n## 1.2 常见问题\n问：启动失败怎么办？答：检查端口占用与数据库连接。\n\n# 第二章 进阶\n本章讨论高级话题，包括性能调优与集群部署方案，内容较长以便观察切分效果。\n# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。\n\n## 1.1 安装步骤\n第一步：安装 Java 21。第二步：配置 Maven 仓库。第三步：启动服务。\n\n"
+        },
+        {
+          "rank": 6,
+          "score": 0.015151515151515152,
+          "docId": "2130625656435326978",
+          "chunkId": "2130625656754094081",
+          "chunkSeq": 1,
+          "filename": "sample.md",
+          "source": "bm25",
+          "fusionScore": 0.015151515151515152,
+          "rerankScore": null,
+          "content": "# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。\n\n## 1.1 安装步骤\n第一步：安装 Java 21。第二步：配置 Maven 仓库。第三步：启动服务。\n\n## 1.2 常见问题\n问：启动失败怎么办？答：检查端口占用与数据库连接。\n\n# 第二章 进阶\n本"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [],
+      "hit_spans": [],
+      "missed_spans": [],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "NA-04",
+      "difficulty": "no_answer",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "剑9 里关于量子计算的讨论主要观点是什么？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 134,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.5325205326080322,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902682644482",
+          "chunkSeq": 2,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.01639344262295082,
+          "rerankScore": null,
+          "content": "剑9阅读 Test 3 Passage 1《Attitudes to language》原文解析\n\n> 做完题后复习用｜答案速查（多源交叉核对）+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点｜2026-11-23\n>\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.01639344262295082,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897439764493",
+          "chunkSeq": 65,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.01639344262295082,
+          "rerankScore": null,
+          "content": "y successful iconoclasts are so rare.【Q38 / Q39】\n\n> 中文：最后，要想成为成功的反传统者，还必须把自己的想法\"卖\"给别人。这时社交智能就派上用场了。社交智能是在商业场景中理解和驾驭他人的能力。过去十年里，关于\"社会脑\"——即群体协调决策时大脑如何运作——的知识爆炸式增长。神经科学已经揭示出哪些大脑回路负责理解他人想法、共情、公平感和社会身份等功能。这些脑区在\"能否说服别人接受自己的观点\"上起着关键作用。感知在社会认知中同样重要：对一个人的热情或名声的感知，能成就也能毁掉一笔交易。看懂感知如何与社会决策纠缠在一起，就能明白为什么成功的反传统者如此稀少。\n\n### 第 8 段\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.016129032258064516,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902875582465",
+          "chunkSeq": 32,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.016129032258064516,
+          "rerankScore": null,
+          "content": "主义是什么（18 世纪 Priestley）→ P6 今天的两派对立。一条时间线串下来就是答案。\n\n**13. What is the writer's purpose in Reading Passage 1?（作者写本文的目的）→ B**\n答案：B to present a historical account of differing views of language（梳理关于语言的各种不同观点的历史脉络）。\n定位：全文结构 P3（prescriptivism 定义）→ P5（18 世纪下半叶 Priestley 的描述主义先声 \"In the second half of the 18th century, we already find advocates...\"）→ P6（\"In our own time\" 两派极端对立），**从 18 世纪铺到今天**。\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.015873015873015872,
+          "docId": "2133426856574660609",
+          "chunkId": "2133426893253849090",
+          "chunkSeq": 1,
+          "filename": "剑9T2P2_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.015873015873015872,
+          "rerankScore": null,
+          "content": "# 剑9阅读 Test 2 Passage 2《Venus in transit》原文解析\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.015625,
+          "docId": "2133426856650158081",
+          "chunkId": "2133426902682644481",
+          "chunkSeq": 1,
+          "filename": "剑9T3P1_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.015625,
+          "rerankScore": null,
+          "content": "# 剑9阅读 Test 3 Passage 1《Attitudes to language》原文解析\n\n"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [],
+      "hit_spans": [],
+      "missed_spans": [],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "NA-05",
+      "difficulty": "no_answer",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "气候变暖对海龟的性别比例有什么影响？",
+      "http_status": 200,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "latency_ms": 140,
+      "hits": [
+        {
+          "rank": 1,
+          "score": 0.5085599422454834,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887419572231",
+          "chunkSeq": 19,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.01639344262295082,
+          "rerankScore": null,
+          "content": "he era before our turtles returned to the water.\n\n> 译文：耶鲁大学的沃尔特·乔伊斯和雅克·戈蒂埃对 71 种现存海龟和陆龟的这类骨骼获取了三项测量数据。他们用一种三角坐标纸把三项测量值两两相互标绘出来。所有陆龟物种在三角形上部形成一个紧密的点簇；所有水栖海龟聚在三角图的下部。两组毫无重叠——除了加入一些既在水中又在陆地生活的物种后。果然，这些两栖物种出现在三角图上海龟\"湿点簇\"与陆龟\"干点簇\"之间的大约中间位置。下一步是确定化石落在哪里。P. quenstedti 和 P. talampayensis 的骨骼让我们毫无疑问：它们在图上的点就落在干点簇的正中央。这两个化石都是陆生龟类，来自我们的海龟重返海洋之前的年代。\n\n**【第5段】**\n\n"
+        },
+        {
+          "rank": 2,
+          "score": 0.01639344262295082,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426888094855176",
+          "chunkSeq": 47,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.01639344262295082,
+          "rerankScore": null,
+          "content": ", which can affect their ability to concentrate.\n\n> 中文：注意力缺陷障碍表明存在神经与遗传方面的问题，其特征是难以持续注意力、难以坚持努力、组织能力弱、行为去抑制。有这些障碍的孩子很难筛除无关信息，对环境中的一切都照单全收，而无法专注于单一活动。教室里的背景噪音成了巨大的干扰源，会影响他们的专注能力。\n\n### G 段\n\n"
+        },
+        {
+          "rank": 3,
+          "score": 0.5016700625419617,
+          "docId": "2133426856436248578",
+          "chunkId": "2133426887335686148",
+          "chunkSeq": 10,
+          "filename": "剑9T1P3_原文解析.md",
+          "source": "dense",
+          "fusionScore": 0.016129032258064516,
+          "rerankScore": null,
+          "content": "gs, for turtles still lay their eggs on beaches.\n\n> 译文：从水里搬到陆地，意味着生命方方面面的彻底重新设计，包括呼吸和繁殖。然而，相当多彻底的陆生动物后来调转方向，放弃了来之不易的陆地改造，重新回到水中。海豹只是走了一半的回头路——它们向我们展示了在通往鲸类、儒艮这类极端案例的道路上，中间形态可能是什么样子。鲸类（包括我们称为海豚的小鲸）、儒艮以及近亲海牛，彻底放弃了陆地生物的身份，回归了远古祖先完全海洋化的生活方式。它们甚至不上岸繁殖。不过它们仍然呼吸空气——从未进化出类似其早期海洋化身时代的鳃那样的器官。海龟在很久很久以前就回到了海里，而且和所有重返水域的脊椎动物一样呼吸空气。不过在一个方面，它们回归得没有鲸和儒艮彻底：海龟仍然在海滩上产卵。\n\n**【第3段】**\n\n"
+        },
+        {
+          "rank": 4,
+          "score": 0.016129032258064516,
+          "docId": "2133426856578854914",
+          "chunkId": "2133426897439764481",
+          "chunkSeq": 53,
+          "filename": "剑9T2P3_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.016129032258064516,
+          "rerankScore": null,
+          "content": "tential iconoclasts, what other people say.【Q31】\n\n> 中文：感知是反传统的核心。反传统者看事情跟别人不一样，他们的大脑不像普通人那样容易掉进\"高效捷径\"的坑里。反传统者——不管是天生如此还是后天习得——总有办法绕过困扰大多数人的感知捷径。感知并不是天生硬连线在大脑里的，它是一个习得的过程；这既是一种诅咒，也是改变的机会。大脑面临一个根本问题：如何解读感官传来的物理刺激。大脑看到、听到、摸到的每样东西都有多种解读，最终被选中的那个，只是大脑自认为的最佳理论。用技术术语说，这些推测基于一种解读在统计上比另一种更有可能，同时深受过往经验的影响——对潜在的反传统者来说更要命的是，还深受\"别人怎么说\"的影响。\n\n### 第 5 段\n\n"
+        },
+        {
+          "rank": 5,
+          "score": 0.015873015873015872,
+          "docId": "2133426856507551745",
+          "chunkId": "2133426888136798216",
+          "chunkSeq": 59,
+          "filename": "剑9T2P1_原文解析.md",
+          "source": "bm25",
+          "fusionScore": 0.015873015873015872,
+          "rerankScore": null,
+          "content": "ional standards to be promulgated in future.【Q4】\n\n> 中文：一些国家已经在制定本国控制和降低教室噪音的标准，新西兰很可能会效仿。迄今为止关于教室噪音的文献，似乎都聚焦于噪音对普通学生、教师以及听障人士的影响。对于有其他听觉功能缺陷障碍的学生，关注似乎还很有限。在制定未来将要颁布的适当国际标准时，必须把这些孩子的需要考虑进去。\n\n（原文完）\n\n---\n\n## 四、复盘要点\n\n"
+        }
+      ],
+      "passed": false,
+      "mode": "any",
+      "expected_spans": [],
+      "hit_spans": [],
+      "missed_spans": [],
+      "first_hit_rank": null,
+      "ndcg_at_5": 0.0
+    }
+  ],
+  "run_started_at": "2026-12-18T01:30:45+0800"
+}

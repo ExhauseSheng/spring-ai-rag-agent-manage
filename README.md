@@ -130,6 +130,18 @@ npm run e2e:clean
 | Ollama | **11434** | `qwen3-embedding:0.6b`（始终）；`qwen3:8b`（ollama 对话） |
 | MinIO | **9000** | 可选；`storage.type=minio` 时使用 |
 
+## 检索增强（P1.1，experimental，默认关闭）
+
+以下能力**均不默认启用**（S5 benchmark 未达 P1 验收线 Recall@5 0.74，如实保留负结果）：
+
+| 能力 | 配置 | 实测 | 开启方式 |
+|---|---|---|---|
+| 混合检索（dense + BM25，等权 RRF） | `app.retrieval.mode: hybrid` | Recall@5 0.72 vs vector 0.64；table 0.25→1.00；P95 96.7ms | 先 `POST /api/admin/search/rebuild` 建 `kb_chunks_v2`，再改 mode |
+| Rerank（bge-reranker-base CPU） | `app.retrieval.rerank.enabled: true` | 160 字截断 0.52（负收益）；放开截断 0.68–0.72 但 P50 1.4–1.6s | 起 `tools/rerank/serve_rerank.py`（8010，模型走 ModelScope） |
+| Query 改写（qwen2.5:1.5b） | `app.retrieval.query-rewrite.enabled: true` | 暖态增量 10–15ms；编号/短查询规则短路；失败回退原 query | `ollama pull qwen2.5:1.5b` |
+
+> 加权 RRF 的 `dense-weight` 默认 **1.0**（等权）：sweep 实测 w=2:1 会让 table recall 掉回 0.25，权重不是好旋钮。
+
 ## 已知限制
 
 - **无 OCR**：扫描版 PDF 无法解析。当前仅提取文本层，需先 OCR 成可复制文本再上传。
