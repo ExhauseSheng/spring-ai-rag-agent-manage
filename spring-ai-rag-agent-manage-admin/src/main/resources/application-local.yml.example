@@ -38,3 +38,7 @@ app:
   # 并配置 MINIO_ENDPOINT / MINIO_ACCESS_KEY / MINIO_SECRET_KEY 环境变量
   storage:
     type: local
+    # SEC-04：本地开发用 MinIO 凭证（仅 local/e2e profile 允许）
+    minio:
+      access-key: minioadmin
+      secret-key: minioadmin

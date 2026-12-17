@@ -33,8 +33,9 @@ public class StorageProperties {
 
     public static class Minio {
         private String endpoint = "http://localhost:9000";
-        private String accessKey = "minioadmin";
-        private String secretKey = "minioadmin";
+        // SEC-04：移除字段级默认凭证；必须由配置/环境变量显式提供（local/e2e 在 profile 中显式给 minioadmin）
+        private String accessKey;
+        private String secretKey;
         private String bucket = "kb-documents";
 
         public String getEndpoint() {

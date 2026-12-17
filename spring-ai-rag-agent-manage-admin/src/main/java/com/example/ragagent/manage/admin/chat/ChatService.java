@@ -1,16 +1,22 @@
 package com.example.ragagent.manage.admin.chat;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,6 +30,9 @@ import com.example.ragagent.manage.admin.knowledge.KnowledgeBaseMapper;
 import com.example.ragagent.manage.admin.knowledge.QaConfigService;
 import com.example.ragagent.manage.admin.recall.RecallService;
 import com.example.ragagent.manage.admin.recall.dto.RecallResult;
+
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 
 /**
  * RAG 问答编排（排期 M4 #2 #4；技术报告 §3.10；功能设计 4.6）。
@@ -58,10 +67,12 @@ public class ChatService {
     private final SessionService sessionService;
     private final KnowledgeBaseMapper kbMapper;
     private final JdbcTemplate jdbc;
+    private final QaUsageService qaUsageService;
 
     public ChatService(RecallService recallService, QaConfigService qaConfigService,
                        ChatSessionService chatSessionService, ChatClientProvider chatClientProvider,
-                       SessionService sessionService, KnowledgeBaseMapper kbMapper, JdbcTemplate jdbc) {
+                       SessionService sessionService, KnowledgeBaseMapper kbMapper, JdbcTemplate jdbc,
+                       QaUsageService qaUsageService) {
         this.recallService = recallService;
         this.qaConfigService = qaConfigService;
         this.chatSessionService = chatSessionService;
@@ -69,12 +80,14 @@ public class ChatService {
         this.sessionService = sessionService;
         this.kbMapper = kbMapper;
         this.jdbc = jdbc;
+        this.qaUsageService = qaUsageService;
     }
 
     /**
      * 提问（服务端自动带历史并压缩；多轮上下文由 Session 顾问注入）。
      */
     public ChatAnswer ask(Long kbId, String question) {
+        long startMs = System.currentTimeMillis();
         Long uid = requireVisible(kbId);
         if (question == null || question.isBlank()) {
             throw new BizException(400, "请输入问题");
@@ -103,14 +116,15 @@ public class ChatService {
         // allow-system-messages=false 不写入会话历史），用户消息只保留提问原文——
         // 刷新回显时 SessionMemoryAdvisor 存的 user 事件即干净问题，气泡不再出现注入全文
         String systemContent = buildSystemPrompt(cfg.systemPrompt(), hits);
-        String answer;
+        ChatClientResponse response;
         try {
-            answer = callModel(sessionId, systemContent, q);
+            response = callModelResponse(sessionId, systemContent, q);
         } catch (Exception e) {
             // A4.18：模型不可达（断网/Key 错误/超时/本地未启动）→ 友好错误，透传日志备查
             log.error("问答模型调用失败 kbId={} sessionId={} reason={}", kbId, sessionId, e.getMessage());
             throw new BizException(502, "对话模型暂时不可用，请稍后重试");
         }
+        String answer = extractText(response);
         String safeAnswer = answer == null ? "" : answer;
         log.info("问答完成 kbId={} sessionId={} 答案长度={} 引用开关={}",
                 kbId, sessionId, safeAnswer.length(), cfg.citationEnabled());
@@ -119,21 +133,229 @@ public class ChatService {
         List<ChatAnswer.Citation> citations = cfg.citationEnabled()
                 ? extractCitations(safeAnswer, hits)
                 : List.of();
+        // ⑤ token 用量记录（G11b；非流式同样记一条）
+        recordUsage(uid, kbId, sessionId, qaUsageService.extract(response), safeAnswer,
+                System.currentTimeMillis() - startMs, false);
         return new ChatAnswer(safeAnswer, citations, false, sessionId);
+    }
+
+    /**
+     * 流式提问（P1.1 G8a）。事件序列：meta → delta* → done（或 error）。
+     *
+     * <ul>
+     *   <li>校验/召回/拒答判定在流开始前同步完成（异常直接抛给全局异常处理）；</li>
+     *   <li>拒答（hits 空）：写会话历史后直接发 meta(refusal=true)+delta(固定话术)+done，不调模型；</li>
+     *   <li>LLM 路径：Session 顾问链在 stream 路径照常落库（不手工 appendMessage，避免重复）；</li>
+     *   <li>客户端断开：sink.onCancel 注册的回调 dispose 上游订阅并记录已收到部分的用量（partial=1）。</li>
+     * </ul>
+     */
+    public void streamAsk(Long kbId, String question, ChatStreamSink sink) {
+        long startMs = System.currentTimeMillis();
+        Long uid = requireVisible(kbId);
+        if (question == null || question.isBlank()) {
+            throw new BizException(400, "请输入问题");
+        }
+        String q = question.strip();
+        QaConfigService.Full cfg = qaConfigService.effectiveFull(kbId);
+
+        RecallResult recall = recallService.recall(kbId, q, cfg.topN(), cfg.threshold());
+        List<RecallResult.Hit> hits = recall.hits();
+        String sessionId = chatSessionService.ensureSession(uid, kbId);
+        log.info("流式问答召回 kbId={} sessionId={} hits={} topN={} threshold={}",
+                kbId, sessionId, hits.size(), cfg.topN(), cfg.threshold());
+
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("sessionId", sessionId);
+        meta.put("citations", List.of());
+        meta.put("refusal", hits.isEmpty());
+
+        if (hits.isEmpty()) {
+            log.info("拒答分支：无分段过阈值，不调用模型 kbId={} sessionId={}", kbId, sessionId);
+            sessionService.appendMessage(sessionId, new UserMessage(q));
+            sessionService.appendMessage(sessionId, new AssistantMessage(REFUSAL_ANSWER));
+            sink.send("meta", meta);
+            sink.send("delta", Map.of("content", REFUSAL_ANSWER));
+            Map<String, Object> done = new LinkedHashMap<>();
+            done.put("citations", List.of());
+            done.put("refusal", true);
+            done.put("usage", null);
+            sink.send("done", done);
+            sink.complete();
+            return;
+        }
+
+        String systemContent = buildSystemPrompt(cfg.systemPrompt(), hits);
+        sink.send("meta", meta);
+
+        StringBuilder answer = new StringBuilder();
+        AtomicReference<QaUsageService.UsageSnapshot> usageRef = new AtomicReference<>();
+        AtomicBoolean terminal = new AtomicBoolean(false);
+        AtomicBoolean recorded = new AtomicBoolean(false);
+        Disposable[] subscription = new Disposable[1];
+
+        Runnable cancelHandler = () -> {
+            if (terminal.compareAndSet(false, true)) {
+                if (subscription[0] != null) {
+                    subscription[0].dispose();
+                }
+                log.info("流式问答客户端断开，取消上游订阅 kbId={} sessionId={}", kbId, sessionId);
+                recordUsage(uid, kbId, sessionId, usageRef.get(), answer.toString(),
+                        System.currentTimeMillis() - startMs, true, recorded);
+            }
+        };
+        sink.onCancel(cancelHandler);
+        if (terminal.get()) {
+            // onCancel 时 sink 已处于断开状态（回调已执行）
+            return;
+        }
+
+        try {
+            Flux<ChatClientResponse> flux = callModelStream(sessionId, systemContent, q);
+            subscription[0] = flux.subscribe(
+                    resp -> {
+                        if (terminal.get()) {
+                            return;
+                        }
+                        QaUsageService.UsageSnapshot snap = qaUsageService.extract(resp);
+                        if (snap != null) {
+                            usageRef.set(snap);
+                        }
+                        String delta = extractText(resp);
+                        if (delta != null && !delta.isEmpty()) {
+                            answer.append(delta);
+                            sink.send("delta", Map.of("content", delta));
+                        }
+                    },
+                    err -> {
+                        if (terminal.compareAndSet(false, true)) {
+                            log.error("流式问答模型调用失败 kbId={} sessionId={} reason={}",
+                                    kbId, sessionId, err.getMessage());
+                            recordUsage(uid, kbId, sessionId, usageRef.get(), answer.toString(),
+                                    System.currentTimeMillis() - startMs, true, recorded);
+                            sink.error(502, "对话模型暂时不可用，请稍后重试");
+                        }
+                    },
+                    () -> {
+                        if (terminal.compareAndSet(false, true)) {
+                            String safeAnswer = answer.toString();
+                            List<ChatAnswer.Citation> citations = cfg.citationEnabled()
+                                    ? extractCitations(safeAnswer, hits)
+                                    : List.of();
+                            QaUsageService.UsageSnapshot snap = usageRef.get();
+                            QaUsageService.Cost cost = recordUsage(uid, kbId, sessionId, snap, safeAnswer,
+                                    System.currentTimeMillis() - startMs, false, recorded);
+                            log.info("流式问答完成 kbId={} sessionId={} 答案长度={}",
+                                    kbId, sessionId, safeAnswer.length());
+
+                            Map<String, Object> done = new LinkedHashMap<>();
+                            done.put("citations", citations);
+                            done.put("refusal", false);
+                            done.put("usage", usageSummary(snap, cost));
+                            sink.send("done", done);
+                            sink.complete();
+                        }
+                    });
+            if (terminal.get() && subscription[0] != null) {
+                subscription[0].dispose();
+            }
+        } catch (Exception e) {
+            if (terminal.compareAndSet(false, true)) {
+                log.error("流式问答启动失败 kbId={} sessionId={} reason={}", kbId, sessionId, e.getMessage());
+                sink.error(502, "对话模型暂时不可用，请稍后重试");
+            }
+        }
     }
 
     /**
      * 单轮模型调用（Session 顾问链：注入压缩后历史 → 调模型 → 落本轮消息 → 超限异步压缩）。
      * protected 供单测覆写（隔离真实模型依赖）；生产实现仅此一处。
      */
-    protected String callModel(String sessionId, String systemPrompt, String userContent) {
+    protected ChatClientResponse callModelResponse(String sessionId, String systemPrompt, String userContent) {
         return chatClientProvider.chatClient().prompt()
                 .advisors(chatClientProvider.sessionAdvisors())
                 .advisors(SessionAdvisors.session(sessionId))
                 .system(systemPrompt)
                 .user(userContent)
                 .call()
-                .content();
+                .chatClientResponse();
+    }
+
+    /**
+     * 流式模型调用（Session 顾问链的 adviseStream 路径：历史注入/本轮落库/压缩照常）。
+     * protected 供单测覆写。
+     */
+    protected Flux<ChatClientResponse> callModelStream(String sessionId, String systemPrompt, String userContent) {
+        return chatClientProvider.chatClient().prompt()
+                .advisors(chatClientProvider.sessionAdvisors())
+                .advisors(SessionAdvisors.session(sessionId))
+                .system(systemPrompt)
+                .user(userContent)
+                .stream()
+                .chatClientResponse();
+    }
+
+    /** 从 ChatClientResponse 抽出增量文本（无结果/无文本返回空串）。 */
+    private String extractText(ChatClientResponse response) {
+        if (response == null || response.chatResponse() == null) {
+            return "";
+        }
+        ChatResponse cr = response.chatResponse();
+        if (cr.getResult() == null || cr.getResult().getOutput() == null) {
+            return "";
+        }
+        String text = cr.getResult().getOutput().getText();
+        return text == null ? "" : text;
+    }
+
+    /** 记录用量（只写一次；失败不影响问答）。partial 时若无最终 usage 则按已收到文本估算 output。 */
+    private QaUsageService.Cost recordUsage(Long uid, Long kbId, String sessionId,
+                                            QaUsageService.UsageSnapshot snap, String answer,
+                                            long latencyMs, boolean partial) {
+        return recordUsage(uid, kbId, sessionId, snap, answer, latencyMs, partial, new AtomicBoolean(false));
+    }
+
+    private QaUsageService.Cost recordUsage(Long uid, Long kbId, String sessionId,
+                                            QaUsageService.UsageSnapshot snap, String answer,
+                                            long latencyMs, boolean partial, AtomicBoolean recorded) {
+        if (qaUsageService == null || !recorded.compareAndSet(false, true)) {
+            return null;
+        }
+        QaUsageService.UsageSnapshot effective = snap;
+        if (effective == null && partial) {
+            int est = estimateTokens(answer);
+            effective = new QaUsageService.UsageSnapshot(0, est, est, 0, 0, null);
+        }
+        return qaUsageService.record(kbId, sessionId, uid, effective, latencyMs, partial,
+                QaUsageService.utcNow());
+    }
+
+    private static int estimateTokens(String text) {
+        if (text == null || text.isEmpty()) {
+            return 0;
+        }
+        // 中文约 1 字 ≈ 1–1.5 token；保守按 1.5 字/token 估算（仅中断且无 usage 时兜底）
+        return Math.max(1, (int) Math.ceil(text.length() / 1.5));
+    }
+
+    private Map<String, Object> usageSummary(QaUsageService.UsageSnapshot snap, QaUsageService.Cost cost) {
+        if (snap == null && cost == null) {
+            return null;
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        if (snap != null) {
+            m.put("model", snap.model());
+            // 计数字段用 int（全局 Jackson 把 Long 序列化为字符串，M2-007 教训）
+            m.put("promptTokens", (int) Math.min(snap.promptTokens(), Integer.MAX_VALUE));
+            m.put("completionTokens", (int) Math.min(snap.completionTokens(), Integer.MAX_VALUE));
+            m.put("totalTokens", (int) Math.min(snap.totalTokens(), Integer.MAX_VALUE));
+            m.put("cacheReadTokens", (int) Math.min(snap.cacheReadTokens(), Integer.MAX_VALUE));
+            m.put("cacheWriteTokens", (int) Math.min(snap.cacheWriteTokens(), Integer.MAX_VALUE));
+        }
+        if (cost != null) {
+            m.put("costUsd", cost.costUsd());
+            m.put("pricingPhase", cost.phase());
+        }
+        return m;
     }
 
     /**

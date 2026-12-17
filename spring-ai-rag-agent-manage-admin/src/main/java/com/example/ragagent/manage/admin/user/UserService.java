@@ -1,10 +1,10 @@
 package com.example.ragagent.manage.admin.user;
 
+import java.security.SecureRandom;
 import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,20 +23,45 @@ public class UserService {
 
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
+    /** SEC-03：重置密码生成的随机密码长度与字符集（≥12 位，含大小写数字符号）。 */
+    public static final int RESET_PASSWORD_LENGTH = 16;
+    private static final String PWD_UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    private static final String PWD_LOWER = "abcdefghijkmnopqrstuvwxyz";
+    private static final String PWD_DIGIT = "23456789";
+    private static final String PWD_SYMBOL = "!@#$%^&*-_=+?";
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final TokenBlacklistService blacklistService;
     private final JdbcTemplate jdbc;
-    private final String defaultPassword;
 
     public UserService(UserMapper userMapper, PasswordEncoder passwordEncoder,
-                       TokenBlacklistService blacklistService, JdbcTemplate jdbc,
-                       @Value("${app.auth.default-password}") String defaultPassword) {
+                       TokenBlacklistService blacklistService, JdbcTemplate jdbc) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.blacklistService = blacklistService;
         this.jdbc = jdbc;
-        this.defaultPassword = defaultPassword;
+    }
+
+    /** SEC-03：生成高强度随机密码（至少各含 1 个大写/小写/数字/符号，Fisher-Yates 洗牌）。 */
+    static String generatePassword(SecureRandom random) {
+        String all = PWD_UPPER + PWD_LOWER + PWD_DIGIT + PWD_SYMBOL;
+        char[] out = new char[RESET_PASSWORD_LENGTH];
+        out[0] = PWD_UPPER.charAt(random.nextInt(PWD_UPPER.length()));
+        out[1] = PWD_LOWER.charAt(random.nextInt(PWD_LOWER.length()));
+        out[2] = PWD_DIGIT.charAt(random.nextInt(PWD_DIGIT.length()));
+        out[3] = PWD_SYMBOL.charAt(random.nextInt(PWD_SYMBOL.length()));
+        for (int i = 4; i < RESET_PASSWORD_LENGTH; i++) {
+            out[i] = all.charAt(random.nextInt(all.length()));
+        }
+        for (int i = RESET_PASSWORD_LENGTH - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1);
+            char tmp = out[i];
+            out[i] = out[j];
+            out[j] = tmp;
+        }
+        return new String(out);
     }
 
     public List<UserView> list() {
@@ -99,15 +124,21 @@ public class UserService {
         return UserView.from(user);
     }
 
+    /**
+     * 重置密码（SEC-03）：每次生成随机高强度密码，返回给调用方一次性展示；不再使用全局常量。
+     * 旧密码立即失效；token_epoch 自增 + Redis 吊销（与密码更新同事务）。
+     */
     @Transactional
-    public void resetPassword(Long id) {
+    public String resetPassword(Long id) {
         SysUser user = requireUser(id);
-        user.setPassword(passwordEncoder.encode(defaultPassword));
+        String newPassword = generatePassword(SECURE_RANDOM);
+        user.setPassword(passwordEncoder.encode(newPassword));
         userMapper.updateById(user);
         // 安全审查修复：重置密码视为凭据失效事件——密码更新与 epoch 自增同事务（原子），
         // 即使后续 Redis 吊销失败，旧令牌也因版本不匹配立即失效（fail-closed）
         bumpTokenEpoch(id);
         kickAllQuiet(id, "重置密码");
+        return newPassword;
     }
 
     /** 令牌版本自增（须在事务内调用）：使该用户全部已签发令牌立即失效。 */

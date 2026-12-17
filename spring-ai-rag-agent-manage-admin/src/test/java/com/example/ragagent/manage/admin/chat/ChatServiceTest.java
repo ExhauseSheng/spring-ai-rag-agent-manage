@@ -19,6 +19,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.ai.chat.client.ChatClientResponse;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.session.SessionService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -49,6 +53,7 @@ class ChatServiceTest {
     private QaConfigService qaConfigService;
     private ChatSessionService chatSessionService;
     private SessionService sessionService;
+    private QaUsageService qaUsageService;
     private ChatService service;
 
     @BeforeEach
@@ -58,6 +63,7 @@ class ChatServiceTest {
         chatSessionService = mock(ChatSessionService.class);
         ChatClientProvider chatClientProvider = mock(ChatClientProvider.class);
         sessionService = mock(SessionService.class);
+        qaUsageService = mock(QaUsageService.class);
         KnowledgeBaseMapper kbMapper = mock(KnowledgeBaseMapper.class);
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
 
@@ -67,7 +73,12 @@ class ChatServiceTest {
         when(chatSessionService.ensureSession(UID, KB_ID)).thenReturn(SESSION);
 
         service = spy(new ChatService(recallService, qaConfigService, chatSessionService,
-                chatClientProvider, sessionService, kbMapper, jdbc));
+                chatClientProvider, sessionService, kbMapper, jdbc, qaUsageService));
+    }
+
+    private static ChatClientResponse response(String text) {
+        ChatResponse chatResponse = new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+        return ChatClientResponse.builder().chatResponse(chatResponse).build();
     }
 
     @AfterEach
@@ -103,7 +114,7 @@ class ChatServiceTest {
         assertThat(answer.answer()).isEqualTo(ChatService.REFUSAL_ANSWER);
         assertThat(answer.citations()).isEmpty();
         // A4.5 核心断言：拒答不调用模型
-        verify(service, never()).callModel(anyString(), anyString(), anyString());
+        verify(service, never()).callModelResponse(anyString(), anyString(), anyString());
         // 拒答也落历史（问题 + 话术各一条，共 2 次——M4-001：删除先前的重复 times(1) 断言）
         verify(sessionService, org.mockito.Mockito.times(2)).appendMessage(eq(SESSION), any());
     }
@@ -117,8 +128,8 @@ class ChatServiceTest {
                 hit(1, 11L, "制度.pdf", 3, "第一段原文"),
                 hit(2, 22L, "手册.docx", 7, "第二段原文")));
         // 答案：引用 1、2，重复 1，越界 9（应丢弃）
-        doReturn("结论甲 [1]。结论乙 [2]。再提 [1]。越界 [9]。")
-                .when(service).callModel(eq(SESSION), anyString(), anyString());
+        doReturn(response("结论甲 [1]。结论乙 [2]。再提 [1]。越界 [9]。"))
+                .when(service).callModelResponse(eq(SESSION), anyString(), anyString());
 
         ChatAnswer answer = service.ask(KB_ID, "制度问题");
 
@@ -137,7 +148,7 @@ class ChatServiceTest {
     void citationsStrippedWhenSwitchOff() {
         when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(false));
         stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
-        doReturn("结论 [1]").when(service).callModel(eq(SESSION), anyString(), anyString());
+        doReturn(response("结论 [1]")).when(service).callModelResponse(eq(SESSION), anyString(), anyString());
 
         ChatAnswer answer = service.ask(KB_ID, "制度问题");
 
@@ -153,13 +164,13 @@ class ChatServiceTest {
         stubRecall(List.of(
                 hit(1, 11L, "制度.pdf", 3, "第一段原文"),
                 hit(2, 22L, "手册.docx", 7, "第二段原文")));
-        doReturn("回答 [1]").when(service).callModel(anyString(), anyString(), anyString());
+        doReturn(response("回答 [1]")).when(service).callModelResponse(anyString(), anyString(), anyString());
 
         service.ask(KB_ID, "报销流程是什么");
 
         ArgumentCaptor<String> system = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> user = ArgumentCaptor.forClass(String.class);
-        verify(service).callModel(eq(SESSION), system.capture(), user.capture());
+        verify(service).callModelResponse(eq(SESSION), system.capture(), user.capture());
         // M4-002 修复后：库提示词 + 编号资料在 system（不落会话历史），
         // 用户消息只保留提问原文（刷新回显的用户气泡 = 干净问题）
         assertThat(system.getValue())
@@ -176,7 +187,7 @@ class ChatServiceTest {
         when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
         stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
         doThrow(new RuntimeException("connect timed out"))
-                .when(service).callModel(anyString(), anyString(), anyString());
+                .when(service).callModelResponse(anyString(), anyString(), anyString());
 
         assertThatThrownBy(() -> service.ask(KB_ID, "制度问题"))
                 .isInstanceOf(BizException.class)
@@ -188,6 +199,6 @@ class ChatServiceTest {
         assertThatThrownBy(() -> service.ask(KB_ID, "   "))
                 .isInstanceOf(BizException.class)
                 .hasMessageContaining("请输入问题");
-        verify(service, never()).callModel(anyString(), anyString(), anyString());
+        verify(service, never()).callModelResponse(anyString(), anyString(), anyString());
     }
 }

@@ -1,0 +1,282 @@
+package com.example.ragagent.manage.admin.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.ai.chat.client.ChatClientResponse;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.session.SessionService;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import com.example.ragagent.manage.admin.chat.dto.ChatAnswer;
+import com.example.ragagent.manage.admin.common.BizException;
+import com.example.ragagent.manage.admin.knowledge.KnowledgeBaseMapper;
+import com.example.ragagent.manage.admin.knowledge.QaConfigService;
+import com.example.ragagent.manage.admin.knowledge.entity.KnowledgeBase;
+import com.example.ragagent.manage.admin.recall.RecallService;
+import com.example.ragagent.manage.admin.recall.dto.RecallResult;
+
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Sinks;
+
+/**
+ * P1.1 G8a 流式问答单测：事件序列、拒答不调模型、断连取消与部分用量、assistant 只落库一次。
+ */
+class ChatStreamServiceTest {
+
+    private static final Long KB_ID = 2L;
+    private static final Long UID = 1L;
+    private static final String SESSION = "chat-1-2";
+
+    private RecallService recallService;
+    private QaConfigService qaConfigService;
+    private ChatSessionService chatSessionService;
+    private SessionService sessionService;
+    private QaUsageService qaUsageService;
+    private ChatService service;
+
+    /** 捕获事件与取消回调的假 sink。 */
+    static class FakeSink implements ChatStreamSink {
+        final List<String> events = new ArrayList<>();
+        final List<Object> payloads = new ArrayList<>();
+        final List<Runnable> cancelActions = new ArrayList<>();
+        boolean completed;
+        boolean errored;
+        int errorCode;
+        String errorMessage;
+        boolean cancelled;
+
+        @Override
+        public void send(String event, Object payload) {
+            events.add(event);
+            payloads.add(payload);
+        }
+
+        @Override
+        public void complete() {
+            completed = true;
+        }
+
+        @Override
+        public void error(int code, String message) {
+            errored = true;
+            errorCode = code;
+            errorMessage = message;
+            events.add("error");
+        }
+
+        @Override
+        public void onCancel(Runnable action) {
+            cancelActions.add(action);
+        }
+
+        void cancel() {
+            cancelled = true;
+            for (Runnable r : cancelActions) {
+                r.run();
+            }
+        }
+
+        Object payload(String event) {
+            int idx = events.lastIndexOf(event);
+            return idx >= 0 ? payloads.get(idx) : null;
+        }
+    }
+
+    @BeforeEach
+    void setUp() {
+        recallService = mock(RecallService.class);
+        qaConfigService = mock(QaConfigService.class);
+        chatSessionService = mock(ChatSessionService.class);
+        ChatClientProvider chatClientProvider = mock(ChatClientProvider.class);
+        sessionService = mock(SessionService.class);
+        qaUsageService = mock(QaUsageService.class);
+        KnowledgeBaseMapper kbMapper = mock(KnowledgeBaseMapper.class);
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
+                UID, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+        when(kbMapper.selectById(KB_ID)).thenReturn(new KnowledgeBase());
+        when(chatSessionService.ensureSession(UID, KB_ID)).thenReturn(SESSION);
+
+        service = spy(new ChatService(recallService, qaConfigService, chatSessionService,
+                chatClientProvider, sessionService, kbMapper, jdbc, qaUsageService));
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static QaConfigService.Full cfg(boolean citationEnabled) {
+        return new QaConfigService.Full("默认系统提示词", 5, 0.5, citationEnabled, true);
+    }
+
+    private static RecallResult.Hit hit(int rank, long chunkId, String filename, int seq, String content) {
+        return new RecallResult.Hit(rank, 0.9, 100L, filename, seq, chunkId, content);
+    }
+
+    private void stubRecall(List<RecallResult.Hit> hits) {
+        when(recallService.recall(eq(KB_ID), anyString(), eq(5), eq(0.5)))
+                .thenReturn(new RecallResult(5, 0.5, hits));
+    }
+
+    private static ChatClientResponse response(String text, Integer prompt, Integer completion, Long cacheRead) {
+        ChatResponseMetadata.Builder mb = ChatResponseMetadata.builder().model("deepseek-flash");
+        if (prompt != null) {
+            mb.usage(new DefaultUsage(prompt, completion, prompt + completion, null, cacheRead, 0L));
+        }
+        ChatResponse cr = new ChatResponse(List.of(new Generation(new AssistantMessage(text))), mb.build());
+        return ChatClientResponse.builder().chatResponse(cr).build();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void streamEmitsMetaDeltaDoneAndPersistsAssistantOnlyViaSessionAdvisor() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        when(qaUsageService.extract(any())).thenReturn(
+                new QaUsageService.UsageSnapshot(1000, 100, 1100, 896, 0, "deepseek-flash"));
+        when(qaUsageService.record(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.Cost(896, 104, new BigDecimal("0.00010000"), "OFFPEAK"));
+
+        QaUsageService.UsageSnapshot usage = new QaUsageService.UsageSnapshot(
+                1000, 100, 1100, 896, 0, "deepseek-flash");
+        when(qaUsageService.extract(any())).thenReturn(usage);
+        doReturn(Flux.just(response("结论", 1000, 40, 896L), response(" [1]", 1000, 100, 896L)))
+                .when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "制度问题", sink);
+
+        assertThat(sink.events).containsExactly("meta", "delta", "delta", "done");
+        assertThat(sink.completed).isTrue();
+        assertThat(sink.errored).isFalse();
+
+        java.util.Map<String, Object> meta = (java.util.Map<String, Object>) sink.payload("meta");
+        assertThat(meta.get("sessionId")).isEqualTo(SESSION);
+        assertThat(meta.get("refusal")).isEqualTo(false);
+
+        java.util.Map<String, Object> done = (java.util.Map<String, Object>) sink.payload("done");
+        assertThat(done.get("refusal")).isEqualTo(false);
+        List<ChatAnswer.Citation> citations = (List<ChatAnswer.Citation>) done.get("citations");
+        assertThat(citations).hasSize(1);
+        assertThat(citations.get(0).rank()).isEqualTo(1);
+
+        // 流式路径不手工写会话；Session 顾问 adviseStream 负责落库一次
+        verify(sessionService, never()).appendMessage(anyString(), any());
+        // 用量落库一次，非 partial
+        ArgumentCaptor<Boolean> partial = ArgumentCaptor.forClass(Boolean.class);
+        verify(qaUsageService, times(1)).record(eq(KB_ID), eq(SESSION), eq(UID), any(),
+                anyLong(), partial.capture(), any(LocalDateTime.class));
+        assertThat(partial.getValue()).isFalse();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void refusalPathSendsMetaDeltaDoneWithoutCallingModel() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "完全无关的问题", sink);
+
+        assertThat(sink.events).containsExactly("meta", "delta", "done");
+        assertThat(sink.completed).isTrue();
+        java.util.Map<String, Object> meta = (java.util.Map<String, Object>) sink.payload("meta");
+        assertThat(meta.get("refusal")).isEqualTo(true);
+        java.util.Map<String, Object> delta = (java.util.Map<String, Object>) sink.payload("delta");
+        assertThat(delta.get("content")).isEqualTo(ChatService.REFUSAL_ANSWER);
+        java.util.Map<String, Object> done = (java.util.Map<String, Object>) sink.payload("done");
+        assertThat(done.get("refusal")).isEqualTo(true);
+        assertThat(done.get("usage")).isNull();
+
+        verify(service, never()).callModelStream(anyString(), anyString(), anyString());
+        verify(sessionService, times(2)).appendMessage(eq(SESSION), any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void cancelDisposesUpstreamAndRecordsPartialUsageOnce() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        when(qaUsageService.extract(any())).thenReturn(
+                new QaUsageService.UsageSnapshot(1000, 50, 1050, 0, 0, "deepseek-flash"));
+        when(qaUsageService.record(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.Cost(0, 1000, new BigDecimal("0.00020000"), "OFFPEAK"));
+
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        Flux<ChatClientResponse> infinite = Flux.just(response("部分", 1000, 50, 0L))
+                .concatWith(Flux.never())
+                .doOnCancel(() -> cancelled.set(true));
+        doReturn(infinite).when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "制度问题", sink);
+        assertThat(sink.events).containsExactly("meta", "delta");
+
+        sink.cancel();
+        assertThat(cancelled.get()).as("取消时应 dispose 上游订阅并触发 doOnCancel").isTrue();
+        ArgumentCaptor<Boolean> partial = ArgumentCaptor.forClass(Boolean.class);
+        verify(qaUsageService, times(1)).record(eq(KB_ID), eq(SESSION), eq(UID), any(),
+                anyLong(), partial.capture(), any(LocalDateTime.class));
+        assertThat(partial.getValue()).isTrue();
+        // 取消后不再发 done
+        assertThat(sink.events).doesNotContain("done");
+    }
+
+    @Test
+    void modelErrorEmitsErrorEventAndRecordsPartial() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        doReturn(Flux.error(new RuntimeException("boom")))
+                .when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "制度问题", sink);
+
+        assertThat(sink.events).containsExactly("meta", "error");
+        assertThat(sink.errored).isTrue();
+        assertThat(sink.errorCode).isEqualTo(502);
+        assertThat(sink.errorMessage).contains("对话模型暂时不可用");
+        verify(qaUsageService, times(1)).record(eq(KB_ID), eq(SESSION), eq(UID), any(),
+                anyLong(), eq(true), any(LocalDateTime.class));
+    }
+
+    @Test
+    void blankQuestionRejectedSynchronously() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.streamAsk(KB_ID, "  ", new FakeSink()))
+                .isInstanceOf(BizException.class)
+                .hasMessageContaining("请输入问题");
+    }
+}

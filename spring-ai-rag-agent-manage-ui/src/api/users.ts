@@ -21,8 +21,13 @@ export function updateUser(id: string, data: UserUpsert): Promise<UserView> {
   return request<UserView>(`/api/users/${id}`, { method: 'PUT', body: JSON.stringify(data) })
 }
 
-export function resetPassword(id: string): Promise<void> {
-  return request<void>(`/api/users/${id}/reset-password`, { method: 'PUT' })
+export interface ResetPasswordResult {
+  /** SEC-03：随机生成的新密码，仅在本次响应返回一次 */
+  password: string
+}
+
+export function resetPassword(id: string): Promise<ResetPasswordResult> {
+  return request<ResetPasswordResult>(`/api/users/${id}/reset-password`, { method: 'PUT' })
 }
 
 export function updateUserStatus(id: string, status: 0 | 1): Promise<void> {

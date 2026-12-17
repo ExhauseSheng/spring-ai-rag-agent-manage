@@ -1,33 +1,54 @@
 package com.example.ragagent.manage.admin.chat;
 
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.example.ragagent.manage.admin.chat.dto.ChatAnswer;
 import com.example.ragagent.manage.admin.chat.dto.ChatAskRequest;
 import com.example.ragagent.manage.admin.common.Result;
 
 import jakarta.validation.Valid;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 问答接口（排期 M4 #2；接口契约 #15，按授权）。
  * POST /api/knowledge-bases/{kbId}/chat —— 一轮问答（服务端自动带历史并压缩）。
+ * POST /api/knowledge-bases/{kbId}/chat/stream —— 流式问答（P1.1 G8a，SSE；老接口契约不变）。
  */
 @RestController
 @RequestMapping("/api/knowledge-bases/{kbId}/chat")
 public class ChatController {
 
-    private final ChatService chatService;
+    /** SSE 连接超时（毫秒）；客户端断开由 SseEmitter 回调通知 sink 取消上游。 */
+    private static final long SSE_TIMEOUT_MS = 180_000L;
 
-    public ChatController(ChatService chatService) {
+    private final ChatService chatService;
+    private final ObjectMapper objectMapper;
+
+    public ChatController(ChatService chatService, ObjectMapper objectMapper) {
         this.chatService = chatService;
+        this.objectMapper = objectMapper;
     }
 
     @PostMapping
     public Result<ChatAnswer> ask(@PathVariable Long kbId, @Valid @RequestBody ChatAskRequest request) {
         return Result.ok(chatService.ask(kbId, request.question()));
+    }
+
+    /**
+     * 流式问答（SSE）：事件 meta → delta* → done（或 error）。
+     * 校验/召回/拒答判定在流开始前同步完成（异常走全局异常处理返回 400/403/404/502 JSON）。
+     */
+    @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter stream(@PathVariable Long kbId, @Valid @RequestBody ChatAskRequest request) {
+        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        SseChatStreamSink sink = new SseChatStreamSink(emitter, objectMapper);
+        chatService.streamAsk(kbId, request.question(), sink);
+        return emitter;
     }
 }

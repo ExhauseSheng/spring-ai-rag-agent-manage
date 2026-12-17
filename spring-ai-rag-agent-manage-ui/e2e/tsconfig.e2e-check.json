@@ -15,6 +15,7 @@
   "include": [
     "ac*.spec.ts",
     "m5-dashboard.spec.ts",
+    "chat-stream.spec.ts",
     "smoke.spec.ts",
     "seed.setup.ts",
     "warmup.setup.ts",

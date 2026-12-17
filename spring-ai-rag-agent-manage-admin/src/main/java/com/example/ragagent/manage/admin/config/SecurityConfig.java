@@ -15,6 +15,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import jakarta.servlet.DispatcherType;
+
 import com.example.ragagent.manage.admin.auth.JwtAuthFilter;
 import com.example.ragagent.manage.admin.auth.LoginRateLimitProperties;
 import com.example.ragagent.manage.admin.auth.captcha.CaptchaProperties;
@@ -41,6 +43,11 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // P1.1-D1：SSE（SseEmitter.complete 后）与容器错误页会以 ASYNC/ERROR
+                        // 分派再进一次过滤器链；原始 REQUEST 已鉴权，这里只放行二次分派，
+                        // 否则响应已提交后会被 anyRequest().authenticated() 拦截、无法收尾，
+                        // 前端 SSE 读不到 EOF（「停止生成」常驻）。REQUEST 鉴权语义不变。
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/auth/login", "/api/auth/captcha").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(eh -> eh

@@ -1,0 +1,562 @@
+{
+  "dataset": "golden-set-v1",
+  "version": 1,
+  "created": "2026-12-17",
+  "data_source": {
+    "database": "spring_ai_rag_agent_manage (主库，只读采样)",
+    "tables": [
+      "document_chunk",
+      "document",
+      "knowledge_base"
+    ],
+    "note": "全部题目基于库中真实分段构造；expected_chunk_ids 与 answer_span 已在生成时逐条用 MySQL 校验。"
+  },
+  "kb_names": {
+    "2130599512159920130": "M2测试库A",
+    "2129044697994842114": "测试库A",
+    "2133425897031151618": "雅思专享知识库"
+  },
+  "match_semantics": "match_mode=any：expected_chunk_ids 中任一分段进入 top-k 即命中；match_mode=all：expected_chunk_ids 全部分段进入 top-k 才算命中（仅 multi_doc 使用）。字段 expected_spans 是同一批断言的拆解形式，供 schema 层逐条校验，不改变 match_mode 语义（all 仍要求全部 chunk 同时命中）。",
+  "questions": [
+    {
+      "id": "D01",
+      "question": "珀金（William Henry Perkin）是哪一年、在哪里出生的？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426857975558146"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "answer_span": "born on March 12, 1838, in London, England",
+      "difficulty": "direct",
+      "match_mode": "any",
+      "note": "基础事实题；确认 top-5 能覆盖最直白的查询。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "D02",
+      "question": "珀金几岁进入皇家化学学院？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426857975558149"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "answer_span": "entering in 1853, at the age of 15",
+      "difficulty": "direct",
+      "match_mode": "any",
+      "note": "数字直查；易与第2段其他年份混淆。",
+      "alt_chunk_ids": [
+        "2133426857975558150",
+        "2133426857975558151"
+      ]
+    },
+    {
+      "id": "D03",
+      "question": "世界上第一批合成染色织物是哪一年生产出来的？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858042667018"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "answer_span": "world's first synthetically dyed material in 1857",
+      "difficulty": "direct",
+      "match_mode": "any",
+      "note": "年份直查。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "D04",
+      "question": "是谁最早发现并鼓励珀金的化学天赋？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426857975558148"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "answer_span": "perceived by his teacher, Thomas Hall",
+      "difficulty": "direct",
+      "match_mode": "any",
+      "note": "Faraday 是判断题里的干扰项，正答是 Thomas Hall。",
+      "alt_chunk_ids": [
+        "2133426858109775874"
+      ]
+    },
+    {
+      "id": "D05",
+      "question": "SETI 科学家在讨论'人类是否孤独'时，对 UFO 的态度是什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858214633475"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248577"
+      ],
+      "answer_span": "UFOs (Unidentified Flying Objects) are generally ignored",
+      "difficulty": "direct",
+      "match_mode": "any",
+      "note": "缩写直查（UFO/SETI）。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "D06",
+      "question": "SETI 定向搜索使用的世界最大射电望远镜分别位于哪里？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858260770822"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248577"
+      ],
+      "answer_span": "Arecibo, Puerto Rico and the French telescope in Nancy",
+      "difficulty": "direct",
+      "match_mode": "any",
+      "note": "地名直查，答案分布在一句之内。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "D07",
+      "question": "海龟与鲸、儒艮相比，在'回归海洋'这件事上有什么不同？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426887335686146"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248578"
+      ],
+      "answer_span": "turtles still lay their eggs on beaches",
+      "difficulty": "direct",
+      "match_mode": "any",
+      "note": "与 P07 同主题但段落不同（第2段 vs 第5段）。",
+      "alt_chunk_ids": [
+        "2133426887335686147",
+        "2133426887335686148"
+      ]
+    },
+    {
+      "id": "D08",
+      "question": "新西兰对学龄儿童听力损失的研究持续了多久？结论比例是多少？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426888010969098"
+      ],
+      "expected_doc_ids": [
+        "2133426856507551745"
+      ],
+      "answer_span": "research carried out over two decades that 6-10% of children",
+      "difficulty": "direct",
+      "match_mode": "any",
+      "note": "两个数字同句，检验召回是否覆盖整段而非半句。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "P01",
+      "question": "1856 年时奎宁（抗疟药）的市场供应出现了什么情况？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426857975558154"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "answer_span": "demand for the drug was surpassing the available supply",
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "note": "同义改写：供需 => demand/supply；同段还有 malaria/cinchona。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "P02",
+      "question": "珀金在决定投产染料前，向谁征询了商业建议？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858042667014"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "answer_span": "asked advice of Scottish dye works owner Robert Pullar",
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "note": "同义改写：征询建议 => asked advice。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "P03",
+      "question": "珀金发明的合成染料如今在医学上还被用于什么方向？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858042667023"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "answer_span": "their current use is in the search for a vaccine against malaria",
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "note": "同义改写：如今 => current；医学 => 疫苗。",
+      "alt_chunk_ids": [
+        "2133426858122358790"
+      ]
+    },
+    {
+      "id": "P04",
+      "question": "SETI 科学家假设外星生命应当具备怎样的化学基础？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858214633477"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248577"
+      ],
+      "answer_span": "a chemistry, like us, based on carbon and water",
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "note": "同义改写：化学基础 => chemistry based on carbon and water。",
+      "alt_chunk_ids": [
+        "2133426858214633478",
+        "2133426858214633479"
+      ]
+    },
+    {
+      "id": "P05",
+      "question": "按文中估计，平均多少颗恒星中可能有一颗带生命的行星？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858214633481"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248577"
+      ],
+      "answer_span": "one in 100,000 stars might have a life-bearing planet",
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "note": "同义改写 + 数字；同段还有 100 billion stars、100 light years 干扰。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "P06",
+      "question": "耶鲁大学的两位研究者测量了多少种现存龟类的骨骼？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426887419572227"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248578"
+      ],
+      "answer_span": "71 species of living turtles and tortoises",
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "note": "同义改写 + 数字；人名也在同段。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "P07",
+      "question": "现代陆龟的祖先在演化史上经历了什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426887503458306"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248578"
+      ],
+      "answer_span": "their ancestors were among those who went back to the water",
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "note": "同义改写；论点'双重回归'与 D07 的'产卵'不同。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "P08",
+      "question": "反传统思考者（iconoclast）的大脑有什么不同之处？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426897225854988"
+      ],
+      "expected_doc_ids": [
+        "2133426856578854914"
+      ],
+      "answer_span": "work around the perceptual shortcuts that plague most people",
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "note": "同义改写：认知陷阱 => perceptual shortcuts。",
+      "alt_chunk_ids": [
+        "2133426897376849932"
+      ]
+    },
+    {
+      "id": "P09",
+      "question": "描述派与规定派的对立被类比成什么政治框架？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426902925914119"
+      ],
+      "expected_doc_ids": [
+        "2133426856650158081"
+      ],
+      "answer_span": "quasi-political terms - of radical liberalism vs elitist conservatism",
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "note": "同义改写：政治框架 => quasi-political terms。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "T01",
+      "question": "《Children with auditory problems》第 4 题（段落信息配对）的答案字母是什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426887927083011"
+      ],
+      "expected_doc_ids": [
+        "2133426856507551745"
+      ],
+      "answer_span": "| 4 | 段落信息配对 | I |",
+      "difficulty": "table",
+      "match_mode": "any",
+      "note": "表格题：正文段落没有'第4题答案'式表述，只能靠表格召回。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "T02",
+      "question": "《Venus in transit》第 18 题人物信息配对的答案是谁？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426893253849094"
+      ],
+      "expected_doc_ids": [
+        "2133426856574660609"
+      ],
+      "answer_span": "| 18 | 人物信息配对 | D（Johann Franz Encke） |",
+      "difficulty": "table",
+      "match_mode": "any",
+      "note": "表格题。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "T03",
+      "question": "《A neuroscientist reveals how to think differently》第 34 题的判断答案是什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426897225854978"
+      ],
+      "expected_doc_ids": [
+        "2133426856578854914"
+      ],
+      "answer_span": "| 34 | 判断 | NOT GIVEN |",
+      "difficulty": "table",
+      "match_mode": "any",
+      "note": "表格题；与 T2P2 的 25 题同为 NOT GIVEN，可检验区分度。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "T04",
+      "question": "《Attitudes to language》第 9 题选词填空的答案字母是什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426902745559042"
+      ],
+      "expected_doc_ids": [
+        "2133426856650158081"
+      ],
+      "answer_span": "| 9 | 选词填空 | H |",
+      "difficulty": "table",
+      "match_mode": "any",
+      "note": "表格题。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "M01",
+      "question": "剑9 Test 2 的 Passage 2 与 Passage 3，哪一篇答案速查表里的 NOT GIVEN 更多？各几题？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426893253849094",
+        "2133426897225854978"
+      ],
+      "expected_doc_ids": [
+        "2133426856574660609",
+        "2133426856578854914"
+      ],
+      "answer_span": null,
+      "difficulty": "multi_doc",
+      "match_mode": "all",
+      "note": "M01 是两个独立事实（T2P2 的 Q25=NOT GIVEN、T2P3 的 Q34=NOT GIVEN），分别落在两篇文档的答案速查表里，单段无法逐字命中，故用 expected_spans 逐条断言；answer_span=null。题目本身问的是『哪一篇更多、各几题』，需两段都召回才能计数。",
+      "alt_chunk_ids": [
+        "2133426893253849095"
+      ],
+      "expected_spans": [
+        {
+          "chunk_id": "2133426893253849094",
+          "span": "| 25 | TRUE/FALSE/NOT GIVEN | NOT GIVEN |"
+        },
+        {
+          "chunk_id": "2133426897225854978",
+          "span": "| 34 | 判断 | NOT GIVEN |"
+        }
+      ]
+    },
+    {
+      "id": "M02",
+      "question": "SETI 扫描外星信号使用的射电频段是多少？金星凌日观测最终把日地距离定为多少公里？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858260770820",
+        "2133426893291597827"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248577",
+        "2133426856574660609"
+      ],
+      "answer_span": null,
+      "difficulty": "multi_doc",
+      "match_mode": "all",
+      "note": "M02 的两个事实分属 T1P2（1000–3000 MHz）与 T2P2（153,340,000 km），单段无法逐字命中，用 expected_spans 逐条断言；answer_span=null。match_mode=all。",
+      "alt_chunk_ids": [
+        "2133426893497118722"
+      ],
+      "expected_spans": [
+        {
+          "chunk_id": "2133426858260770820",
+          "span": "radio waves in the frequency range 1000 to 3000 MHz"
+        },
+        {
+          "chunk_id": "2133426893291597827",
+          "span": "153,340,000 km"
+        }
+      ]
+    },
+    {
+      "id": "MKB-01",
+      "question": "安装步骤的第一步是什么？",
+      "kb_id": "2130599512159920130",
+      "kb_name": "M2测试库A",
+      "expected_chunk_ids": [
+        "2130617701166039041"
+      ],
+      "expected_doc_ids": [
+        "2130617699370876929"
+      ],
+      "answer_span": "第一步：安装 Java 21",
+      "difficulty": "multi_doc",
+      "match_mode": "any",
+      "note": "多库覆盖：同一问句在另一个知识库。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "MKB-02",
+      "question": "安装步骤的第一步是什么？",
+      "kb_id": "2129044697994842114",
+      "kb_name": "测试库A",
+      "expected_chunk_ids": [
+        "2130628603223293953"
+      ],
+      "expected_doc_ids": [
+        "2130628603160379394"
+      ],
+      "answer_span": "第一步：安装 Java 21",
+      "difficulty": "multi_doc",
+      "match_mode": "any",
+      "note": "多库覆盖：与 MKB-01 同问句不同 kb_id，验证 kb 过滤不串库。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "NA-01",
+      "question": "珀金的妻子是谁？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [],
+      "expected_doc_ids": [],
+      "answer_span": "",
+      "difficulty": "no_answer",
+      "match_mode": "any",
+      "note": "反证：wife/married/spouse/daughter 全部 0 命中。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "NA-02",
+      "question": "珀金是否获得过诺贝尔奖？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [],
+      "expected_doc_ids": [],
+      "answer_span": "",
+      "difficulty": "no_answer",
+      "match_mode": "any",
+      "note": "反证：Nobel/award/medal/prize/honour 全部 0 命中。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "NA-03",
+      "question": "深海鮟鱇鱼的天敌是什么？",
+      "kb_id": "2130599512159920130",
+      "kb_name": "M2测试库A",
+      "expected_chunk_ids": [],
+      "expected_doc_ids": [],
+      "answer_span": "",
+      "difficulty": "no_answer",
+      "match_mode": "any",
+      "note": "反证：天敌/捕食/predator/enemy 在 M2测试库A 全部 0 命中。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "NA-04",
+      "question": "剑9 里关于量子计算的讨论主要观点是什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [],
+      "expected_doc_ids": [],
+      "answer_span": "",
+      "difficulty": "no_answer",
+      "match_mode": "any",
+      "note": "反证：quantum/量子 全库 0 命中。",
+      "alt_chunk_ids": []
+    },
+    {
+      "id": "NA-05",
+      "question": "气候变暖对海龟的性别比例有什么影响？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [],
+      "expected_doc_ids": [],
+      "answer_span": "",
+      "difficulty": "no_answer",
+      "match_mode": "any",
+      "note": "反证：climate change/气候变化 全库 0 命中；tortoise 必被召回，是最难的高相似度干扰题。",
+      "alt_chunk_ids": []
+    }
+  ],
+  "field_notes_extra": "alt_chunk_ids：同属一篇文档、正文同样包含该题 answer_span 的其他分段（重叠切分或答案解析引用了原文所致）。 expected_spans：仅 multi_doc 且 match_mode=all 的题使用，形如 [{chunk_id, span}]，每条 span 独立校验必须逐字出现在对应 chunk 中；此时 answer_span 置 null。判定建议见 md『判定口径三层』。",
+  "judge_recommendation": {
+    "primary": "span 级：召回内容（top-k 各段正文）中出现 span 即命中；含 expected_spans 的题（M01/M02）要求全部 span 都命中 —— 最稳妥，不受切分重叠影响",
+    "secondary": "chunk 级：召回 chunk_id ∈ (expected_chunk_ids ∪ alt_chunk_ids) 即命中；match_mode=all 的题需全部命中",
+    "strict": "chunk 级精确：召回 chunk_id ∈ expected_chunk_ids —— 指标偏保守，仅用于回归对比",
+    "no_answer": "hits 为空或触发拒答话术（refusal=true）算通过"
+  }
+}

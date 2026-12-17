@@ -218,8 +218,14 @@ class UserManagementIntegrationTest {
                 .andReturn();
         String id = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
 
-        mockMvc.perform(put("/api/users/" + id + "/reset-password").header("Authorization", bearer(token)))
-                .andExpect(status().isOk());
+        MvcResult reset = mockMvc.perform(put("/api/users/" + id + "/reset-password").header("Authorization", bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.password").isString())
+                .andReturn();
+        String newPassword = JsonPath.read(reset.getResponse().getContentAsString(), "$.data.password");
+        org.assertj.core.api.Assertions.assertThat(newPassword)
+                .as("SEC-03：重置密码应为随机生成，不是固定常量 admin123")
+                .hasSizeGreaterThanOrEqualTo(12).isNotEqualTo("admin123").isNotEqualTo(oldPassword);
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -229,6 +235,11 @@ class UserManagementIntegrationTest {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"" + username + "\",\"password\":\"admin123\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"" + newPassword + "\"}"))
                 .andExpect(status().isOk());
     }
 }

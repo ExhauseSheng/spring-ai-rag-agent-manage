@@ -3,9 +3,9 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { listKbs, type KbView } from '@/api/knowledge'
 import {
-  askChat,
   getChatSession,
   resetChatSession,
+  streamChat,
   type ChatCitation,
 } from '@/api/chat'
 import { ApiError } from '@/api/http'
@@ -33,6 +33,7 @@ const input = ref('')
 const sending = ref(false)
 const kbUnavailable = ref(false) // 库被删/无权限 → 禁用输入
 const listRef = ref<HTMLElement>()
+const abortController = ref<AbortController | null>(null)
 
 const canSend = computed(
   () => !!selectedKb.value && !sending.value && !kbUnavailable.value && input.value.trim().length > 0,
@@ -118,33 +119,78 @@ async function send() {
   await nextTick()
   scrollBottom()
 
+  const controller = new AbortController()
+  abortController.value = controller
+  let gotText = false
+
   try {
-    const res = await askChat(selectedKb.value, question)
-    const idx = messages.value.findIndex((m) => m.id === pendingId)
-    if (idx >= 0) {
-      messages.value.splice(idx, 1, {
-        id: pendingId,
-        role: 'assistant',
-        content: res.answer,
-        citations: res.citations,
-        refusal: res.refusal,
-      })
-    }
+    await streamChat(
+      selectedKb.value,
+      question,
+      {
+        onMeta(meta) {
+          const idx = messages.value.findIndex((m) => m.id === pendingId)
+          if (idx < 0) return
+          const m = messages.value[idx]
+          m.pending = false
+          m.refusal = meta.refusal
+          if (meta.citations && meta.citations.length) m.citations = meta.citations
+        },
+        onDelta(content) {
+          const idx = messages.value.findIndex((m) => m.id === pendingId)
+          if (idx < 0) return
+          gotText = true
+          const m = messages.value[idx]
+          m.pending = false
+          m.content += content
+          void nextTick().then(scrollBottom)
+        },
+        onDone(done) {
+          const idx = messages.value.findIndex((m) => m.id === pendingId)
+          if (idx < 0) return
+          const m = messages.value[idx]
+          m.citations = done.citations
+          m.refusal = done.refusal
+          m.pending = false
+        },
+      },
+      controller.signal,
+    )
   } catch (e) {
-    // 失败移除占位气泡，问题文本放回输入框便于重试
-    messages.value = messages.value.filter((m) => m.id !== pendingId)
-    input.value = question
-    if (e instanceof ApiError && e.code === 404) {
+    const idx = messages.value.findIndex((m) => m.id === pendingId)
+    if (e instanceof DOMException && e.name === 'AbortError') {
+      // 用户点「停止生成」：保留已收到的部分文本
+      if (idx >= 0) {
+        const m = messages.value[idx]
+        m.pending = false
+        if (!m.content) m.content = '（已停止生成）'
+      }
+      ElMessage.info('已停止生成')
+    } else if (e instanceof ApiError && e.code === 404) {
+      if (idx >= 0) messages.value[idx].pending = false
       kbUnavailable.value = true
       ElMessage.error('该知识库已被删除，无法继续问答')
-    } else {
+    } else if (!gotText) {
+      // 完全没有输出：移除占位气泡，问题文本放回输入框便于重试
+      messages.value = messages.value.filter((m) => m.id !== pendingId)
+      input.value = question
       ElMessage.error(e instanceof ApiError ? e.message : '发送失败，请稍后重试')
+    } else {
+      // 已有部分输出：保留气泡并提示错误
+      if (idx >= 0) messages.value[idx].pending = false
+      ElMessage.error(e instanceof ApiError ? e.message : '生成中断，请稍后重试')
     }
   } finally {
+    if (abortController.value === controller) abortController.value = null
     sending.value = false
     await nextTick()
     scrollBottom()
   }
+}
+
+/** 停止生成：中止 fetch → 服务端 SseEmitter 断开回调 dispose 上游并记录已收到部分用量 */
+function stop() {
+  abortController.value?.abort()
 }
 
 // ===== 引用抽屉 =====
@@ -226,6 +272,7 @@ onMounted(loadKbs)
           :placeholder="kbUnavailable ? '该知识库不可用' : '输入问题，回车发送'"
           @keydown.enter.exact.prevent="send"
         />
+        <el-button v-if="sending" type="warning" @click="stop">停止生成</el-button>
         <el-button type="primary" :loading="sending" :disabled="!canSend" @click="send">
           发送
         </el-button>

@@ -106,13 +106,21 @@ async function submit() {
 
 async function handleReset(row: UserView) {
   try {
-    await ElMessageBox.confirm(`确认重置「${row.username}」的密码为初始密码？`, '重置密码', { type: 'warning' })
+    await ElMessageBox.confirm(
+      `确认重置「${row.username}」的密码？将生成随机新密码，原密码与在线会话立即失效。`,
+      '重置密码',
+      { type: 'warning' },
+    )
   } catch {
     return
   }
   try {
-    await resetPassword(row.id)
-    ElMessage.success('已重置为初始密码')
+    const res = await resetPassword(row.id)
+    await ElMessageBox.alert(
+      `新密码（仅显示一次，请复制并转交用户）：\n${res.password}`,
+      '密码已重置',
+      { confirmButtonText: '我已保存', type: 'success' },
+    )
   } catch (e) {
     ElMessage.error(e instanceof ApiError ? e.message : '重置失败')
   }

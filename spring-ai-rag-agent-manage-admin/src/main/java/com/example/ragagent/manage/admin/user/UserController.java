@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.ragagent.manage.admin.auth.dto.UserView;
 import com.example.ragagent.manage.admin.common.Result;
+import com.example.ragagent.manage.admin.user.dto.ResetPasswordResponse;
 import com.example.ragagent.manage.admin.user.dto.UserUpsertRequest;
 
 import jakarta.validation.Valid;
@@ -45,9 +46,8 @@ public class UserController {
     }
 
     @PutMapping("/{id}/reset-password")
-    public Result<Void> resetPassword(@PathVariable Long id) {
-        userService.resetPassword(id);
-        return Result.ok();
+    public Result<ResetPasswordResponse> resetPassword(@PathVariable Long id) {
+        return Result.ok(new ResetPasswordResponse(userService.resetPassword(id)));
     }
 
     @PutMapping("/{id}/status")
