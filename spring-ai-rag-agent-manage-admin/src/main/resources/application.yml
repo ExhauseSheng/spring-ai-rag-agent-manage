@@ -103,7 +103,10 @@ app:
       max-candidates: 32
       circuit-failure-threshold: 3
       circuit-open-ms: 60000
-      char-budget: 4000       # 送 rerank 的总字符预算（深池 20 候选时只重排前 N 段）
+      # char-budget 自 S37 起已废弃：不再用于截断候选，保留仅为兼容旧配置文件，改也不影响排序
+      char-budget: 4000
+      # S37：一次 rerank 最多打分的候选数（硬上限，默认= max-candidates）。池深超限时尾部原序追加并计 tailTruncated
+      max-rerank-candidates: 32
       # S10：160→512 且按句边界截断（160 字会把答案 span 切出送检文本：-0.227 vs +2.176）
       max-doc-chars: 512
   # M4 对话模型开关（与 spring.ai.model.chat 共用 LLM_PROVIDER 环境变量；

@@ -616,6 +616,32 @@
   },
   "s37": {
     "change": "rerank 开启时对池内全部候选打分（取消 char-budget 截断）；maxRerankCandidates 默认 32 仅作硬上限；rerank.enabled=false 分支零改动",
+    "jar": {
+      "sha256": "ED760B16BF1DED7F278377F5F14AFD6230590F13FA584F64C5C17592982926D0",
+      "size_bytes": 155702915,
+      "mtime_local": "2026-12-20 00:25:59",
+      "source_head": "c32ae43",
+      "note": "顶层 jar.sha256=f54d8a8e…/source_head=7888d34 是 S35/S36 与 A/E/F/C′ 重跑所用的旧包；S37 全部臂（F-fix、gpu 深度 8/12/16/32、cpu 深度 8/12/16）均由此新包跑出（run_started_at 00:27–00:36 晚于新包 mtime 00:25:59）"
+    },
+    "tier_shift": {
+      "Ffix": {
+        "direct": "8/8",
+        "paraphrase": "33/39",
+        "table": "1/4",
+        "multi_doc": "0/14",
+        "multi_segment": "6/13",
+        "probe": "1/1"
+      },
+      "Ffull": {
+        "direct": "8/8",
+        "paraphrase": "32/39",
+        "table": "2/4",
+        "multi_doc": "0/14",
+        "multi_segment": "6/13",
+        "probe": "1/1"
+      },
+      "note": "compare §2 主表 table 列（A25%/E100%/F50%/C′75%）是四臂旧口径，不含 F-fix；F-fix 的 table 跌到 1/4（T01 出局、只剩 T02），见 §4.3"
+    },
     "Ffix_gpu": {
       "recall_at_5": 0.620253164556962,
       "mrr_at_5": 0.4881856540084389,

@@ -145,6 +145,10 @@
 
 **F-fix vs F-full**：同为 49/79，但**一进一出**——P03 进（全池纳入 7023，rerank 分 2.25 → rank4）；T01 出（答案表 chunk 011 rerank 分 0.806，被全池新纳入的两条正文 2.26/1.51 挤出 top5）。**T01 是 rerank 对表格行的打分偏好导致，不是冻结 bug**；如需保住表格题，应走 S42/S45 的表格型预设（hybrid 词法通道），不要为它调 rerank 分。
 
+**分层影响（F-fix 相对 F-full，本报告 §2 主表不含 F-fix）**：direct 8/8 持平、paraphrase **33/39（+1，即 P03）**、multi_segment 6/13 持平、multi_doc 0/14 持平、probe 1/1 持平、**table 1/4 = 25.0%（-1，T01 出局，F-full 为 2/4）**。即：**扩大候选池对表格题是负向的**——池越全，正文类候选越容易把答案表挤下去，这与 §5.3「只有 BM25 能把答案表带进 top5」互为印证。
+
+**产物所出 jar**：本节及 GPU/CPU 池深各臂均由 S37 新包 `ED760B16…926D0`（mtime 2026-12-20 00:25:59，`source_head=c32ae43`）跑出；A/E/F/C′ 重跑臂与 S35/S36 用的是旧包 `f54d8a8e…`（`source_head=7888d34`）。两者见 `v2-run-manifest.json` 的 `s37.jar` 段。
+
 **单元测试**：新增「全候选都送 rerank（budget 不再截断）」「硬上限截断尾部且保持原序 + tailTruncated=3」「rerank 关闭忽略硬上限、原序不变」；替换旧的两条 charBudget 用例；全量 **291 tests / 0 failures**。
 
 ## 5. 结论三问
