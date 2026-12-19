@@ -1,0 +1,433 @@
+{
+  "jar": {
+    "path": "spring-ai-rag-agent-manage-admin/target/spring-ai-rag-agent-manage-admin-0.0.1-SNAPSHOT.jar",
+    "sha256": "f54d8a8eac7816d72a12a368dbcac3cc880c97da54c448b15647406e6308c06d",
+    "mtime": 1797663807.7988997,
+    "source_head": "7888d34",
+    "class_hash_check": {
+      "EvalService.class": "equal",
+      "QaFeedbackService.class": "equal",
+      "ChatSessionService.class": "equal"
+    }
+  },
+  "database": {
+    "name": "spring_ai_rag_agent_manage_s31",
+    "flyway": "12",
+    "cases": 99,
+    "chunks": 645
+  },
+  "milvus": {
+    "v1": "kb_chunks_s31",
+    "v1Rows": 645,
+    "v2": "kb_chunks_v2_s31",
+    "v2Rows": 645,
+    "v2Ready": true
+  },
+  "live_baseline": {
+    "before": {
+      "flywayMax": 7,
+      "tables": 12,
+      "chunks": 645
+    },
+    "after": {
+      "flywayMax": 7,
+      "tables": 12,
+      "chunks": 645
+    }
+  },
+  "arms": {
+    "A": {
+      "label": "A vector",
+      "system": "v2 arm A: vector, rerank=off",
+      "mode": "vector",
+      "thresholds": {
+        "0.5": 98,
+        "0.6": 1
+      },
+      "topN": {
+        "5": 97,
+        "8": 1,
+        "6": 1
+      },
+      "lookupPass": "1/5",
+      "refusalCorrect": "9/20",
+      "refusalHits": [
+        "NA-01",
+        "NA-02",
+        "NA-03",
+        "NA-04",
+        "NA-05",
+        "N06",
+        "N07",
+        "N08",
+        "N09",
+        "N12",
+        "N16"
+      ],
+      "rerankApplied": 0,
+      "rerankDegraded": 89
+    },
+    "E": {
+      "label": "E hybrid",
+      "system": "v2 arm E: hybrid, rerank=off, w=1:1, seat=true",
+      "mode": "hybrid",
+      "thresholds": {
+        "0.5": 98,
+        "0.6": 1
+      },
+      "topN": {
+        "5": 97,
+        "8": 1,
+        "6": 1
+      },
+      "lookupPass": "4/5",
+      "refusalCorrect": "0/20",
+      "refusalHits": [
+        "NA-01",
+        "NA-02",
+        "NA-03",
+        "NA-04",
+        "NA-05",
+        "N06",
+        "N07",
+        "N08",
+        "N09",
+        "N10",
+        "N11",
+        "N12",
+        "N13",
+        "N14",
+        "N15",
+        "N16",
+        "N17",
+        "N18",
+        "N19",
+        "N20"
+      ],
+      "rerankApplied": 0,
+      "rerankDegraded": 99
+    },
+    "F": {
+      "label": "F vector+rerank",
+      "system": "v2 arm F: vector, rerank=on (512/4000/2000)",
+      "mode": "vector",
+      "thresholds": {
+        "0.5": 98,
+        "0.6": 1
+      },
+      "topN": {
+        "5": 97,
+        "8": 1,
+        "6": 1
+      },
+      "lookupPass": "2/5",
+      "refusalCorrect": "9/20",
+      "refusalHits": [
+        "NA-01",
+        "NA-02",
+        "NA-03",
+        "NA-04",
+        "NA-05",
+        "N06",
+        "N07",
+        "N08",
+        "N09",
+        "N12",
+        "N16"
+      ],
+      "rerankApplied": 58,
+      "rerankDegraded": 31
+    },
+    "C": {
+      "label": "C′ hybrid+rerank",
+      "system": "v2 arm C': hybrid + rerank=on",
+      "mode": "hybrid",
+      "thresholds": {
+        "0.5": 98,
+        "0.6": 1
+      },
+      "topN": {
+        "5": 97,
+        "8": 1,
+        "6": 1
+      },
+      "lookupPass": "3/5",
+      "refusalCorrect": "0/20",
+      "refusalHits": [
+        "NA-01",
+        "NA-02",
+        "NA-03",
+        "NA-04",
+        "NA-05",
+        "N06",
+        "N07",
+        "N08",
+        "N09",
+        "N10",
+        "N11",
+        "N12",
+        "N13",
+        "N14",
+        "N15",
+        "N16",
+        "N17",
+        "N18",
+        "N19",
+        "N20"
+      ],
+      "rerankApplied": 15,
+      "rerankDegraded": 84
+    }
+  },
+  "metadata_backfill": {
+    "fields": [
+      "summary.dataset",
+      "summary.profile",
+      "summary.collection"
+    ],
+    "reason": "run_baseline.py S31 版本把 dataset/profile 写死（golden-set-v1 / live DB）且未带 collection；S32 已改为 --db-label/--dataset-label/--collection 参数，并对 v2-A/E/F/C 事后回填。",
+    "basis": "启动日志中的 JDBC 库名 spring_ai_rag_agent_manage_s31 与 Milvus 集合名；数据集为 docs/eval/golden-set-v2.json（99 题）。",
+    "backfilled_values": {
+      "dataset": "golden-set-v2",
+      "profile": "local (database=spring_ai_rag_agent_manage_s31)",
+      "collection": {
+        "A": "kb_chunks_s31",
+        "E": "kb_chunks_v2_s31",
+        "F": "kb_chunks_s31",
+        "C": "kb_chunks_v2_s31"
+      }
+    }
+  },
+  "rerank_clean_arms": {
+    "warmup": {
+      "requests": 2,
+      "documents": 20,
+      "doc_chars": 500,
+      "latency_ms": [
+        4865.8,
+        4635.6
+      ]
+    },
+    "budget_probes": {
+      "800": {
+        "rerank_ms": [
+          265,
+          272,
+          365
+        ],
+        "failures": 0,
+        "circuit": 0
+      },
+      "1200": {
+        "rerank_ms": [
+          598,
+          649,
+          688
+        ],
+        "failures": 0,
+        "circuit": 0
+      },
+      "1600": {
+        "rerank_ms": [
+          716,
+          704,
+          812
+        ],
+        "failures": 0,
+        "circuit": 0,
+        "selected": true
+      }
+    },
+    "Ffull": {
+      "timeoutMs": 20000,
+      "charBudget": 4000,
+      "maxDocChars": 512,
+      "applied": 89,
+      "nonempty": 89,
+      "degraded": 0,
+      "circuit": 0,
+      "rerankSegmentMs": {
+        "p50": 1478,
+        "p95": 2206.6
+      },
+      "endToEndMs": {
+        "p50": 1479.0,
+        "p95": 2429.2
+      }
+    },
+    "Fbudget": {
+      "timeoutMs": 2000,
+      "charBudget": 1600,
+      "maxDocChars": 512,
+      "applied": 89,
+      "nonempty": 89,
+      "degraded": 0,
+      "circuit": 0,
+      "rerankSegmentMs": {
+        "p50": 585,
+        "p95": 1032.2
+      },
+      "endToEndMs": {
+        "p50": 649.0,
+        "p95": 1177.1
+      }
+    }
+  },
+  "D_control": {
+    "purpose": "identity rerank stub：深池 20 + 不重排，拆出池深效应",
+    "config": {
+      "mode": "vector",
+      "rerankEnabled": true,
+      "endpoint": "http://localhost:8011",
+      "timeoutMs": 20000,
+      "charBudget": 4000,
+      "maxDocChars": 512,
+      "maxCandidates": 32
+    },
+    "stubRequests": 89,
+    "docCountDistribution": {
+      "1": 7,
+      "2": 6,
+      "3": 1,
+      "4": 3,
+      "5": 7,
+      "6": 2,
+      "7": 2,
+      "8": 6,
+      "9": 9,
+      "10": 10,
+      "11": 17,
+      "12": 7,
+      "13": 6,
+      "14": 4,
+      "15": 2
+    },
+    "applied": 89,
+    "nonempty": 89,
+    "degraded": 0,
+    "circuit": 0,
+    "metrics": {
+      "recall_at_5": 0.569620253164557,
+      "mrr_at_5": 0.4879746835443038,
+      "ndcg_at_5": 0.5081906697040973,
+      "endToEndMs": {
+        "p50": 48.0,
+        "p95": 70.0
+      }
+    },
+    "deepPoolProbe": {
+      "topN": 20,
+      "budget1600K": {
+        "0": 10,
+        "1": 7,
+        "2": 6,
+        "3": 14,
+        "4": 26,
+        "5": 21,
+        "6": 13,
+        "7": 2
+      },
+      "budget4000K": {
+        "0": 10,
+        "1": 7,
+        "2": 6,
+        "3": 1,
+        "4": 3,
+        "5": 7,
+        "6": 2,
+        "7": 2,
+        "8": 6,
+        "9": 9,
+        "10": 10,
+        "11": 17,
+        "12": 7,
+        "13": 6,
+        "14": 4,
+        "15": 2
+      },
+      "tailOnly1600": 12,
+      "tailOnly1600Ids": [
+        "D06",
+        "P03",
+        "P07",
+        "P08",
+        "T02",
+        "M02",
+        "MH-01",
+        "MH-05",
+        "MH-06",
+        "MH-16",
+        "MH-17",
+        "MH-23"
+      ],
+      "tailOnly4000": 3,
+      "tailOnly4000Ids": [
+        "P03",
+        "P08",
+        "MH-05"
+      ],
+      "poolMissTop20": 8,
+      "poolMissIds": [
+        "T03",
+        "T04",
+        "M01",
+        "SYN-02",
+        "SYN-16",
+        "SYN-24",
+        "MH-07",
+        "MH-13"
+      ],
+      "aVsDTop5Identical": 99
+    }
+  },
+  "decomposition": {
+    "pool_depth_D_minus_A": {
+      "questions": 0,
+      "pp": 0.0,
+      "note": "D 与 A 的 99/99 题 top5 完全一致"
+    },
+    "rerank_net_Ffull_minus_D": {
+      "questions": 4,
+      "pp": 5.06,
+      "gains": 7,
+      "losses": 3,
+      "gainIds": [
+        "D06",
+        "MH-14",
+        "MH-16",
+        "MH-17",
+        "MH-21",
+        "P07",
+        "T02"
+      ],
+      "lossIds": [
+        "MH-20",
+        "P09",
+        "SYN-22"
+      ]
+    },
+    "rerank_net_Fbudget_minus_D": {
+      "questions": -2,
+      "pp": -2.53,
+      "gains": 0,
+      "losses": 2,
+      "lossIds": [
+        "MH-20",
+        "P09"
+      ]
+    },
+    "Ffull_minus_Fbudget": {
+      "questions": 6,
+      "gains": 7,
+      "losses": 1,
+      "tailOnlyGains": 5,
+      "tailOnlyGainIds": [
+        "D06",
+        "P07",
+        "T02",
+        "MH-16",
+        "MH-17"
+      ]
+    }
+  }
+}

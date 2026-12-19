@@ -1,0 +1,1881 @@
+{
+  "dataset": "golden-set-v2",
+  "version": 2,
+  "created": "2026-12-19",
+  "description": "v1 30 题 + 新增 70 题（同义改写30/跨段多跳25/拒答15），用于 100 题规模评测。",
+  "data_source": {
+    "database": "spring_ai_rag_agent_manage (主库，只读采样)",
+    "tables": [
+      "document_chunk",
+      "document",
+      "knowledge_base"
+    ],
+    "note": "全部题目基于库中真实分段构造；expected_chunk_ids 与 answer_span 已在生成时逐条用 MySQL 校验。"
+  },
+  "kb_names": {
+    "2130599512159920130": "M2测试库A",
+    "2129044697994842114": "测试库A",
+    "2133425897031151618": "雅思专享知识库"
+  },
+  "questions": [
+    {
+      "id": "D01",
+      "question": "珀金（William Henry Perkin）是哪一年、在哪里出生的？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426857975558146"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "difficulty": "direct",
+      "match_mode": "any",
+      "expected_spans": [
+        "born on March 12, 1838, in London, England"
+      ],
+      "type": "answer",
+      "tags": [
+        "direct",
+        "v1"
+      ],
+      "notes": "基础事实题；确认 top-5 能覆盖最直白的查询。"
+    },
+    {
+      "id": "D02",
+      "question": "珀金几岁进入皇家化学学院？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426857975558149"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "difficulty": "direct",
+      "match_mode": "any",
+      "expected_spans": [
+        "entering in 1853, at the age of 15"
+      ],
+      "type": "answer",
+      "tags": [
+        "direct",
+        "v1"
+      ],
+      "notes": "数字直查；易与第2段其他年份混淆。"
+    },
+    {
+      "id": "D03",
+      "question": "世界上第一批合成染色织物是哪一年生产出来的？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858042667018"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "difficulty": "direct",
+      "match_mode": "any",
+      "expected_spans": [
+        "world's first synthetically dyed material in 1857"
+      ],
+      "type": "answer",
+      "tags": [
+        "direct",
+        "v1"
+      ],
+      "notes": "年份直查。"
+    },
+    {
+      "id": "D04",
+      "question": "是谁最早发现并鼓励珀金的化学天赋？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426857975558148"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "difficulty": "direct",
+      "match_mode": "any",
+      "expected_spans": [
+        "perceived by his teacher, Thomas Hall"
+      ],
+      "type": "answer",
+      "tags": [
+        "direct",
+        "v1"
+      ],
+      "notes": "Faraday 是判断题里的干扰项，正答是 Thomas Hall。"
+    },
+    {
+      "id": "D05",
+      "question": "SETI 科学家在讨论'人类是否孤独'时，对 UFO 的态度是什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858214633475"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248577"
+      ],
+      "difficulty": "direct",
+      "match_mode": "any",
+      "expected_spans": [
+        "UFOs (Unidentified Flying Objects) are generally ignored"
+      ],
+      "type": "answer",
+      "tags": [
+        "direct",
+        "v1"
+      ],
+      "notes": "缩写直查（UFO/SETI）。"
+    },
+    {
+      "id": "D06",
+      "question": "SETI 定向搜索使用的世界最大射电望远镜分别位于哪里？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858260770822"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248577"
+      ],
+      "difficulty": "direct",
+      "match_mode": "any",
+      "expected_spans": [
+        "Arecibo, Puerto Rico and the French telescope in Nancy"
+      ],
+      "type": "answer",
+      "tags": [
+        "direct",
+        "v1"
+      ],
+      "notes": "地名直查，答案分布在一句之内。"
+    },
+    {
+      "id": "D07",
+      "question": "海龟与鲸、儒艮相比，在'回归海洋'这件事上有什么不同？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426887335686146"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248578"
+      ],
+      "difficulty": "direct",
+      "match_mode": "any",
+      "expected_spans": [
+        "turtles still lay their eggs on beaches"
+      ],
+      "type": "answer",
+      "tags": [
+        "direct",
+        "v1"
+      ],
+      "notes": "与 P07 同主题但段落不同（第2段 vs 第5段）。"
+    },
+    {
+      "id": "D08",
+      "question": "新西兰对学龄儿童听力损失的研究持续了多久？结论比例是多少？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426888010969098"
+      ],
+      "expected_doc_ids": [
+        "2133426856507551745"
+      ],
+      "difficulty": "direct",
+      "match_mode": "any",
+      "expected_spans": [
+        "research carried out over two decades that 6-10% of children"
+      ],
+      "type": "answer",
+      "tags": [
+        "direct",
+        "v1"
+      ],
+      "notes": "两个数字同句，检验召回是否覆盖整段而非半句。"
+    },
+    {
+      "id": "P01",
+      "question": "1856 年时奎宁（抗疟药）的市场供应出现了什么情况？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426857975558154"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "expected_spans": [
+        "demand for the drug was surpassing the available supply"
+      ],
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "v1"
+      ],
+      "notes": "同义改写：供需 => demand/supply；同段还有 malaria/cinchona。"
+    },
+    {
+      "id": "P02",
+      "question": "珀金在决定投产染料前，向谁征询了商业建议？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858042667014"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "expected_spans": [
+        "asked advice of Scottish dye works owner Robert Pullar"
+      ],
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "v1"
+      ],
+      "notes": "同义改写：征询建议 => asked advice。"
+    },
+    {
+      "id": "P03",
+      "question": "珀金发明的合成染料如今在医学上还被用于什么方向？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858042667023"
+      ],
+      "expected_doc_ids": [
+        "2133426856364945409"
+      ],
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "expected_spans": [
+        "their current use is in the search for a vaccine against malaria"
+      ],
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "v1"
+      ],
+      "notes": "同义改写：如今 => current；医学 => 疫苗。"
+    },
+    {
+      "id": "P04",
+      "question": "SETI 科学家假设外星生命应当具备怎样的化学基础？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858214633477"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248577"
+      ],
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "expected_spans": [
+        "a chemistry, like us, based on carbon and water"
+      ],
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "v1"
+      ],
+      "notes": "同义改写：化学基础 => chemistry based on carbon and water。"
+    },
+    {
+      "id": "P05",
+      "question": "按文中估计，平均多少颗恒星中可能有一颗带生命的行星？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858214633481"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248577"
+      ],
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "expected_spans": [
+        "one in 100,000 stars might have a life-bearing planet"
+      ],
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "v1"
+      ],
+      "notes": "同义改写 + 数字；同段还有 100 billion stars、100 light years 干扰。"
+    },
+    {
+      "id": "P06",
+      "question": "耶鲁大学的两位研究者测量了多少种现存龟类的骨骼？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426887419572227"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248578"
+      ],
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "expected_spans": [
+        "71 species of living turtles and tortoises"
+      ],
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "v1"
+      ],
+      "notes": "同义改写 + 数字；人名也在同段。"
+    },
+    {
+      "id": "P07",
+      "question": "现代陆龟的祖先在演化史上经历了什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426887503458306"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248578"
+      ],
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "expected_spans": [
+        "their ancestors were among those who went back to the water"
+      ],
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "v1"
+      ],
+      "notes": "同义改写；论点'双重回归'与 D07 的'产卵'不同。"
+    },
+    {
+      "id": "P08",
+      "question": "反传统思考者（iconoclast）的大脑有什么不同之处？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426897225854988"
+      ],
+      "expected_doc_ids": [
+        "2133426856578854914"
+      ],
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "expected_spans": [
+        "work around the perceptual shortcuts that plague most people"
+      ],
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "v1"
+      ],
+      "notes": "同义改写：认知陷阱 => perceptual shortcuts。"
+    },
+    {
+      "id": "P09",
+      "question": "描述派与规定派的对立被类比成什么政治框架？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426902925914119"
+      ],
+      "expected_doc_ids": [
+        "2133426856650158081"
+      ],
+      "difficulty": "paraphrase",
+      "match_mode": "any",
+      "expected_spans": [
+        "quasi-political terms - of radical liberalism vs elitist conservatism"
+      ],
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "v1"
+      ],
+      "notes": "同义改写：政治框架 => quasi-political terms。"
+    },
+    {
+      "id": "T01",
+      "question": "《Children with auditory problems》第 4 题（段落信息配对）的答案字母是什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426887927083011"
+      ],
+      "expected_doc_ids": [
+        "2133426856507551745"
+      ],
+      "difficulty": "table",
+      "match_mode": "any",
+      "expected_spans": [
+        "| 4 | 段落信息配对 | I |"
+      ],
+      "type": "answer",
+      "tags": [
+        "lookup_table",
+        "table",
+        "v1"
+      ],
+      "notes": "表格题：正文段落没有'第4题答案'式表述，只能靠表格召回。"
+    },
+    {
+      "id": "T02",
+      "question": "《Venus in transit》第 18 题人物信息配对的答案是谁？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426893253849094"
+      ],
+      "expected_doc_ids": [
+        "2133426856574660609"
+      ],
+      "difficulty": "table",
+      "match_mode": "any",
+      "expected_spans": [
+        "| 18 | 人物信息配对 | D（Johann Franz Encke） |"
+      ],
+      "type": "answer",
+      "tags": [
+        "lookup_table",
+        "table",
+        "v1"
+      ],
+      "notes": "表格题。"
+    },
+    {
+      "id": "T03",
+      "question": "《A neuroscientist reveals how to think differently》第 34 题的判断答案是什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426897225854978"
+      ],
+      "expected_doc_ids": [
+        "2133426856578854914"
+      ],
+      "difficulty": "table",
+      "match_mode": "any",
+      "expected_spans": [
+        "| 34 | 判断 | NOT GIVEN |"
+      ],
+      "type": "answer",
+      "tags": [
+        "lookup_table",
+        "table",
+        "v1"
+      ],
+      "notes": "表格题；与 T2P2 的 25 题同为 NOT GIVEN，可检验区分度。"
+    },
+    {
+      "id": "T04",
+      "question": "《Attitudes to language》第 9 题选词填空的答案字母是什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426902745559042"
+      ],
+      "expected_doc_ids": [
+        "2133426856650158081"
+      ],
+      "difficulty": "table",
+      "match_mode": "any",
+      "expected_spans": [
+        "| 9 | 选词填空 | H |"
+      ],
+      "type": "answer",
+      "tags": [
+        "lookup_table",
+        "table",
+        "v1"
+      ],
+      "notes": "表格题。"
+    },
+    {
+      "id": "M01",
+      "question": "《剑9》T2P2 第25题与 T2P3 第36题在答案速查表中的答案分别是什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426893253849094",
+        "2133426897225854978"
+      ],
+      "expected_doc_ids": [
+        "2133426856574660609",
+        "2133426856578854914"
+      ],
+      "difficulty": "multi_doc",
+      "match_mode": "all",
+      "expected_spans": [
+        "| 25 | TRUE/FALSE/NOT GIVEN | NOT GIVEN |",
+        "| 36 | 判断 | NOT GIVEN |"
+      ],
+      "type": "answer",
+      "tags": [
+        "lookup_table",
+        "multi_doc",
+        "v1"
+      ],
+      "notes": "降级为定位题：原“哪篇更多/各几题”需 Q25/Q34/Q36 三行，会与 T03 共用 Q34 span；改为只定位 Q25/Q36，保持 span 唯一，放弃计数结论。"
+    },
+    {
+      "id": "M02",
+      "question": "SETI 扫描外星信号使用的射电频段是多少？金星凌日观测最终把日地距离定为多少公里？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [
+        "2133426858260770820",
+        "2133426893291597827"
+      ],
+      "expected_doc_ids": [
+        "2133426856436248577",
+        "2133426856574660609"
+      ],
+      "difficulty": "multi_doc",
+      "match_mode": "all",
+      "expected_spans": [
+        "radio waves in the frequency range 1000 to 3000 MHz",
+        "153,340,000 km"
+      ],
+      "type": "answer",
+      "tags": [
+        "multi_doc",
+        "v1"
+      ],
+      "notes": "M02 的两个事实分属 T1P2（1000–3000 MHz）与 T2P2（153,340,000 km），单段无法逐字命中，用 expected_spans 逐条断言；answer_span=null。match_mode=all。"
+    },
+    {
+      "id": "MKB-02",
+      "question": "安装步骤的第一步是什么？",
+      "kb_id": "2129044697994842114",
+      "kb_name": "测试库A",
+      "expected_chunk_ids": [
+        "2130628603223293953"
+      ],
+      "expected_doc_ids": [
+        "2130628603160379394"
+      ],
+      "difficulty": "probe",
+      "match_mode": "any",
+      "expected_spans": [
+        "第一步：安装 Java 21"
+      ],
+      "type": "answer",
+      "tags": [
+        "probe",
+        "v1"
+      ],
+      "notes": "kb 隔离探针：单 chunk 文档必中，仅验证 kb_id 过滤；不计入 Recall 门槛统计。"
+    },
+    {
+      "id": "NA-01",
+      "question": "珀金的妻子是谁？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [],
+      "expected_doc_ids": [],
+      "difficulty": "no_answer",
+      "match_mode": "any",
+      "expected_spans": [],
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "v1"
+      ],
+      "notes": "反证：wife/married/spouse/daughter 全部 0 命中。"
+    },
+    {
+      "id": "NA-02",
+      "question": "珀金是否获得过诺贝尔奖？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [],
+      "expected_doc_ids": [],
+      "difficulty": "no_answer",
+      "match_mode": "any",
+      "expected_spans": [],
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "v1"
+      ],
+      "notes": "反证：Nobel/award/medal/prize/honour 全部 0 命中。"
+    },
+    {
+      "id": "NA-03",
+      "question": "深海鮟鱇鱼的天敌是什么？",
+      "kb_id": "2130599512159920130",
+      "kb_name": "M2测试库A",
+      "expected_chunk_ids": [],
+      "expected_doc_ids": [],
+      "difficulty": "no_answer",
+      "match_mode": "any",
+      "expected_spans": [],
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "v1"
+      ],
+      "notes": "反证：天敌/捕食/predator/enemy 在 M2测试库A 全部 0 命中。"
+    },
+    {
+      "id": "NA-04",
+      "question": "剑9 里关于量子计算的讨论主要观点是什么？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [],
+      "expected_doc_ids": [],
+      "difficulty": "no_answer",
+      "match_mode": "any",
+      "expected_spans": [],
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "v1"
+      ],
+      "notes": "反证：quantum/量子 全库 0 命中。"
+    },
+    {
+      "id": "NA-05",
+      "question": "气候变暖对海龟的性别比例有什么影响？",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "expected_chunk_ids": [],
+      "expected_doc_ids": [],
+      "difficulty": "no_answer",
+      "match_mode": "any",
+      "expected_spans": [],
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "v1"
+      ],
+      "notes": "反证：climate change/气候变化 全库 0 命中；tortoise 必被召回，是最难的高相似度干扰题。"
+    },
+    {
+      "id": "SYN-01",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "这位化学家把重铬酸钾和酒精加入苯胺后，最终得到了什么颜色的液体？",
+      "expected_spans": [
+        "finally produced a deep purple solution"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-02",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "文中引用一位法国科学家的话，说机会只偏爱什么样的人？",
+      "expected_spans": [
+        "chance favours only the prepared mind"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-03",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "这位发明者离开学院后，促成了哪个行业的现代开端？",
+      "expected_spans": [
+        "give birth to the modern chemical industry"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-04",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "这种新染料最先在哪个国家的时尚女性中流行？",
+      "expected_spans": [
+        "mauve was the necessary shade for all the fashionable ladies in that country"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-05",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "英国女王曾穿着什么颜色的礼服公开露面，让这种颜色在英国也风靡？",
+      "expected_spans": [
+        "wearing a mauve gown"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-06",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "这些人工染料被用来给哪类原本肉眼不可见的生物染色？",
+      "expected_spans": [
+        "previously invisible microbes and bacteria"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-07",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "研究者借助染料识别出了哪三种杆菌？",
+      "expected_spans": [
+        "tuberculosis, cholera, and anthrax"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-08",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "人类对地外文明的无线电搜寻，断断续续进行了多长时间？",
+      "expected_spans": [
+        "intermittently for three decades"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-09",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "科学家认为，仅仅探测到什么就足以回答“宇宙中是否只有我们”？",
+      "expected_spans": [
+        "detection of a radio signal"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-10",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "像地球这样的行星，寿命通常有多长？",
+      "expected_spans": [
+        "lifetime of a planet like ours is several billion years"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-11",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "澳大利亚的搜寻使用了新南威尔士州的哪座射电望远镜？",
+      "expected_spans": [
+        "radio telescope at Parkes, New South Wales"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-12",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "美国国会曾连续十年每年拨给航天机构多少资金用于搜寻？",
+      "expected_spans": [
+        "voted NASA $10 million per year for ten years"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-13",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "定向搜寻计划要覆盖附近多少颗最有希望的恒星？",
+      "expected_spans": [
+        "nearest 1000 likely stars with high sensitivity"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-14",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "定向搜寻使用的信号频率范围是多少？",
+      "expected_spans": [
+        "frequency range 1000 to 3000 MHz"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-15",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "哪一种小型天线阵列被用于全天空扫描？",
+      "expected_spans": [
+        "smaller antennas of NASA's Deep Space Network"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-16",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "被搜寻的恒星距离地球大约多远？",
+      "expected_spans": [
+        "hundreds of light years away"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-17",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "外星文明的信号到达我们这里需要多长时间？",
+      "expected_spans": [
+        "takes hundreds of years for their signal to reach us"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-18",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "文中列举的成功登陆陆地的多足动物包括哪两类？",
+      "expected_spans": [
+        "millipedes and centipedes"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-19",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "鲸和海牛回到海洋后，还会上岸繁殖吗？",
+      "expected_spans": [
+        "They don't even come ashore to breed."
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-20",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "鱼龙与哪个史前动物类群生活在同一时代？",
+      "expected_spans": [
+        "reptilian contemporaries of the dinosaurs"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-21",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "两栖物种在三角图上大致位于哪两个集群之间？",
+      "expected_spans": [
+        "approximately half way between the 'wet cluster' of sea turtles and the 'dry cluster' of land tortoises"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-22",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "这两种早期化石龟被判定生活在什么环境？",
+      "expected_spans": [
+        "Both these fossils were dry-land tortoises."
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-23",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "这些龟最后又回到了哪里，其中一些还生活在最干旱的沙漠？",
+      "expected_spans": [
+        "returned yet again to the land as tortoises"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-24",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "近期学习趋势强调多人、多工具之间的哪种互动？",
+      "expected_spans": [
+        "collaborative interaction of multiple minds and tools"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-25",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "世界卫生组织成立的工作组要评估学校教室的哪两项指标？",
+      "expected_spans": [
+        "evaluate noise and reverberation control for school rooms"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-26",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "课堂杂音会削弱学生的什么？",
+      "expected_spans": [
+        "affect their ability to concentrate"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-27",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "教育系统中可能存在许多未被诊断、被称为什么样的残疾的孩子？",
+      "expected_spans": [
+        "'invisible' disabilities"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-28",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "对成功的教育而言，哪一因素被认为极其重要？",
+      "expected_spans": [
+        "learning environment is vitally significant"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-29",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "天文学家把观测位置差异造成的天体位置偏差称为什么角？",
+      "expected_spans": [
+        "the apparent difference in position of an astronomical body due to a difference in the observer's position"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "SYN-30",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "日地距离在天文学上被称为什么单位？",
+      "expected_spans": [
+        "astronomical unit"
+      ],
+      "match_mode": "any",
+      "difficulty": "paraphrase",
+      "type": "answer",
+      "tags": [
+        "paraphrase",
+        "new"
+      ],
+      "notes": "同义改写；span 逐字取自原文"
+    },
+    {
+      "id": "N06",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "珀金的子女分别叫什么名字？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N07",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "珀金的去世年份和死因是什么？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N08",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "SETI 计划在 2024 年的年度预算是多少？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N09",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "中国的 FAST 射电望远镜参与了哪次地外信号探测？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N10",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "2024 年诺贝尔文学奖得主是谁？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N11",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "加拉帕戈斯象龟的平均寿命是多少年？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N12",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "听觉研究是在新西兰哪座城市完成的？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N13",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "Gregory Berns 的出生日期是哪一天？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N14",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "《物种起源》首次出版于哪一年？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N15",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "该知识库平台支持的最大上传文件是多少 MB？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N16",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "剑9 T2P1 的作者是谁？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N17",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "雅思考试报名费是多少？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N18",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "奥运会男子百米冠军的纪录是多少？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N19",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "深海鮟鱇鱼的寿命有多长？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "N20",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "詹姆斯·韦伯空间望远镜的发射日期是什么？",
+      "expected_spans": [],
+      "match_mode": "any",
+      "difficulty": "no_answer",
+      "type": "no_answer",
+      "tags": [
+        "no_answer",
+        "new"
+      ],
+      "notes": "语料未覆盖；需向量 topN=20 复核"
+    },
+    {
+      "id": "MH-01",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "珀金少年时对哪些领域产生了早期兴趣；人类直到什么时候才有能力系统搜寻附近恒星？",
+      "expected_spans": [
+        "Perkin's curiosity prompted early interests in the arts, sciences, photography, and engineering.",
+        "it is only now that we have reached the level of technology"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-02",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "珀金试图用什么原料制造奎宁；自闭症儿童对哪些声音感到痛苦？",
+      "expected_spans": [
+        "He was attempting to manufacture quinine from aniline",
+        "crowd noise and the noise generated by machinery"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-03",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "澳大利亚的搜寻使用了哪座射电望远镜；金星被什么包围导致计时困难？",
+      "expected_spans": [
+        "Australian searches using the radio telescope at Parkes",
+        "surrounded by a thick layer of gases"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-04",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "自闭症如何影响儿童的学习和思考；文中如何定义反传统思考者？",
+      "expected_spans": [
+        "Autism does not allow learning or thinking in the same ways as in children who are developing normally",
+        "a person who does something that others say can't be done"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-05",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "哈雷认为用金星能把日地距离测到什么精度；普里斯特利认为语言的唯一标准是什么？",
+      "expected_spans": [
+        "measure the Sun's distance to 1 part in 500",
+        "the custom of speaking is the original and only just standard of any language"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-06",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "金星凌日成对出现的时间间隔是多久；文中把哪种语言变体视为标准书面语？",
+      "expected_spans": [
+        "pairs roughly eight years apart every hundred or so years",
+        "standard written language"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-07",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "勒让蒂最初把观测站设在哪里；大脑为理解感官输入会采用什么？",
+      "expected_spans": [
+        "Pondicherry in India",
+        "brain takes shortcuts"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-08",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "公开演讲恐惧影响多大比例的人群；哪位 18 世纪学者写了《英语语法初阶》？",
+      "expected_spans": [
+        "afflicts one-third of the population",
+        "Rudiments of English Grammar (1761)"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-09",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "规定派最依赖什么来判断用法；珀金在霍夫曼手下多久后成为其最年轻的助手？",
+      "expected_spans": [
+        "reliance on 'rules' of grammar",
+        "within two years, he became Hofmann's youngest assistant"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-10",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "哈雷预测金星在哪两个年份穿过日面；勒让蒂看到了什么天文现象？",
+      "expected_spans": [
+        "Venus would cross the face of the Sun in both 1761 and 1769",
+        "Le Gentil saw a wonderful transit"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段；相邻切分，难度接近单跳"
+    },
+    {
+      "id": "MH-11",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "神经经济学为何诞生；感知与什么相互交织？",
+      "expected_spans": [
+        "the physical workings of the brain place limitations on the way we make decisions",
+        "perception becomes intertwined with social decision making"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段"
+    },
+    {
+      "id": "MH-12",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "文中认为感知是什么的产物；大脑接收的每个刺激有什么特点？",
+      "expected_spans": [
+        "perception is a product of the brain",
+        "Everything the brain sees, hears, or touches has multiple interpretations"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段；相邻切分，难度接近单跳"
+    },
+    {
+      "id": "MH-13",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "为什么成功的反传统思考者如此少见；大脑面临的根本问题是什么？",
+      "expected_spans": [
+        "why successful iconoclasts are so rare",
+        "The brain faces the fundamental problem of interpreting physical stimuli from the senses"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段"
+    },
+    {
+      "id": "MH-14",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "珀金不久后取得的科学突破给他带来了什么；1856 年假期，珀金在自家哪一层实验室工作？",
+      "expected_spans": [
+        "Perkin made the scientific breakthrough that would bring him both fame and fortune",
+        "During his vacation in 1856, Perkin spent his time in the laboratory on the top floor of his family's house"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段；相邻切分，难度接近单跳"
+    },
+    {
+      "id": "MH-15",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "实验失败后，珀金意外得到了什么；珀金意识到紫色溶液可以用来做什么？",
+      "expected_spans": [
+        "Instead, he produced a mysterious dark sludge",
+        "Perkin quickly grasped that his purple solution could be used to colour fabric"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段"
+    },
+    {
+      "id": "MH-16",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "意识到突破的重要性后，珀金立刻做了什么；在谁的帮助下，珀金在伦敦附近建起了工厂？",
+      "expected_spans": [
+        "he lost no time in patenting it",
+        "With the help of his father and brother, Perkin set up a factory not far from London"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段"
+    },
+    {
+      "id": "MH-17",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "哪位法国皇后让这种新颜色获得了商业助推；历史上纺织染料来自哪些天然来源？",
+      "expected_spans": [
+        "The company received a commercial boost from the Empress Eugénie of France",
+        "Historically, textile dyes were made from such natural sources as plants and animal excretions"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段"
+    },
+    {
+      "id": "MH-18",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "天然染料有哪些缺点；文中把 SETI 比作纯科学机器中的什么？",
+      "expected_spans": [
+        "natural dyes tended to be muddy in hue and fade quickly",
+        "SETI is another cog in the machinery of pure science"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-19",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "其他文明的年龄可能落在什么范围；更古老的文明可能给人类什么？",
+      "expected_spans": [
+        "their ages will range from zero to several billion years",
+        "the older civilisation may pass on the benefits of their experience"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段；相邻切分，难度接近单跳"
+    },
+    {
+      "id": "MH-20",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "搜寻项目分为几部分；无定向搜寻以什么灵敏度监测全天空？",
+      "expected_spans": [
+        "The project has two parts",
+        "monitoring all of space with a lower sensitivity"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段；相邻切分，难度接近单跳"
+    },
+    {
+      "id": "MH-21",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "定向搜寻使用了什么样的望远镜；早期搜寻集中在哪个频段？",
+      "expected_spans": [
+        "targeted search using the world's largest radio telescopes",
+        "radio waves in this frequency range"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段；相邻切分，难度接近单跳"
+    },
+    {
+      "id": "MH-22",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "文中用怎样夸张的形象描述可能的外星生命；很久以前，所有生物生活在哪里？",
+      "expected_spans": [
+        "two green heads and seven fingers",
+        "everything lived in the sea"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-23",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "鱼龙与哪个史前类群生活在同一时代；现代陆龟的祖先何时重新回到陆地？",
+      "expected_spans": [
+        "Ichthyosaurs were reptilian contemporaries of the dinosaurs",
+        "re-emerged back onto the land in (relatively) more recent times"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段"
+    },
+    {
+      "id": "MH-24",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "鱼龙化石的外形像什么；教室里的背景噪音会变成什么？",
+      "expected_spans": [
+        "The fossils look like dolphins",
+        "Background noise in the classroom becomes a major distraction"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_doc",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_doc"
+      ],
+      "notes": "多跳；跨文档"
+    },
+    {
+      "id": "MH-25",
+      "kb_id": "2133425897031151618",
+      "kb_name": "雅思专享知识库",
+      "question": "教育系统中存在许多什么样的儿童；改善学习环境可能带来什么？",
+      "expected_spans": [
+        "many undiagnosed children exist in the education system",
+        "any effort to improve this is likely to be of great benefit to all children"
+      ],
+      "match_mode": "all",
+      "difficulty": "multi_segment",
+      "type": "answer",
+      "tags": [
+        "multi_hop",
+        "new",
+        "multi_segment"
+      ],
+      "notes": "多跳；同文档跨段；相邻切分，难度接近单跳"
+    }
+  ],
+  "revision": "2026-12-19 S30"
+}

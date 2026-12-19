@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import time
 import urllib.error
 import urllib.request
@@ -157,6 +158,11 @@ def main() -> None:
                         help="retrieval mode actually served (vector|hybrid); recorded in the summary")
     parser.add_argument("--collection", default=None,
                         help="index collection name, when different from the default")
+    parser.add_argument("--db-label", default=None,
+                        help="physical database label recorded in summary.profile; "
+                             "defaults to env EVAL_DB_LABEL, else a clear unknown marker")
+    parser.add_argument("--dataset-label", default=None,
+                        help="dataset name recorded in summary.dataset; defaults to golden['dataset']")
     args = parser.parse_args()
 
     golden_path = Path(args.golden)
@@ -257,13 +263,15 @@ def main() -> None:
             }
 
     latency_values = [float(value) for value in latencies]
+    db_label = args.db_label or os.environ.get("EVAL_DB_LABEL") or "unknown (set --db-label or EVAL_DB_LABEL)"
+    dataset_label = args.dataset_label or golden.get("dataset") or Path(args.golden).stem
     summary = {
-        "dataset": "golden-set-v1",
+        "dataset": dataset_label,
         "system": args.system,
         "retrieval_mode": args.mode,
         "collection": args.collection,
         "recall_api": "POST /api/knowledge-bases/{kbId}/recall-test",
-        "profile": "local (database=spring_ai_rag_agent_manage)",
+        "profile": f"local (database={db_label})",
         "base_url": args.base_url,
         "question_count": len(questions),
         "answer_question_count": answer_count,
