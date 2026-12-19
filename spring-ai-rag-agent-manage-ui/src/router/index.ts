@@ -80,6 +80,13 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/report/EvalRunListView.vue'),
         meta: { title: '评测报表', requiresAdmin: true },
       },
+      {
+        // P1.1 G8c：答案反馈列表（ADMIN；rating 过滤 + 关联 trace 详情）
+        path: 'admin/feedback',
+        name: 'feedback-list',
+        component: () => import('@/views/report/FeedbackListView.vue'),
+        meta: { title: '反馈列表', requiresAdmin: true },
+      },
     ],
   },
   {

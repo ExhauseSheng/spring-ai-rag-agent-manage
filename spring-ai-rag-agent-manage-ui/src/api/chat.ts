@@ -4,11 +4,19 @@ import { ApiError, clearToken, getToken, request } from '@/api/http'
 export interface ChatHistoryMessage {
   role: 'user' | 'assistant'
   content: string
+  /** 助手消息稳定身份（`e:{eventId}`；user 消息为 null）- S24 */
+  messageKey?: string | null
 }
 
 export interface ChatSessionView {
   sessionId: string
   messages: ChatHistoryMessage[]
+}
+
+/** 答案原文高亮区间（G8b；后端只给偏移，前端转义后再插 mark） */
+export interface CitationHighlightRange {
+  start: number
+  end: number
 }
 
 /** 单条引用（答案中 [n] 对应分段） */
@@ -19,6 +27,8 @@ export interface ChatCitation {
   chunkId: string
   chunkSeq: number
   content: string
+  /** 句子级匹配得到的原文高亮区间；无命中为空数组 */
+  highlights?: CitationHighlightRange[] | null
 }
 
 export interface ChatAnswer {
@@ -26,6 +36,8 @@ export interface ChatAnswer {
   citations: ChatCitation[]
   refusal: boolean
   sessionId: string
+  /** 本次检索 trace id（G8c 反馈关联；可能为 null） */
+  traceId?: string | null
 }
 
 /** 读取当前会话（用户×知识库维度；不存在则服务端创建） */
@@ -50,6 +62,8 @@ export function askChat(kbId: string, question: string): Promise<ChatAnswer> {
 
 export interface ChatStreamMeta {
   sessionId: string
+  /** 本次检索 trace id（G8c 反馈关联） */
+  traceId?: string | null
   citations: ChatCitation[]
   refusal: boolean
 }
@@ -68,6 +82,10 @@ export interface ChatStreamUsage {
 export interface ChatStreamDone {
   citations: ChatCitation[]
   refusal: boolean
+  /** 本次检索 trace id（G8c 反馈关联） */
+  traceId?: string | null
+  /** 助手消息稳定身份（`e:{eventId}`，S24：刷新后用同一 key 预显/更新反馈） */
+  messageKey?: string | null
   usage: ChatStreamUsage | null
 }
 

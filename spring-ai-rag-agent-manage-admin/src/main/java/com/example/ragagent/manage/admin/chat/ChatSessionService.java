@@ -84,6 +84,29 @@ public class ChatSessionService {
         return sessionId;
     }
 
+    /**
+     * 最近一条助手消息的稳定 key（`e:{eventId}`；P1.1-S24）。
+     *
+     * <p>流式/非流式问答完成后调用，作为该条回答的 messageKey 随 done 事件下发，
+     * 与刷新后历史接口回传的值一致。拿不到（事件尚未落库/异常）时返回 null，
+     * 前端退化为会话内助手序号 `q{n}`。</p>
+     */
+    public String lastAssistantMessageKey(String sessionId) {
+        try {
+            List<SessionEvent> events = sessionService.getEvents(sessionId);
+            for (int i = events.size() - 1; i >= 0; i--) {
+                SessionEvent e = events.get(i);
+                if (!e.isSynthetic() && e.hasMessage()
+                        && e.getMessageType() == MessageType.ASSISTANT) {
+                    return "e:" + e.getId();
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("读取助手消息 eventId 失败 sessionId={} reason={}", sessionId, ex.getMessage());
+        }
+        return null;
+    }
+
     // ===== 内部 =====
 
     private Session findOrCreate(String sessionId, Long uid, Long kbId) {
@@ -114,7 +137,10 @@ public class ChatSessionService {
             if (m.getMessageType() == MessageType.USER) {
                 out.add(new ChatSessionView.ChatMessageView("user", m.getText()));
             } else if (m.getMessageType() == MessageType.ASSISTANT) {
-                out.add(new ChatSessionView.ChatMessageView("assistant", m.getText()));
+                // S24：事件 id（UUID）作为该条助手消息的稳定身份，刷新前后不变；
+                // 反馈 clientKey = m:{sessionId}#e:{eventId}，不再依赖答案正文 hash。
+                out.add(new ChatSessionView.ChatMessageView("assistant", m.getText(),
+                        "e:" + e.getId()));
             }
         }
         return out;

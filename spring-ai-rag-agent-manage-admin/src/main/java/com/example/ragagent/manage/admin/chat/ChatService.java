@@ -113,7 +113,7 @@ public class ChatService {
             log.info("拒答分支：无分段过阈值，不调用模型 kbId={} sessionId={}", kbId, sessionId);
             sessionService.appendMessage(sessionId, new UserMessage(q));
             sessionService.appendMessage(sessionId, new AssistantMessage(REFUSAL_ANSWER));
-            return new ChatAnswer(REFUSAL_ANSWER, List.of(), true, sessionId);
+            return new ChatAnswer(REFUSAL_ANSWER, List.of(), true, sessionId, recall.traceId());
         }
 
         // ③ 组装提示（编号资料注入；模型只复述编号——R4 预案在 M4 验收实测）
@@ -143,7 +143,7 @@ public class ChatService {
                 qaUsageService.extract(response), safeAnswer,
                 System.currentTimeMillis() - startMs, false);
         attachUsage(recall, usageRecord);
-        return new ChatAnswer(safeAnswer, citations, false, sessionId);
+        return new ChatAnswer(safeAnswer, citations, false, sessionId, recall.traceId());
     }
 
     /**
@@ -174,6 +174,7 @@ public class ChatService {
 
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("sessionId", sessionId);
+        meta.put("traceId", recall.traceId());
         meta.put("citations", List.of());
         meta.put("refusal", hits.isEmpty());
 
@@ -186,6 +187,8 @@ public class ChatService {
             Map<String, Object> done = new LinkedHashMap<>();
             done.put("citations", List.of());
             done.put("refusal", true);
+            done.put("traceId", recall.traceId());
+            done.put("messageKey", chatSessionService.lastAssistantMessageKey(sessionId));
             done.put("usage", null);
             sink.send("done", done);
             sink.complete();
@@ -260,6 +263,8 @@ public class ChatService {
                             Map<String, Object> done = new LinkedHashMap<>();
                             done.put("citations", citations);
                             done.put("refusal", false);
+                            done.put("traceId", recall.traceId());
+                            done.put("messageKey", chatSessionService.lastAssistantMessageKey(sessionId));
                             done.put("usage", usageSummary(snap, cost));
                             sink.send("done", done);
                             sink.complete();
@@ -407,7 +412,8 @@ public class ChatService {
         for (Integer rank : ranks) {
             RecallResult.Hit h = hits.get(rank - 1);
             out.add(new ChatAnswer.Citation(rank, h.docId(), h.filename(),
-                    h.chunkId(), h.chunkSeq(), h.content()));
+                    h.chunkId(), h.chunkSeq(), h.content(),
+                    CitationHighlighter.highlights(answer, h.content(), rank)));
         }
         return out;
     }

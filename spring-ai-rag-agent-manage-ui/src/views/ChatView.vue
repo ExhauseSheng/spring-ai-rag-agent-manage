@@ -9,6 +9,9 @@ import {
   type ChatCitation,
 } from '@/api/chat'
 import { ApiError } from '@/api/http'
+import { myFeedback, submitFeedback, type FeedbackView } from '@/api/feedback'
+import { renderHighlighted } from '@/utils/highlight'
+import { clientFeedbackKey } from '@/utils/feedbackKey'
 
 /**
  * 对话页（排期 M4 #5；功能设计 4.6）。
@@ -17,6 +20,15 @@ import { ApiError } from '@/api/http'
  * - "新建对话"清空历史与摘要；库被删 → 提示并禁用输入；未授权/异常 → toast 友好文案
  */
 
+interface FeedbackState {
+  rating?: 'UP' | 'DOWN'
+  reason?: string
+  comment?: string
+  showReason?: boolean
+  loading?: boolean
+  submitted?: boolean
+}
+
 interface UiMessage {
   id: number
   role: 'user' | 'assistant'
@@ -24,7 +36,16 @@ interface UiMessage {
   citations?: ChatCitation[]
   refusal?: boolean
   pending?: boolean
+  /** 本次检索 trace id（G8c 反馈关联；历史消息/异常时可为空） */
+  traceId?: string | null
+  /** 助手消息稳定身份（e:{eventId}；S24） */
+  messageKey?: string | null
+  /** 稳定幂等键（m:{sessionId}#{messageKey}；G8c/S22/S24） */
+  clientKey?: string
+  feedback?: FeedbackState
 }
+
+const FEEDBACK_REASONS = ['答非所问', '信息过时', '引用不对', '其他']
 
 const kbs = ref<KbView[]>([])
 const selectedKb = ref('')
@@ -34,6 +55,7 @@ const sending = ref(false)
 const kbUnavailable = ref(false) // 库被删/无权限 → 禁用输入
 const listRef = ref<HTMLElement>()
 const abortController = ref<AbortController | null>(null)
+const sessionId = ref('')
 
 const canSend = computed(
   () => !!selectedKb.value && !sending.value && !kbUnavailable.value && input.value.trim().length > 0,
@@ -63,11 +85,14 @@ async function loadSession() {
   kbUnavailable.value = false
   try {
     const view = await getChatSession(selectedKb.value)
+    sessionId.value = view.sessionId || ''
     messages.value = view.messages.map((m, i) => ({
       id: Date.now() + i,
       role: m.role,
       content: m.content,
+      messageKey: m.messageKey ?? null,
     }))
+    await prefillFeedback(view.sessionId)
     await nextTick()
     scrollBottom()
   } catch (e) {
@@ -134,6 +159,8 @@ async function send() {
           const m = messages.value[idx]
           m.pending = false
           m.refusal = meta.refusal
+          sessionId.value = meta.sessionId || sessionId.value
+          if (meta.traceId) m.traceId = meta.traceId
           if (meta.citations && meta.citations.length) m.citations = meta.citations
         },
         onDelta(content) {
@@ -152,6 +179,9 @@ async function send() {
           m.citations = done.citations
           m.refusal = done.refusal
           m.pending = false
+          if (done.traceId) m.traceId = done.traceId
+          if (done.messageKey) m.messageKey = done.messageKey
+          m.clientKey = keyForMessage(m)
         },
       },
       controller.signal,
@@ -193,13 +223,126 @@ function stop() {
   abortController.value?.abort()
 }
 
-// ===== 引用抽屉 =====
+// ===== 引用抽屉（原文高亮 G8b） =====
 const drawerVisible = ref(false)
 const drawerCitation = ref<ChatCitation | null>(null)
+const drawerContentRef = ref<HTMLElement>()
+const drawerHtml = computed(() =>
+  drawerCitation.value
+    ? renderHighlighted(drawerCitation.value.content, drawerCitation.value.highlights)
+    : '',
+)
 
 function openCitation(c: ChatCitation) {
   drawerCitation.value = c
   drawerVisible.value = true
+  // 抽屉动画后再滚到首处命中
+  void nextTick(() => {
+    setTimeout(() => {
+      drawerContentRef.value?.querySelector('mark')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }, 60)
+  })
+}
+
+// ===== 答案反馈（G8c） =====
+function canFeedback(m: UiMessage): boolean {
+  return m.role === 'assistant' && !m.pending && !!m.content
+}
+
+function rateUp(m: UiMessage) {
+  void sendFeedback(m, 'UP')
+}
+
+function rateDown(m: UiMessage) {
+  m.feedback = {
+    ...m.feedback,
+    rating: 'DOWN',
+    showReason: true,
+    submitted: false,
+  }
+}
+
+async function confirmDown(m: UiMessage) {
+  await sendFeedback(m, 'DOWN', m.feedback?.reason, m.feedback?.comment)
+}
+
+/** 会话内助手消息序号（messageKey 缺失时的兜底 q{n}）。 */
+function assistantIndexOf(target: UiMessage): number {
+  let index = 0
+  for (const m of messages.value) {
+    if (m.role !== 'assistant' || !m.content) continue
+    if (m.id === target.id) return index
+    index++
+  }
+  return index
+}
+
+/** 助手消息的稳定 clientKey；优先 e:{eventId}，缺失才退化为 q{n}（S24）。 */
+function keyForMessage(m: UiMessage): string | undefined {
+  if (!sessionId.value) return undefined
+  const stableId = m.messageKey || `q${assistantIndexOf(m)}`
+  return clientFeedbackKey(sessionId.value, stableId)
+}
+
+/**
+ * 刷新/切库后回填历史消息的反馈状态（S22/S24）：
+ * 历史消息没有 traceId，用后端回传的 messageKey（e:{eventId}）生成 clientKey 对齐；
+ * 不再对答案正文做 hash，避免渲染差异导致 key 漂移、预显失效或重复插行。
+ */
+async function prefillFeedback(sid: string) {
+  if (!sid) return
+  try {
+    const list = await myFeedback(sid)
+    const byKey = new Map<string, FeedbackView>()
+    for (const f of list) {
+      if (f.clientKey) byKey.set(f.clientKey, f)
+    }
+    let assistantIndex = 0
+    for (const m of messages.value) {
+      if (m.role !== 'assistant' || !m.content) continue
+      const stableId = m.messageKey || `q${assistantIndex}`
+      assistantIndex++
+      const key = clientFeedbackKey(sid, stableId)
+      m.clientKey = key
+      const f = byKey.get(key)
+      if (f && (f.rating === 'UP' || f.rating === 'DOWN')) {
+        m.feedback = {
+          rating: f.rating as 'UP' | 'DOWN',
+          reason: f.reason ?? undefined,
+          comment: f.comment ?? undefined,
+          submitted: true,
+        }
+      }
+    }
+  } catch {
+    // 预显失败不影响聊天主流程
+  }
+}
+
+async function sendFeedback(m: UiMessage, rating: 'UP' | 'DOWN', reason?: string, comment?: string) {
+  if (m.feedback?.loading) return
+  if (!m.traceId && !sessionId.value) {
+    ElMessage.error('当前会话已失效，无法反馈')
+    return
+  }
+  const clientKey = m.clientKey || keyForMessage(m)
+  m.clientKey = clientKey
+  m.feedback = { ...m.feedback, rating, loading: true }
+  try {
+    await submitFeedback({
+      traceId: m.traceId,
+      sessionId: sessionId.value || null,
+      clientKey,
+      rating,
+      reason,
+      comment: comment?.trim() || undefined,
+    })
+    m.feedback = { rating, reason, comment, submitted: true, showReason: false, loading: false }
+    ElMessage.success('反馈已提交，可点击修改')
+  } catch (e) {
+    m.feedback = { ...m.feedback, loading: false }
+    ElMessage.error(e instanceof ApiError ? e.message : '反馈提交失败')
+  }
 }
 
 function scrollBottom() {
@@ -257,6 +400,56 @@ onMounted(loadKbs)
                   </el-button>
                 </div>
               </div>
+
+              <!-- 答案反馈（G8c）：每条回答下方 👍/👎；提交后高亮选中、可修改 -->
+              <div v-if="canFeedback(m)" class="feedback-row">
+                <button
+                  type="button"
+                  class="feedback-btn"
+                  :class="{ active: m.feedback?.rating === 'UP' }"
+                  :disabled="m.feedback?.loading"
+                  @click="rateUp(m)"
+                >
+                  👍 有帮助
+                </button>
+                <button
+                  type="button"
+                  class="feedback-btn"
+                  :class="{ active: m.feedback?.rating === 'DOWN' }"
+                  :disabled="m.feedback?.loading"
+                  @click="rateDown(m)"
+                >
+                  👎 待改进
+                </button>
+                <span v-if="m.feedback?.submitted" class="feedback-done">
+                  已反馈{{ m.feedback.reason ? `（${m.feedback.reason}）` : '' }}，可点击修改
+                </span>
+              </div>
+
+              <!-- 点 👎 后展开原因选择 -->
+              <div v-if="m.feedback && m.feedback.showReason" class="feedback-reason">
+                <el-radio-group v-model="m.feedback.reason" size="small">
+                  <el-radio-button v-for="r in FEEDBACK_REASONS" :key="r" :label="r">
+                    {{ r }}
+                  </el-radio-button>
+                </el-radio-group>
+                <el-input
+                  v-model="m.feedback.comment"
+                  size="small"
+                  maxlength="500"
+                  placeholder="补充说明（可选）"
+                  class="feedback-comment"
+                />
+                <el-button
+                  size="small"
+                  type="primary"
+                  :loading="m.feedback.loading"
+                  @click="confirmDown(m)"
+                >
+                  提交反馈
+                </el-button>
+                <el-button size="small" @click="m.feedback.showReason = false">取消</el-button>
+              </div>
             </template>
           </div>
         </div>
@@ -286,7 +479,9 @@ onMounted(loadKbs)
           《{{ drawerCitation.filename }}》 分段 #{{ drawerCitation.chunkSeq }}
           （引用 [{{ drawerCitation.rank }}]）
         </div>
-        <div class="drawer-content">{{ drawerCitation.content }}</div>
+        <!-- 只允许渲染 highlight.ts 产出的“已转义 + mark”HTML（G8b XSS 防线） -->
+        <div ref="drawerContentRef" class="drawer-content" v-html="drawerHtml"></div>
+        <div v-if="drawerHtml === ''" class="drawer-empty">该引用暂无原文</div>
       </template>
     </el-drawer>
   </div>
@@ -380,6 +575,52 @@ onMounted(loadKbs)
   color: #606266;
   line-height: 1.9;
 }
+.feedback-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.feedback-btn {
+  border: 1px solid #dcdfe6;
+  background: #fff;
+  color: #606266;
+  border-radius: 14px;
+  padding: 2px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  line-height: 1.6;
+}
+.feedback-btn:hover {
+  border-color: #409eff;
+  color: #409eff;
+}
+.feedback-btn.active {
+  border-color: #409eff;
+  background: #ecf5ff;
+  color: #409eff;
+}
+.feedback-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.feedback-done {
+  color: #67c23a;
+  font-size: 12px;
+}
+.feedback-reason {
+  margin-top: 8px;
+  padding: 8px;
+  background: #fafafa;
+  border: 1px dashed #dcdfe6;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.feedback-comment {
+  max-width: 360px;
+}
 .input-row {
   display: flex;
   gap: 12px;
@@ -397,5 +638,15 @@ onMounted(loadKbs)
   word-break: break-all;
   font-size: 13px;
   line-height: 1.8;
+}
+.drawer-content :deep(mark) {
+  background: #ffe58f;
+  color: #303133;
+  padding: 0 1px;
+  border-radius: 2px;
+}
+.drawer-empty {
+  color: #909399;
+  font-size: 12px;
 }
 </style>

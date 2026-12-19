@@ -23,6 +23,7 @@ const menuItems = computed<MenuItem[]>(() => {
   if (userStore.isAdmin()) {
     items.push({ index: '/admin/search-traces', title: '检索报表', icon: 'DataAnalysis' })
     items.push({ index: '/admin/eval-runs', title: '评测报表', icon: 'TrendCharts' })
+    items.push({ index: '/admin/feedback', title: '反馈列表', icon: 'ChatLineSquare' })
     items.push({ index: '/system/users', title: '用户管理', icon: 'User' })
   }
   return items

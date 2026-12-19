@@ -12,7 +12,15 @@ public record ChatSessionView(String sessionId, List<ChatMessageView> messages) 
 
     /**
      * 单条历史消息（role: user | assistant）。
+     *
+     * @param messageKey 助手消息的稳定身份（P1.1-S24：`e:{ai_session_event.id}`），
+     *                   供前端生成稳定反馈 clientKey；user 消息/拿不到 id 时为 null。
      */
-    public record ChatMessageView(String role, String content) {
+    public record ChatMessageView(String role, String content, String messageKey) {
+
+        /** 兼容构造（S24 前形态）：无 messageKey。 */
+        public ChatMessageView(String role, String content) {
+            this(role, content, null);
+        }
     }
 }
