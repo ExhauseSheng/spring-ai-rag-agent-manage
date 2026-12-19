@@ -28,6 +28,7 @@ import glob
 import json
 import os
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import torch
@@ -41,26 +42,48 @@ _lock = threading.Lock()
 _tok = None
 _model = None
 _threads = 12
+# 实验参数（S35）：默认 cpu/fp32，与现网行为一致
+_device = "cpu"
+_dtype = "fp32"
 
 
-def load(model_dir: str, threads: int):
-    global _tok, _model, _threads
+def load(model_dir: str, threads: int, device: str = "cpu", dtype: str = "fp32"):
+    global _tok, _model, _threads, _device, _dtype
     torch.set_num_threads(threads)
     _threads = threads
+    _device = device
+    _dtype = dtype
     path = model_dir
     if not os.path.isdir(path):
         path = glob.glob(model_dir + r"\*")[0]
+    torch_dtype = torch.float16 if dtype == "fp16" else torch.float32
     _tok = AutoTokenizer.from_pretrained(path)
-    _model = AutoModelForSequenceClassification.from_pretrained(path, dtype=torch.float32)
+    try:
+        # transformers >= 5 使用 dtype=；4.x 使用 torch_dtype=
+        _model = AutoModelForSequenceClassification.from_pretrained(path, dtype=torch_dtype)
+    except TypeError:
+        _model = AutoModelForSequenceClassification.from_pretrained(path, torch_dtype=torch_dtype)
+    _model.to(device)
     _model.eval()
 
 
 def score(query: str, documents):
     docs = [d[:MAX_CHARS] for d in documents]
+    _t0 = time.perf_counter()
     enc = _tok([query] * len(docs), docs, padding=True, truncation=True,
                max_length=512, return_tensors="pt")
+    _t1 = time.perf_counter()
+    enc = {k: v.to(_device) for k, v in enc.items()}
+    _t2 = time.perf_counter()
     with torch.inference_mode(), _lock:
-        logits = _model(**enc).logits.view(-1)
+        logits = _model(**enc).logits.view(-1).float()
+        if torch.cuda.is_available() and _device == "cuda":
+            torch.cuda.synchronize()
+    _t3 = time.perf_counter()
+    if os.environ.get("RERANK_DEBUG_TIMING") == "1":
+        print(f"[rerank-timing] tokenize={(_t1-_t0)*1000:.1f}ms h2d={(_t2-_t1)*1000:.1f}ms "
+              f"forward={(_t3-_t2)*1000:.1f}ms docs={len(docs)} device={_device} dtype={_dtype}",
+              flush=True)
     return [float(x) for x in logits.tolist()]
 
 
@@ -77,7 +100,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            self._json(200, {"status": "ok", "model": "bge-reranker-base", "threads": _threads})
+            self._json(200, {"status": "ok", "model": "bge-reranker-base", "threads": _threads,
+                             "device": _device, "dtype": _dtype,
+                             "cuda_available": torch.cuda.is_available()})
         else:
             self._json(404, {"error": "not found"})
 
@@ -86,8 +111,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found"})
             return
         try:
+            _d0 = time.perf_counter()
             length = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(length) or b"{}")
+            _d1 = time.perf_counter()
             query = payload.get("query") or ""
             documents = payload.get("documents") or []
             if not isinstance(documents, list) or len(documents) > MAX_DOCS:
@@ -96,7 +123,13 @@ class Handler(BaseHTTPRequestHandler):
             if not documents:
                 self._json(200, {"scores": []})
                 return
-            self._json(200, {"scores": score(query, documents)})
+            _scores = score(query, documents)
+            _d2 = time.perf_counter()
+            self._json(200, {"scores": _scores})
+            _d3 = time.perf_counter()
+            if os.environ.get("RERANK_DEBUG_TIMING") == "1":
+                print(f"[rerank-http] read={(_d1-_d0)*1000:.1f}ms score={(_d2-_d1)*1000:.1f}ms "
+                      f"write={(_d3-_d2)*1000:.1f}ms", flush=True)
         except Exception as e:  # sidecar must answer with 4xx/5xx, never crash
             self._json(500, {"error": f"{type(e).__name__}: {str(e)[:200]}"})
 
@@ -106,8 +139,11 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int, default=8010)
     ap.add_argument("--model-dir", default=os.environ.get("RERANK_MODEL_DIR", DEFAULT_MODEL_DIR))
     ap.add_argument("--threads", type=int, default=int(os.environ.get("OMP_NUM_THREADS", "12")))
+    ap.add_argument("--device", default=os.environ.get("RERANK_DEVICE", "cpu"), choices=["cpu", "cuda"])
+    ap.add_argument("--dtype", default=os.environ.get("RERANK_DTYPE", "fp32"), choices=["fp32", "fp16"])
     args = ap.parse_args()
-    load(args.model_dir, args.threads)
+    load(args.model_dir, args.threads, args.device, args.dtype)
     server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
-    print(f"[rerank] listening on :{args.port} model={args.model_dir} threads={args.threads}", flush=True)
+    print(f"[rerank] listening on :{args.port} model={args.model_dir} threads={args.threads} "
+          f"device={args.device} dtype={args.dtype}", flush=True)
     server.serve_forever()

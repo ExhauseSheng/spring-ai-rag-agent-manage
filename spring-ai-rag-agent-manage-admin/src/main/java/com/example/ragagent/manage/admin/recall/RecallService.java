@@ -205,24 +205,19 @@ public class RecallService {
 
         // ④ rerank 重排（G2）：只重排不过滤——dense 阈值仍只作用于检索候选阶段
         //    （见 HybridRetrievalService 类注释）；失败/熔断/关闭时 order 为原序、scores=null。
-        //    延迟预算：本机 CPU rerank 吞吐约 1.6–2.5 字/ms，按 char-budget 只 rerank
-        //    前 k 个候选（每段截 max-doc-chars），其余候选保持融合序追加——保证 P95 增量
-        //    ≤~800ms，不因候选多而频繁触发超时降级。深池 20 候选时只重排前 N 段。
+        //    S37：不再按 char-budget 逐个累加截断（旧实现会把尾部“冻住”），
+        //    **池内全部候选都打分**；成本由池深（candidate-factor / max-candidates）控制，
+        //    maxRerankCandidates 只作硬上限保护；超限的尾部按原序追加并计数 tailTruncated。
         List<Integer> order = new ArrayList<>(surviving.size());
         List<Double> rerankScores = new ArrayList<>(surviving.size());
+        int tailTruncated = 0;
         if (rerankActive && !texts.isEmpty()) {
-            int maxDocs = Math.min(surviving.size(), retrievalProperties.getRerank().getMaxCandidates());
-            int perDoc = retrievalProperties.getRerank().getMaxDocChars();
-            int charBudget = retrievalProperties.getRerank().getCharBudget();
-            int k = 0;
-            int budget = 0;
-            while (k < maxDocs) {
-                int len = Math.min(texts.get(k).length(), perDoc);
-                if (k > 0 && budget + len > charBudget) {
-                    break;
-                }
-                budget += len;
-                k++;
+            int hardCap = Math.max(1, retrievalProperties.getRerank().getMaxRerankCandidates());
+            int k = Math.min(surviving.size(), hardCap);
+            tailTruncated = surviving.size() - k;
+            if (tailTruncated > 0) {
+                log.warn("rerank 硬上限截断：候选 {} > maxRerankCandidates={}，尾部 {} 条保持原序（tailTruncated={}）",
+                        surviving.size(), hardCap, tailTruncated, tailTruncated);
             }
             long rerankBegin = System.currentTimeMillis();
             RerankService.RerankResult reranked =
@@ -265,16 +260,17 @@ public class RecallService {
                     c.fusionScore(),
                     rerankScores.get(pos)));
         }
-        log.info("召回测试 kbId={} queryTopN={} threshold={} mode={} usedHybrid={} rewritten={} candidates={} rerankedCount={} validHits={}",
+        log.info("召回测试 kbId={} queryTopN={} threshold={} mode={} usedHybrid={} rewritten={} candidates={} rerankedCount={} tailTruncated={} validHits={}",
                 kbId, effectiveTopN, effectiveThreshold, retrievalProperties.getMode(), usedHybrid,
                 !effectiveQuery.equals(question.strip()),
-                surviving.size(), rerankScores.stream().filter(java.util.Objects::nonNull).count(), hits.size());
+                surviving.size(), rerankScores.stream().filter(java.util.Objects::nonNull).count(),
+                tailTruncated, hits.size());
 
         // G11a：检索 trace（异步尽力写；失败绝不影响本次返回）
         boolean rerankApplied = rerankScores.stream().anyMatch(java.util.Objects::nonNull);
         Long traceId = recordTrace(kbId, question, effectiveQuery, hits, traceStart,
                 rerankMs, rerankApplied, usedHybrid, sessionId);
-        return new RecallResult(effectiveTopN, effectiveThreshold, hits, effectiveQuery, traceId);
+        return new RecallResult(effectiveTopN, effectiveThreshold, hits, effectiveQuery, traceId, tailTruncated);
     }
 
     /**

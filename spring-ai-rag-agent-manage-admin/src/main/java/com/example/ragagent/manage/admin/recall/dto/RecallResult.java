@@ -10,18 +10,24 @@ import java.util.List;
  * @param hits     命中列表（按分数降序，rank 从 1 起；空 = 无命中空态）
  * @param effectiveQuery 实际用于检索的 query（P1.1 G3 新增；改写关闭/失败/短路时等于原问题）
  * @param traceId  本次检索的 qa_trace id（P1.1 G11a 新增；问答路径用它回填 usage_id，可能为 null）
+ * @param tailTruncated rerank 硬上限截断的尾部候选数（P1.2-S37；0 = 全池参与打分）
  */
 public record RecallResult(int topN, double threshold, List<Hit> hits, String effectiveQuery,
-                           Long traceId) {
+                           Long traceId, int tailTruncated) {
+
+    /** 兼容构造（P1.1 形态）：tailTruncated=0。 */
+    public RecallResult(int topN, double threshold, List<Hit> hits, String effectiveQuery, Long traceId) {
+        this(topN, threshold, hits, effectiveQuery, traceId, 0);
+    }
 
     /** 兼容构造（G3 形态）：traceId=null。 */
     public RecallResult(int topN, double threshold, List<Hit> hits, String effectiveQuery) {
-        this(topN, threshold, hits, effectiveQuery, null);
+        this(topN, threshold, hits, effectiveQuery, null, 0);
     }
 
     /** 兼容构造（G3 前形态）：effectiveQuery/traceId=null。 */
     public RecallResult(int topN, double threshold, List<Hit> hits) {
-        this(topN, threshold, hits, null, null);
+        this(topN, threshold, hits, null, null, 0);
     }
 
     /**

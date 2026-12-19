@@ -469,18 +469,18 @@ class RecallServiceTest {
         assertThat(result.hits()).hasSize(2);
     }
 
-    // ===== G2 rerank char-budget（P1.1-S11 补零覆盖） =====
+    // ===== G2 rerank 池深/硬上限（P1.2-S37：取消 char-budget 截断） =====
 
     @Test
     @SuppressWarnings("unchecked")
-    void charBudgetTruncatesRerankInputToPrefixAndKeepsTailInFusionOrder() {
-        // 5 段长文本、char-budget 小于总长：只送前 k 段（按融合序），其余保持融合序追加。
-        // 每段 8 字、budget 20 → 前 2 段（16）进 rerank，第 3 段（24>20）起保持原序。
+    void allPoolCandidatesAreRerankedRegardlessOfCharBudget() {
+        // S37：char-budget 不再截断候选；5 段（即使预算极小）全部送 rerank，tailTruncated=0。
         retrievalProperties.getRerank().setEnabled(true);
-        retrievalProperties.getRerank().setCharBudget(20);
+        retrievalProperties.getRerank().setCharBudget(1);
         when(rerankService.isEnabled()).thenReturn(true);
         when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
-                .thenReturn(new RerankService.RerankResult(List.of(1, 0), List.of(3.0, 1.0), true));
+                .thenReturn(new RerankService.RerankResult(List.of(1, 0, 2, 3, 4),
+                        List.of(3.0, 1.0, 0.9, 0.8, 0.7), true));
 
         stubSearch(List.of(hit("11", 0.9), hit("12", 0.8), hit("13", 0.7),
                 hit("14", 0.6), hit("15", 0.5)));
@@ -492,9 +492,35 @@ class RecallServiceTest {
         ArgumentCaptor<List<String>> docsCaptor = ArgumentCaptor.forClass(List.class);
         verify(rerankService).rerank(anyString(), docsCaptor.capture());
         assertThat(docsCaptor.getValue())
-                .as("只送预算内的前 k 段，且按融合序（不是任意子集）")
-                .containsExactly("甲甲甲甲甲甲甲甲", "乙乙乙乙乙乙乙乙");
-        // 前 2 段按 rerank 逆序；其余 3 段不送 rerank、保持融合序、rerankScore=null
+                .as("池内全部候选都参与打分（不再按 char-budget 冻结尾部）")
+                .hasSize(5);
+        assertThat(result.tailTruncated()).isZero();
+        assertThat(result.hits()).extracting(RecallResult.Hit::chunkId)
+                .containsExactly(12L, 11L, 13L, 14L, 15L);
+        assertThat(result.hits()).extracting(RecallResult.Hit::rerankScore)
+                .doesNotContainNull();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void hardCapTruncatesTailAndKeepsDenseOrder() {
+        // 硬上限保护：maxRerankCandidates=2 → 只重排前 2 条，尾部 3 条按原序追加，tailTruncated=3。
+        retrievalProperties.getRerank().setEnabled(true);
+        retrievalProperties.getRerank().setMaxRerankCandidates(2);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(new RerankService.RerankResult(List.of(1, 0), List.of(3.0, 1.0), true));
+
+        stubSearch(List.of(hit("11", 0.9), hit("12", 0.8), hit("13", 0.7),
+                hit("14", 0.6), hit("15", 0.5)));
+        stubDbRowsWithContents("甲", "乙", "丙", "丁", "戊");
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        ArgumentCaptor<List<String>> docsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(rerankService).rerank(anyString(), docsCaptor.capture());
+        assertThat(docsCaptor.getValue()).hasSize(2);
+        assertThat(result.tailTruncated()).isEqualTo(3);
         assertThat(result.hits()).extracting(RecallResult.Hit::chunkId)
                 .containsExactly(12L, 11L, 13L, 14L, 15L);
         assertThat(result.hits()).extracting(RecallResult.Hit::rerankScore)
@@ -502,23 +528,21 @@ class RecallServiceTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void tinyCharBudgetStillSendsFirstDocInsteadOfEmptyRerankInput() {
-        // 预算小于单段 → 至少送 1 段；若 k 算成 0，会 subList(0,0)=空列表导致静默不 rerank。
-        retrievalProperties.getRerank().setEnabled(true);
-        retrievalProperties.getRerank().setCharBudget(1);
-        when(rerankService.isEnabled()).thenReturn(true);
+    void rerankDisabledIgnoresHardCapAndKeepsOriginalOrder() {
+        // rerank.enabled=false 分支必须与改动前一致：硬上限/池深都不生效，全量命中按原序。
+        retrievalProperties.getRerank().setEnabled(false);
+        retrievalProperties.getRerank().setMaxRerankCandidates(1);
+        when(rerankService.isEnabled()).thenReturn(false);
 
-        stubSearch(List.of(hit("11", 0.9), hit("22", 0.8)));
-        stubDbRows(11L, 22L);
+        stubSearch(List.of(hit("11", 0.9), hit("22", 0.8), hit("33", 0.7)));
+        stubDbRows(11L, 22L, 33L);
 
-        service.recall(KB_ID, "问题", null, null);
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
 
-        ArgumentCaptor<List<String>> docsCaptor = ArgumentCaptor.forClass(List.class);
-        verify(rerankService).rerank(anyString(), docsCaptor.capture());
-        assertThat(docsCaptor.getValue())
-                .as("预算极小也必须送首段，不能送空列表导致静默不 rerank")
-                .hasSize(1);
+        assertThat(result.tailTruncated()).isZero();
+        assertThat(result.hits()).extracting(RecallResult.Hit::chunkId)
+                .containsExactly(11L, 22L, 33L);
+        assertThat(result.hits()).extracting(RecallResult.Hit::rerankScore).containsOnlyNulls();
     }
 
     // ===== G11a trace 口径（P1.1-S15 F3/F4/F6） =====

@@ -220,6 +220,7 @@ def main() -> None:
                 "http_status": status,
                 "effective_top_n": data.get("topN"),
                 "effective_threshold": data.get("threshold"),
+                "tail_truncated": data.get("tailTruncated", 0),
                 "latency_ms": latency_ms,
                 "hits": compact_hits(hits),
                 **evaluation,
@@ -280,6 +281,8 @@ def main() -> None:
         "mrr_at_5": mrr,
         "ndcg_at_5": ndcg,
         "correct_refusal_rate": correct_refusal,
+        "tail_truncated_total": sum(int(r.get("tail_truncated") or 0) for r in results),
+        "tail_truncated_max": max([int(r.get("tail_truncated") or 0) for r in results] or [0]),
         "latency_ms": {
             "p50": percentile(latency_values, 50),
             "p95": percentile(latency_values, 95),

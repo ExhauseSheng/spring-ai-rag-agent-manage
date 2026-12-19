@@ -109,8 +109,23 @@ public class RetrievalProperties {
         private int circuitFailureThreshold = 3;
         /** 熔断打开时长（毫秒），期内直接跳过 rerank。 */
         private long circuitOpenMs = 60_000L;
-        /** 送 rerank 的总字符预算（深池 20 候选时只重排前 N 段，其余保持融合序）。S10: 1600→4000。 */
+        /**
+         * 送 rerank 的总字符预算（S10: 1600→4000）。
+         *
+         * <p><b>P1.2-S37 起不再用于截断候选</b>：旧实现按该预算逐段累加，超出部分被“冻结”在
+         * rerank 前缀之后、永远升不上去（budget 越小越吃亏）。现在 rerank 开启时对池内
+         * <b>全部候选</b>打分，成本改由池深（candidate-factor/max-candidates）控制。
+         * 该配置保留以兼容旧配置文件，不再影响排序。</p>
+         */
+        @Deprecated
         private int charBudget = 4000;
+
+        /**
+         * 硬上限保护（S37）：一次 rerank 最多打分多少条候选。默认 32 = 现有 max-candidates。
+         * 池深超过该值时，超出部分保持 dense/融合序追加在 rerank 前缀之后，并计数
+         * {@code tailTruncated}（日志 + 评测 json 均输出；验收要求为 0）。
+         */
+        private int maxRerankCandidates = 32;
         /**
          * 单段送检截断长度（按句边界，字符）。S10: 160→512——实测 160 字会把答案 span 切出送检文本
          * （D05 同一 chunk：160 字 rerankScore=-0.227 vs 512 字 +2.176；25 道答案题中 18 题 span 落在 160 字外）。
@@ -133,6 +148,10 @@ public class RetrievalProperties {
         public void setCircuitOpenMs(long circuitOpenMs) { this.circuitOpenMs = circuitOpenMs; }
         public int getCharBudget() { return charBudget; }
         public void setCharBudget(int charBudget) { this.charBudget = charBudget; }
+        public int getMaxRerankCandidates() { return maxRerankCandidates; }
+        public void setMaxRerankCandidates(int maxRerankCandidates) {
+            this.maxRerankCandidates = maxRerankCandidates;
+        }
         public int getMaxDocChars() { return maxDocChars; }
         public void setMaxDocChars(int maxDocChars) { this.maxDocChars = maxDocChars; }
     }

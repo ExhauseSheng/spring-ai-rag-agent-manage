@@ -429,5 +429,278 @@
         "MH-17"
       ]
     }
+  },
+  "gpu": {
+    "torch": "2.5.1+cu121",
+    "torch_cuda": "12.1",
+    "transformers_gpu_venv": "4.49.0",
+    "numpy": "2.5.5",
+    "venv": "%TEMP%/p1poc-gpu (4.5GB)",
+    "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+    "idle_gpu_used_mib": 1875
+  },
+  "Fgpu": {
+    "config": {
+      "mode": "vector",
+      "rerankEnabled": true,
+      "endpoint": "http://localhost:8011",
+      "device": "cuda",
+      "dtype": "fp16",
+      "timeoutMs": 20000,
+      "charBudget": 4000,
+      "maxDocChars": 512
+    },
+    "applied": 89,
+    "nonempty": 89,
+    "degraded": 0,
+    "circuit": 0,
+    "metrics": {
+      "recall_at_5": 0.620253164556962,
+      "mrr_at_5": 0.4854430379746836,
+      "ndcg_at_5": 0.5218776880227829,
+      "correct_refusal_rate": 0.45,
+      "endToEndMs": {
+        "p50": 76.0,
+        "p95": 105.2
+      },
+      "rerankSegmentMs": {
+        "p50": 29,
+        "p95": 41.6,
+        "max": 286
+      }
+    },
+    "gpuPeakUsedMib": 3174,
+    "equivalence": {
+      "FfullPassed": 49,
+      "FgpuPassed": 49,
+      "sameSet": true,
+      "top5OrderDiffQuestions": 20,
+      "firstHitRankChanged": [
+        [
+          "SYN-07",
+          1,
+          2
+        ],
+        [
+          "MH-06",
+          3,
+          4
+        ],
+        [
+          "MH-21",
+          3,
+          2
+        ]
+      ],
+      "sameStackFp16VsFp32MaxAbsDelta": 0.002,
+      "crossStackMaxAbsDelta": 0.954
+    },
+    "singleRequest20x500ms": {
+      "gpuFp16CurlS": [
+        0.328,
+        0.075,
+        0.08,
+        0.068,
+        0.067
+      ],
+      "cpuFp32S32Baseline": [
+        4.866,
+        4.636
+      ]
+    }
+  },
+  "gpu_ocr": {
+    "engine": "PaddleOCR 3.8.0 GPU (PP-OCRv6_medium)",
+    "paddle": "3.3.1",
+    "cuda_compiled": true,
+    "venv": "%TEMP%/p1poc-gpu-paddle (paddlepaddle-gpu 3.3.1 cu126 + 复用 CPU venv 的 paddleocr/paddlex 3.8.0)",
+    "cudnn": "torch 2.5.1+cu121 自带 cudnn9.1，经 ctypes 预加载（Paddle 编译版本为 cudnn 9.9，运行时有版本警告）",
+    "init_s": 1.54,
+    "gpu_before": {
+      "used_mib": 1825,
+      "free_mib": 4170,
+      "total_mib": 6144
+    },
+    "gpu_after_init": {
+      "used_mib": 2072,
+      "free_mib": 3923,
+      "total_mib": 6144
+    },
+    "gpu_peak_used_mib": 3214,
+    "pages": {
+      "page1_cn.png": {
+        "ms_runs": [
+          376.6,
+          346.5,
+          323.9
+        ],
+        "ms_median": 346.5,
+        "ms_p95": 376.6,
+        "char_accuracy": 1.0,
+        "table_token_accuracy": null,
+        "table_cells_found": null,
+        "table_cells_total": null,
+        "row_order_preserved": null
+      },
+      "page2_mixed.png": {
+        "ms_runs": [
+          355.8,
+          343.5,
+          349.9
+        ],
+        "ms_median": 349.9,
+        "ms_p95": 355.8,
+        "char_accuracy": 1.0,
+        "table_token_accuracy": null,
+        "table_cells_found": null,
+        "table_cells_total": null,
+        "row_order_preserved": null
+      },
+      "page3_table.png": {
+        "ms_runs": [
+          295.3,
+          264.7,
+          267.0
+        ],
+        "ms_median": 267.0,
+        "ms_p95": 295.3,
+        "char_accuracy": null,
+        "table_token_accuracy": 0.9474,
+        "table_cells_found": 20,
+        "table_cells_total": 20,
+        "row_order_preserved": true
+      },
+      "page4_invoice.png": {
+        "ms_runs": [
+          259.9,
+          239.9,
+          242.1
+        ],
+        "ms_median": 242.1,
+        "ms_p95": 259.9,
+        "char_accuracy": 1.0,
+        "table_token_accuracy": null,
+        "table_cells_found": null,
+        "table_cells_total": null,
+        "row_order_preserved": null
+      },
+      "page5_dense.png": {
+        "ms_runs": [
+          412.6,
+          385.6,
+          392.7
+        ],
+        "ms_median": 392.7,
+        "ms_p95": 412.6,
+        "char_accuracy": 0.9989,
+        "table_token_accuracy": null,
+        "table_cells_found": null,
+        "table_cells_total": null,
+        "row_order_preserved": null
+      }
+    },
+    "cpu_baseline_s_per_page": "24.2–34.2（POC-3，PaddleOCR CPU，16 线程）",
+    "coexistence": {
+      "ocr_plus_rerank": {
+        "ok": true,
+        "peak_used_mib": 2936,
+        "warm_s": 0.27
+      },
+      "ocr_plus_rerank_plus_embedding": {
+        "ok": false,
+        "error": "CUDA memory allocation failure（paddle 预测阶段）",
+        "used_at_start_mib": 3118,
+        "free_at_start_mib": 2887
+      }
+    }
+  },
+  "s37": {
+    "change": "rerank 开启时对池内全部候选打分（取消 char-budget 截断）；maxRerankCandidates 默认 32 仅作硬上限；rerank.enabled=false 分支零改动",
+    "Ffix_gpu": {
+      "recall_at_5": 0.620253164556962,
+      "mrr_at_5": 0.4881856540084389,
+      "ndcg_at_5": 0.5246557588284806,
+      "tail_truncated_total": 0,
+      "tail_truncated_max": 0,
+      "p50": 72.0,
+      "p95": 110.1
+    },
+    "gpu_depth_sweep": {
+      "8": {
+        "recall": 0.5949367088607594,
+        "mrr": 0.48755274261603376,
+        "p50": 69.0,
+        "p95": 93.29999999999998
+      },
+      "12": {
+        "recall": 0.6075949367088608,
+        "mrr": 0.48860759493670886,
+        "p50": 73.0,
+        "p95": 94.19999999999999
+      },
+      "16": {
+        "recall": 0.620253164556962,
+        "mrr": 0.48713080168776374,
+        "p50": 76.0,
+        "p95": 102.0
+      },
+      "32": {
+        "recall": 0.620253164556962,
+        "mrr": 0.48713080168776374,
+        "p50": 78.0,
+        "p95": 137.0
+      }
+    },
+    "cpu_depth_sweep": {
+      "8": {
+        "recall": 0.5949367088607594,
+        "mrr": 0.4917721518987342,
+        "p50": 1001.0,
+        "p95": 1468.1999999999998
+      },
+      "12": {
+        "recall": 0.6075949367088608,
+        "mrr": 0.4938818565400844,
+        "p50": 1361.0,
+        "p95": 2074.0
+      },
+      "16": {
+        "recall": 0.620253164556962,
+        "mrr": 0.49556962025316453,
+        "p50": 1449.0,
+        "p95": 2705.3
+      }
+    },
+    "tail_only_vs_Fbudget": {
+      "rescued": [
+        "D06",
+        "P03",
+        "P07",
+        "T02",
+        "MH-16",
+        "MH-17"
+      ],
+      "rescuedCount": 6,
+      "total": 12,
+      "stillFail": {
+        "P08": "span 在池内 rank14/19，rerank 后仍 <top5",
+        "M02": "两 span 池内 rank11/20，all 模式需同时进 top5",
+        "MH-01": "第二个 span 不在 top20 池内",
+        "MH-05": "第一个 span 不在 top20 池内",
+        "MH-06": "第一个 span 不在 top20 池内",
+        "MH-23": "两 span 池内 rank14/7，rerank 后未进 top5"
+      }
+    },
+    "Ffix_vs_Ffull": {
+      "passedSameCount": 49,
+      "gain": [
+        "P03"
+      ],
+      "lose": [
+        "T01"
+      ],
+      "T01": "答案表 chunk 011 在 Ffix 中 rerank 分 0.806，被全池新纳入的两条正文（2.26/1.51）挤出 top5；属 rerank 对表格行的打分偏好，非 bug",
+      "P03": "全池参与后 7023 以 2.25 进 rank4（F-full 因 budget 截断未纳入）"
+    }
   }
 }
