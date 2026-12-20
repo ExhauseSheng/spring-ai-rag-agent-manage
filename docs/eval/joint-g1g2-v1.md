@@ -212,6 +212,9 @@ S1（0.68 / +2053ms）与 S3（0.72 / +2065ms）都没有换来正收益，反�
 ## 复现命令
 ```powershell
 # 冻结构建 + sidecar
+# ⚠️ 2026-12-20 起：CPU venv 与 %TEMP%\p1poc\models 已删，模型迁到 D:\Models\bge-reranker-base。
+#    新写法：& "%TEMP%\p1poc-gpu\Scripts\python.exe" tools\rerank\serve_rerank.py --port 8010 --device cpu
+#    （--model-dir 可省，默认已是 D:\Models\bge-reranker-base；需重装 CPU venv 时见 gpu-bench.md §0）
 cd spring-ai-rag-agent-manage-admin; mvn -o "-Dmaven.test.skip=true" package
 copy target\spring-ai-rag-agent-manage-admin-0.0.1-SNAPSHOT.jar %TEMP%\s5b.jar
 $env:OMP_NUM_THREADS="12"

@@ -6,7 +6,8 @@
 
 | 项 | 结果 |
 |---|---|
-| GPU venv | `%TEMP%\p1poc-gpu`（**4.5GB**；旧 CPU venv 未动） |
+| GPU venv | `%TEMP%\p1poc-gpu`（**4.5GB**） |
+| 精排模型 | `D:\Models\bge-reranker-base`（**1.07GB**，只留 `model.safetensors` + tokenizer；`.bin`/`onnx` 是重复副本已删）。**2026-12-20 从 `%TEMP%\p1poc\models` 迁出**——原路径在临时目录，会被 Windows 存储感知清掉；`serve_rerank.py` 的 `DEFAULT_MODEL_DIR` 已同步（可用 `--model-dir` / `RERANK_MODEL_DIR` 覆盖）|
 | torch | **2.5.1+cu121**（wheel 2.45GB，下载 ~90s、安装 58.7s，来源 download.pytorch.org/whl/cu121） |
 | CUDA | `torch.version.cuda=12.1`，`is_available=True`，device = RTX 3060 Laptop |
 | 最小矩阵乘法 | 1024² fp16 81ms、4096²×5 均值 34.7ms，结果 finite（peak alloc 193MB）——确认不是只 import 成功 |
@@ -48,7 +49,8 @@
 
 ## 2. 显卡 OCR（S36）
 
-- 环境：**paddlepaddle-gpu 3.3.1（cu126）** 独立 venv `%TEMP%\p1poc-gpu-paddle`；paddleocr/paddlex 3.8.0 复用 CPU venv（同版本复制）。
+- 环境：**paddlepaddle-gpu 3.3.1（cu126）** 独立 venv `%TEMP%\p1poc-gpu-paddle`（**2.05GB，自包含**：`pyvenv.cfg` 指向系统 Python 3.12，`include-system-site-packages=false`，无指向其它 venv 的 `.pth`）；paddleocr/paddlex 3.8.0 装进该 venv。
+- **2026-12-20 磁盘清理**：CPU 两个 venv（`%TEMP%\p1poc\venv` 1.07GB、`%TEMP%\p1poc\paddle-venv` 0.83GB）已删。删后复验：`paddle 3.3.1 / cuda_built=True / GPU tensor 前向 OK`——**paddle-gpu venv 未受影响**（它借的是 `p1poc-gpu` 里 torch 的 cuDNN，那个保留着）。
 - **cudnn**：Paddle 3.3.1 编译期望 cuDNN 9，但本机未装；借用 **torch 2.5.1 自带的 cudnn 9.1**（`ctypes` 预加载 + `os.add_dll_directory`）。运行时有「Paddle 编译 cudnn 9.9 / 本机 9.1」警告，但功能正常。
 - 样张：POC-3 的 5 张合成扫描件（纯文字/中英混排/表格/发票/密集）。
 

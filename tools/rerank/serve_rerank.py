@@ -10,11 +10,12 @@ Dependencies (install once in a dedicated venv; CPU torch):
   python -m pip install transformers modelscope sentencepiece
 
 Model download (HuggingFace is blocked on this network; use ModelScope):
-  python -c "from modelscope import snapshot_download; snapshot_download('BAAI/bge-reranker-base', cache_dir=r'C:\\\\Users\\\\AslanLin\\\\AppData\\\\Local\\\\Temp\\\\p1poc\\\\models')"
+  python -c "from modelscope import snapshot_download; snapshot_download('BAAI/bge-reranker-base', cache_dir=r'D:\Models')"
+  # 只保留 snapshots/master/model.safetensors + tokenizer 相关文件即可（.bin / onnx 是重复副本，可删）
 
 Run (12 threads like POC-2; set env RERANK_MODEL_DIR if cache path differs):
   set OMP_NUM_THREADS=12
-  python tools/rerank/serve_rerank.py --port 8010 --model-dir "C:\\Users\\AslanLin\\AppData\\Local\\Temp\\p1poc\\models\\models\\BAAI--bge-reranker-base\\snapshots\\master"
+  python tools/rerank/serve_rerank.py --port 8010 --model-dir "D:\Models\bge-reranker-base"
 
 API:
   GET  /health  -> {"status":"ok","model":"bge-reranker-base","threads":12}
@@ -34,7 +35,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-DEFAULT_MODEL_DIR = r"C:\Users\AslanLin\AppData\Local\Temp\p1poc\models\models\BAAI--bge-reranker-base\snapshots\master"
+# 模型不再放在 %TEMP%（会被 Windows 存储感知清掉），改到 D:\Models；用 --model-dir 或 RERANK_MODEL_DIR 覆盖
+DEFAULT_MODEL_DIR = os.environ.get("RERANK_MODEL_DIR", r"D:\Models\bge-reranker-base")
 MAX_DOCS = 64
 MAX_CHARS = 1024  # per-document truncation (Chinese chars); POC-2 used max_length=512 tokens
 
