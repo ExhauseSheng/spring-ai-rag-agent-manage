@@ -102,6 +102,20 @@ export interface QaConfigView {
   topN: number
   threshold: number
   citationEnabled: boolean
+  /** 知识库显式检索方式（null=跟随全局） */
+  retrievalMode: string | null
+  /** 知识库显式精排开关（null=跟随全局） */
+  rerankEnabled: boolean | null
+  /** inherit / doc / table / custom */
+  preset: string
+  effectiveRetrievalMode: string
+  effectiveRerankEnabled: boolean
+  /** 库体检：片段数与阈值 */
+  chunkCount: number
+  hybridMinChunks: number
+  hybridWarnChunks: number
+  /** 非阻断提示（片段偏少） */
+  retrievalWarning: string | null
   /** P0 强制开，接口层拒绝改 false——前端置灰 */
   refusalEnabled: boolean
   /** 默认提示词模板（"恢复默认"按钮数据源，后端下发防漂移） */
@@ -118,6 +132,10 @@ export interface QaConfigPayload {
   topN: number
   threshold: number
   citationEnabled: boolean
+  /** 检索策略：preset=doc/table/custom/inherit；custom 时用下面两项显式值 */
+  preset?: string
+  retrievalMode?: string | null
+  rerankEnabled?: boolean | null
 }
 
 export function updateQaConfig(kbId: string, data: QaConfigPayload): Promise<QaConfigView> {

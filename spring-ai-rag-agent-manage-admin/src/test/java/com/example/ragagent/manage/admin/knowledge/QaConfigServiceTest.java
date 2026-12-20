@@ -2,7 +2,12 @@ package com.example.ragagent.manage.admin.knowledge;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -32,6 +37,7 @@ class QaConfigServiceTest {
     private static final Long KB_ID = 1L;
 
     private KbQaConfigMapper configMapper;
+    private JdbcTemplate jdbc;
     private QaConfigService service;
 
     @BeforeEach
@@ -39,14 +45,19 @@ class QaConfigServiceTest {
         configMapper = mock(KbQaConfigMapper.class);
         KnowledgeBaseMapper kbMapper = mock(KnowledgeBaseMapper.class);
         UserMapper userMapper = mock(UserMapper.class);
-        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any())).thenReturn(120);
 
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
                 1L, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
         when(kbMapper.selectById(KB_ID)).thenReturn(new KnowledgeBase());
         when(configMapper.selectById(KB_ID)).thenReturn(null); // 无配置行（懒创建）
 
-        service = new QaConfigService(configMapper, kbMapper, userMapper, jdbc);
+        com.example.ragagent.manage.admin.retrieval.RetrievalProperties policyProps =
+                new com.example.ragagent.manage.admin.retrieval.RetrievalProperties();
+        com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver resolver =
+                new com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver(configMapper, policyProps);
+        service = new QaConfigService(configMapper, kbMapper, userMapper, jdbc, resolver);
     }
 
     @AfterEach
@@ -94,6 +105,143 @@ class QaConfigServiceTest {
         assertThat(view.refusalEnabled()).isTrue(); // 强制开
         assertThat(view.defaultSystemPrompt()).isNotBlank();
         assertThat(view.systemPrompt()).isEqualTo(view.defaultSystemPrompt());
+    }
+
+    private static QaConfigUpdateRequest policyReq(String mode, Boolean rerank, String preset) {
+        return new QaConfigUpdateRequest("提示词", 5, 0.5, true, null, mode, rerank, preset);
+    }
+
+    private KbQaConfig captureInserted() {
+        org.mockito.ArgumentCaptor<KbQaConfig> captor =
+                org.mockito.ArgumentCaptor.forClass(KbQaConfig.class);
+        verify(configMapper).insert(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    void presetDocExpandsToVectorPlusRerank() {
+        service.update(KB_ID, policyReq(null, null, "doc"));
+        KbQaConfig saved = captureInserted();
+        assertThat(saved.getRetrievalMode()).isEqualTo("vector");
+        assertThat(saved.getRerankEnabled()).isEqualTo(1);
+    }
+
+    @Test
+    void presetTableExpandsToHybridWithoutRerankWhenEnoughChunks() {
+        service.update(KB_ID, policyReq(null, null, "table"));
+        KbQaConfig saved = captureInserted();
+        assertThat(saved.getRetrievalMode()).isEqualTo("hybrid");
+        assertThat(saved.getRerankEnabled()).isEqualTo(0);
+    }
+
+    @Test
+    void presetTableRejectedWhenChunksBelowMinimum() {
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any())).thenReturn(10);
+
+        assertThatThrownBy(() -> service.update(KB_ID, policyReq(null, null, "table")))
+                .isInstanceOf(BizException.class)
+                .hasMessageContaining("仅 10 个片段")
+                .hasMessageContaining("至少 50");
+        verify(configMapper, never()).insert(any(KbQaConfig.class));
+    }
+
+    @Test
+    void changingOnlyOtherFieldsDoesNotRunChunkGate() {
+        KbQaConfig existing = new KbQaConfig();
+        existing.setKbId(KB_ID);
+        existing.setSystemPrompt("旧提示词");
+        existing.setTopN(5);
+        existing.setSimilarityThreshold(new BigDecimal("0.50"));
+        existing.setCitationEnabled(1);
+        existing.setRefusalEnabled(1);
+        existing.setRetrievalMode("hybrid"); // 老 hybrid 小库
+        existing.setRerankEnabled(0);
+        when(configMapper.selectById(KB_ID)).thenReturn(existing);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any())).thenReturn(10);
+
+        // 只改提示词/阈值（retrievalMode 未传）→ 不触发体检拦截（片段仅 10 也不报错），
+        // 老 hybrid 小库仍可正常保存；mode 保持 hybrid 不被清空。
+        service.update(KB_ID, new QaConfigUpdateRequest("新提示词", 5, 0.6, true, null));
+        assertThat(existing.getRetrievalMode()).isEqualTo("hybrid");
+        assertThat(existing.getRerankEnabled()).isEqualTo(0);
+    }
+
+    @Test
+    void invalidModeRejectedWith400() {
+        assertThatThrownBy(() -> service.update(KB_ID, policyReq("bm25", null, null)))
+                .isInstanceOf(BizException.class)
+                .hasMessageContaining("vector / hybrid");
+    }
+
+    @Test
+    void customCombinationStoredAsExplicitValues() {
+        service.update(KB_ID, policyReq("hybrid", true, "custom"));
+        KbQaConfig saved = captureInserted();
+        assertThat(saved.getRetrievalMode()).isEqualTo("hybrid");
+        assertThat(saved.getRerankEnabled()).isEqualTo(1);
+    }
+
+    @Test
+    void inheritPresetClearsBothColumns() {
+        KbQaConfig existing = new KbQaConfig();
+        existing.setKbId(KB_ID);
+        existing.setSystemPrompt("旧");
+        existing.setTopN(5);
+        existing.setSimilarityThreshold(new BigDecimal("0.50"));
+        existing.setCitationEnabled(1);
+        existing.setRefusalEnabled(1);
+        existing.setRetrievalMode("hybrid");
+        existing.setRerankEnabled(0);
+        when(configMapper.selectById(KB_ID)).thenReturn(existing);
+
+        service.update(KB_ID, policyReq(null, null, "inherit"));
+
+        org.mockito.ArgumentCaptor<KbQaConfig> captor =
+                org.mockito.ArgumentCaptor.forClass(KbQaConfig.class);
+        verify(configMapper).updateById(captor.capture());
+        assertThat(captor.getValue().getRetrievalMode()).isNull();
+        assertThat(captor.getValue().getRerankEnabled()).isNull();
+    }
+
+    /** 构造一行完整配置（便于校验 preset 推导）。 */
+    private KbQaConfig fullRow(String mode, Integer rerank) {
+        KbQaConfig row = new KbQaConfig();
+        row.setKbId(KB_ID);
+        row.setSystemPrompt("提示词");
+        row.setTopN(5);
+        row.setSimilarityThreshold(new BigDecimal("0.50"));
+        row.setCitationEnabled(1);
+        row.setRefusalEnabled(1);
+        row.setRetrievalMode(mode);
+        row.setRerankEnabled(rerank);
+        return row;
+    }
+
+    @Test
+    void presetInheritWhenBothExplicitColumnsNull() {
+        when(configMapper.selectById(KB_ID)).thenReturn(fullRow(null, null));
+        assertThat(service.get(KB_ID).preset()).isEqualTo("inherit");
+    }
+
+    @Test
+    void presetDocOnlyFromExplicitVectorPlusRerank() {
+        when(configMapper.selectById(KB_ID)).thenReturn(fullRow("vector", 1));
+        assertThat(service.get(KB_ID).preset()).isEqualTo("doc");
+    }
+
+    @Test
+    void presetTableOnlyFromExplicitHybridWithoutRerank() {
+        when(configMapper.selectById(KB_ID)).thenReturn(fullRow("hybrid", 0));
+        assertThat(service.get(KB_ID).preset()).isEqualTo("table");
+    }
+
+    @Test
+    void presetCustomWhenOnlyOneColumnExplicit() {
+        // 只显式 rerank、mode 仍 NULL：不能按生效值反推成 table（否则保存会固化 mode）
+        when(configMapper.selectById(KB_ID)).thenReturn(fullRow(null, 0));
+        QaConfigView view = service.get(KB_ID);
+        assertThat(view.preset()).isEqualTo("custom");
+        assertThat(view.retrievalMode()).isNull();
     }
 
     @Test

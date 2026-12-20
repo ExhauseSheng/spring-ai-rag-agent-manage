@@ -29,6 +29,25 @@ const topN = ref(5)
 const threshold = ref(0.5)
 const citationEnabled = ref(true)
 const defaultPrompt = ref('')
+// S45 检索策略
+const preset = ref<'inherit' | 'doc' | 'table' | 'custom'>('inherit')
+const retrievalMode = ref<'vector' | 'hybrid'>('vector')
+const rerankEnabled = ref(false)
+const effectiveMode = ref('vector')
+const effectiveRerank = ref(false)
+const chunkCount = ref(0)
+const hybridMinChunks = ref(50)
+const hybridWarnChunks = ref(200)
+const retrievalWarning = ref<string | null>(null)
+
+const PRESETS = [
+  { value: 'inherit', label: '跟随全局', desc: '不单独设置，使用 application.yml 的全局检索配置（升级/回滚最省事）' },
+  { value: 'doc', label: '文档型', desc: '向量检索 + 精排开。依赖本地 rerank sidecar（tools/rerank，8010）；sidecar 不在时按现有熔断退化为纯向量，不影响可答性，只是分数略降' },
+  { value: 'table', label: '表格型', desc: '混合检索（BM25 + 向量）+ 精排关。表格/答案速查表类内容召回更好；需要该库至少有 50 个片段（空库需先上传文档）' },
+  { value: 'custom', label: '自定义', desc: '分别选择检索方式与精排开关' },
+] as const
+
+const tableDisabled = computed(() => chunkCount.value < hybridMinChunks.value)
 
 async function load() {
   loading.value = true
@@ -50,6 +69,31 @@ function applyConfig(cfg: QaConfigView) {
   threshold.value = cfg.threshold
   citationEnabled.value = cfg.citationEnabled
   defaultPrompt.value = cfg.defaultSystemPrompt
+  preset.value = (cfg.preset as typeof preset.value) || 'inherit'
+  retrievalMode.value = (cfg.retrievalMode as 'vector' | 'hybrid')
+    || (cfg.effectiveRetrievalMode as 'vector' | 'hybrid') || 'vector'
+  rerankEnabled.value = cfg.rerankEnabled ?? cfg.effectiveRerankEnabled
+  effectiveMode.value = cfg.effectiveRetrievalMode
+  effectiveRerank.value = cfg.effectiveRerankEnabled
+  chunkCount.value = cfg.chunkCount
+  hybridMinChunks.value = cfg.hybridMinChunks
+  hybridWarnChunks.value = cfg.hybridWarnChunks
+  retrievalWarning.value = cfg.retrievalWarning
+}
+
+/** 自定义细项一旦手动改，卡片自动切到“自定义”（纯 UI 行为，后端不存预设名） */
+function onCustomEdited() {
+  if (preset.value !== 'custom') preset.value = 'custom'
+}
+
+/** 选择预设卡片；表格型在小库上不可选 */
+function selectPreset(value: 'inherit' | 'doc' | 'table' | 'custom') {
+  if (value === 'table' && tableDisabled.value) return
+  preset.value = value
+  if (value === 'custom') {
+    retrievalMode.value = (effectiveMode.value as 'vector' | 'hybrid') || 'vector'
+    rerankEnabled.value = effectiveRerank.value
+  }
 }
 
 function restoreDefault() {
@@ -90,6 +134,9 @@ async function save() {
       topN: topN.value,
       threshold: threshold.value,
       citationEnabled: citationEnabled.value,
+      preset: preset.value,
+      retrievalMode: preset.value === 'custom' ? retrievalMode.value : null,
+      rerankEnabled: preset.value === 'custom' ? rerankEnabled.value : null,
     })
     applyConfig(cfg)
     ElMessage.success('保存成功，已即时生效')
@@ -143,6 +190,55 @@ onMounted(load)
           <span class="hint-inline">0~1，两位小数；低于此分数不参与回答，召回测试同源使用</span>
         </el-form-item>
 
+        <el-form-item label="检索方式">
+          <div class="preset-grid">
+            <div
+              v-for="p in PRESETS"
+              :key="p.value"
+              class="preset-card"
+              :class="{
+                active: preset === p.value,
+                disabled: p.value === 'table' && tableDisabled,
+              }"
+              @click="selectPreset(p.value)"
+            >
+              <div class="preset-title">{{ p.label }}</div>
+              <div class="preset-desc">{{ p.desc }}</div>
+            </div>
+          </div>
+          <div class="hint">
+            当前生效：{{ effectiveMode }}{{ effectiveRerank ? ' + 精排开' : ' + 精排关' }}
+            · 本库片段数 {{ chunkCount }}（混合检索最低 {{ hybridMinChunks }}，少于
+            {{ hybridWarnChunks }} 会提示效果可能不稳定）
+          </div>
+          <el-alert
+            v-if="tableDisabled"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="preset-alert"
+            :title="`该库仅 ${chunkCount} 个片段，混合检索需要至少 ${hybridMinChunks} 个，表格型不可选，建议用文档型`"
+          />
+          <el-alert
+            v-if="retrievalWarning"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="preset-alert"
+            :title="retrievalWarning"
+          />
+          <div v-if="preset === 'custom'" class="custom-row">
+            <span class="param-label">检索方式</span>
+            <el-select v-model="retrievalMode" style="width: 130px" @change="onCustomEdited">
+              <el-option label="vector（纯向量）" value="vector" />
+              <el-option label="hybrid（混合检索）" value="hybrid" />
+            </el-select>
+            <span class="param-label param-gap">精排</span>
+            <el-switch v-model="rerankEnabled" @change="onCustomEdited" />
+            <span class="hint-inline">精排依赖本地 sidecar（8010）；不可用时自动原序降级</span>
+          </div>
+        </el-form-item>
+
         <el-form-item label="引用溯源开关">
           <el-switch v-model="citationEnabled" />
           <span class="hint-inline">关闭后答案不附引用列表</span>
@@ -179,6 +275,57 @@ onMounted(load)
   margin-left: 10px;
   color: #909399;
   font-size: 12px;
+}
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+.preset-card {
+  border: 1px solid #dcdfe6;
+  border-radius: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.preset-card:hover {
+  border-color: #409eff;
+}
+.preset-card.active {
+  border-color: #409eff;
+  background: #ecf5ff;
+}
+.preset-card.disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.preset-title {
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 4px;
+}
+.preset-desc {
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.preset-alert {
+  margin-top: 8px;
+}
+.custom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.param-label {
+  color: #606266;
+  font-size: 13px;
+}
+.param-gap {
+  margin-left: 14px;
 }
 .actions {
   margin-top: 8px;

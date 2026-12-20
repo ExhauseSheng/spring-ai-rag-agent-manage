@@ -46,6 +46,40 @@ class RerankServiceTest {
     }
 
     @Test
+    void enabledOverrideTrueRunsEvenWhenGlobalDisabled() throws Exception {
+        props.getRerank().setEnabled(false);
+        when(client.score("问题", List.of("a", "b"))).thenReturn(List.of(1.0, 2.0));
+
+        RerankService.RerankResult r = service.rerank("问题", List.of("a", "b"), Boolean.TRUE);
+
+        assertThat(r.applied()).isTrue();
+        assertThat(r.order()).containsExactly(1, 0);
+    }
+
+    @Test
+    void enabledOverrideFalseSkipsEvenWhenGlobalEnabled() throws Exception {
+        when(client.score(anyString(), anyList())).thenReturn(List.of(9.0, 1.0));
+
+        RerankService.RerankResult r = service.rerank("问题", List.of("a", "b"), Boolean.FALSE);
+
+        assertThat(r.applied()).isFalse();
+        assertThat(r.order()).containsExactly(0, 1);
+        verify(client, never()).score(anyString(), anyList());
+    }
+
+    @Test
+    void nullOverrideBehavesExactlyLikeGlobalEnabled() throws Exception {
+        when(client.score("问题", List.of("a", "b"))).thenReturn(List.of(1.0, 2.0));
+
+        RerankService.RerankResult implicit = service.rerank("问题", List.of("a", "b"));
+        RerankService.RerankResult explicitNull = service.rerank("问题", List.of("a", "b"), null);
+
+        assertThat(explicitNull.applied()).isEqualTo(implicit.applied());
+        assertThat(explicitNull.order()).isEqualTo(implicit.order());
+        assertThat(explicitNull.scores()).isEqualTo(implicit.scores());
+    }
+
+    @Test
     void timeoutOrErrorFallsBackToOriginalOrder() throws Exception {
         when(client.score(anyString(), anyList()))
                 .thenThrow(new java.net.http.HttpTimeoutException("timeout"));

@@ -3,7 +3,9 @@ package com.example.ragagent.manage.admin.knowledge.entity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
@@ -26,6 +28,12 @@ public class KbQaConfig {
     private Integer citationEnabled;
     /** 拒答开关：恒为 1（P0 强制开） */
     private Integer refusalEnabled;
+    /** 检索方式（V13）：NULL=跟随全局 app.retrieval.mode；vector / hybrid。 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS) // 允许“恢复跟随全局”把值清成 NULL
+    private String retrievalMode;
+    /** 精排开关（V13）：NULL=跟随全局 app.retrieval.rerank.enabled；1=开 0=关。 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Integer rerankEnabled;
     private Long updatedBy;
     private LocalDateTime updatedAt;
 
@@ -41,6 +49,10 @@ public class KbQaConfig {
     public void setCitationEnabled(Integer citationEnabled) { this.citationEnabled = citationEnabled; }
     public Integer getRefusalEnabled() { return refusalEnabled; }
     public void setRefusalEnabled(Integer refusalEnabled) { this.refusalEnabled = refusalEnabled; }
+    public String getRetrievalMode() { return retrievalMode; }
+    public void setRetrievalMode(String retrievalMode) { this.retrievalMode = retrievalMode; }
+    public Integer getRerankEnabled() { return rerankEnabled; }
+    public void setRerankEnabled(Integer rerankEnabled) { this.rerankEnabled = rerankEnabled; }
     public Long getUpdatedBy() { return updatedBy; }
     public void setUpdatedBy(Long updatedBy) { this.updatedBy = updatedBy; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

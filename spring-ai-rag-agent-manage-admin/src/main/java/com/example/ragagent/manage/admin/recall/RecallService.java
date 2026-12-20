@@ -23,6 +23,7 @@ import com.example.ragagent.manage.admin.eval.QaTraceService;
 import com.example.ragagent.manage.admin.eval.TraceHits;
 import com.example.ragagent.manage.admin.retrieval.HybridRetrievalService;
 import com.example.ragagent.manage.admin.retrieval.QueryRewriteService;
+import com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver;
 import com.example.ragagent.manage.admin.retrieval.RerankService;
 import com.example.ragagent.manage.admin.retrieval.RetrievalProperties;
 
@@ -60,11 +61,13 @@ public class RecallService {
     private final RerankService rerankService;
     private final QueryRewriteService queryRewriteService;
     private final QaTraceService qaTraceService;
+    private final RetrievalPolicyResolver retrievalPolicyResolver;
 
     public RecallService(VectorStore vectorStore, JdbcTemplate jdbc, KnowledgeBaseMapper kbMapper,
                          QaConfigService qaConfigService, HybridRetrievalService hybridRetrievalService,
                          RetrievalProperties retrievalProperties, RerankService rerankService,
-                         QueryRewriteService queryRewriteService, QaTraceService qaTraceService) {
+                         QueryRewriteService queryRewriteService, QaTraceService qaTraceService,
+                         RetrievalPolicyResolver retrievalPolicyResolver) {
         this.vectorStore = vectorStore;
         this.jdbc = jdbc;
         this.kbMapper = kbMapper;
@@ -74,6 +77,7 @@ public class RecallService {
         this.rerankService = rerankService;
         this.queryRewriteService = queryRewriteService;
         this.qaTraceService = qaTraceService;
+        this.retrievalPolicyResolver = retrievalPolicyResolver;
     }
 
     /**
@@ -100,6 +104,8 @@ public class RecallService {
             throw new BizException(400, "请输入问题");
         }
         QaConfigService.Effective cfg = qaConfigService.effective(kbId);
+        // S45：按知识库解析检索策略（KB 非 NULL 覆盖 > 全局默认；全 NULL 与 S42 等价）
+        RetrievalPolicyResolver.Policy policy = retrievalPolicyResolver.resolve(kbId);
         int effectiveTopN = topN != null ? topN : cfg.topN();
         double effectiveThreshold = threshold != null ? threshold : cfg.threshold();
         // 临时参数越界拒绝（与问答配置同源口径，curl 直调同样被拒）
@@ -120,7 +126,7 @@ public class RecallService {
         // 候选深度与 rerank 解耦（P1.1-S7）：只有 rerank「真正可用」才放大深池；
         // 关闭或熔断打开时回落浅池 topN——否则 rerank 不可用会退化成“无 rerank 的深池 RRF”，
         // 实测 Recall@5 从 0.72 掉到 0.52（dense 强命中被 BM25 尾部共现压过）。
-        boolean rerankActive = rerankService.isEnabled() && !rerankService.isCircuitOpen();
+        boolean rerankActive = policy.rerankEnabled() && !rerankService.isCircuitOpen();
         int candidateLimit = rerankActive
                 ? Math.max(effectiveTopN, Math.min(
                         Math.min(retrievalProperties.getRerank().getMaxCandidates(), MAX_CANDIDATE_DEPTH),
@@ -130,7 +136,7 @@ public class RecallService {
         // ① 检索：hybrid 模式优先走 v2（dense+BM25+RRF）；失败自动降级纯向量（不许 500）
         List<Candidate> candidates = null;
         boolean usedHybrid = false;
-        if (retrievalProperties.getMode() == RetrievalProperties.Mode.HYBRID) {
+        if (policy.mode() == RetrievalProperties.Mode.HYBRID) {
             try {
                 List<HybridRetrievalService.HybridHit> hybridHits =
                         hybridRetrievalService.search(kbId, effectiveQuery, candidateLimit, effectiveThreshold);
@@ -221,7 +227,7 @@ public class RecallService {
             }
             long rerankBegin = System.currentTimeMillis();
             RerankService.RerankResult reranked =
-                    rerankService.rerank(question.strip(), texts.subList(0, k));
+                    rerankService.rerank(question.strip(), texts.subList(0, k), policy.rerankEnabled());
             rerankMs = (int) Math.max(0, System.currentTimeMillis() - rerankBegin);
             List<Integer> prefixOrder = reranked.order();
             for (int pos = 0; pos < prefixOrder.size(); pos++) {
@@ -262,7 +268,7 @@ public class RecallService {
                     c.bm25Score()));
         }
         log.info("召回测试 kbId={} queryTopN={} threshold={} mode={} usedHybrid={} rewritten={} candidates={} rerankedCount={} tailTruncated={} validHits={}",
-                kbId, effectiveTopN, effectiveThreshold, retrievalProperties.getMode(), usedHybrid,
+                kbId, effectiveTopN, effectiveThreshold, policy.mode(), usedHybrid,
                 !effectiveQuery.equals(question.strip()),
                 surviving.size(), rerankScores.stream().filter(java.util.Objects::nonNull).count(),
                 tailTruncated, hits.size());

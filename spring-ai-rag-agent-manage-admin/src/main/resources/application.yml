@@ -72,6 +72,10 @@ app:
     rrf-k: 60
     candidate-factor: 4
     analyzer: chinese
+    # P1.2-S45 库体检（启发式）：混合检索至少需要一定片段量才有统计意义。
+    # 低于 hybrid-min-chunks 不允许为库选择 hybrid（表格预设）；50~199 允许但前端黄色提示。
+    hybrid-min-chunks: 50
+    hybrid-warn-chunks: 200
     # P1.1-S7 加权 RRF：默认等权（w=1:1）。
     # S5 sweep 实测：w=2:1 会把 table recall 从 1.00 打回 0.25（total 0.64），w=0.7 更差（0.48）；
     # 等权（1:1）+ 浅池 + 无 rerank 是实测最优（0.72 / table 1.00 / P50 52ms）。

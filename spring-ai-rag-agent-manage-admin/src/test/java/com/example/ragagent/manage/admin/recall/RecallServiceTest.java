@@ -79,7 +79,7 @@ class RecallServiceTest {
         RerankService rerankService = mock(RerankService.class);
         when(rerankService.isEnabled()).thenReturn(false);
         // 默认桩：原序降级（等价真实服务 disabled/降级路径）；rerank 专项用例覆盖返回值
-        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> {
                     List<String> docs = inv.getArgument(1);
                     List<Integer> order = new java.util.ArrayList<>();
@@ -93,9 +93,14 @@ class RecallServiceTest {
         when(queryRewriteService.rewrite(anyString()))
                 .thenAnswer(inv -> inv.getArgument(0));
         qaTraceService = mock(QaTraceService.class);
+        com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver policyResolver =
+                mock(com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver.class);
+        when(policyResolver.resolve(org.mockito.ArgumentMatchers.any())).thenAnswer(inv ->
+                new com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver.Policy(
+                        retrievalProperties.getMode(), retrievalProperties.getRerank().isEnabled()));
         service = new RecallService(vectorStore, jdbc, kbMapper, qaConfigService,
                 hybridRetrievalService, retrievalProperties, rerankService, queryRewriteService,
-                qaTraceService);
+                qaTraceService, policyResolver);
         this.hybridRetrievalService = hybridRetrievalService;
         this.retrievalProperties = retrievalProperties;
         this.rerankService = rerankService;
@@ -340,7 +345,7 @@ class RecallServiceTest {
         // 开启 rerank：候选放大 = min(32, topN*factor)；rerank 返回逆序 → 命中按新序、带 rerankScore
         retrievalProperties.getRerank().setEnabled(true);
         when(rerankService.isEnabled()).thenReturn(true);
-        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new RerankService.RerankResult(List.of(1, 0), List.of(5.0, 1.0), true));
 
         stubSearch(List.of(hit("11", 0.9), hit("22", 0.8)));
@@ -364,7 +369,7 @@ class RecallServiceTest {
         // rerank 降级（applied=false，order 原序）→ 命中保持检索原序、rerankScore=null
         retrievalProperties.getRerank().setEnabled(true);
         when(rerankService.isEnabled()).thenReturn(true);
-        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new RerankService.RerankResult(List.of(0, 1), null, false));
 
         stubSearch(List.of(hit("11", 0.9), hit("22", 0.8)));
@@ -388,7 +393,7 @@ class RecallServiceTest {
                 .thenReturn(List.of(
                         new HybridRetrievalService.HybridHit(1L, 0.03, 0.9, "hybrid"),
                         new HybridRetrievalService.HybridHit(3L, 0.02, null, "bm25")));
-        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new RerankService.RerankResult(List.of(1, 0), List.of(4.0, 2.0), true));
         stubDbRows(1L, 3L);
 
@@ -449,7 +454,7 @@ class RecallServiceTest {
                 .isEqualTo(5);
         // 熔断时不再发起 rerank 调用（rerankActive=false 分支）
         org.mockito.Mockito.verify(rerankService, org.mockito.Mockito.never())
-                .rerank(anyString(), org.mockito.ArgumentMatchers.anyList());
+                .rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any());
         assertThat(result.hits()).extracting(RecallResult.Hit::rerankScore).containsOnlyNulls();
     }
 
@@ -475,7 +480,7 @@ class RecallServiceTest {
     void rerankTruncatesToTopN() {
         retrievalProperties.getRerank().setEnabled(true);
         when(rerankService.isEnabled()).thenReturn(true);
-        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new RerankService.RerankResult(List.of(2, 1, 0), List.of(3.0, 2.0, 1.0), true));
         stubSearch(List.of(hit("11", 0.9), hit("22", 0.8), hit("33", 0.7)));
         stubDbRows(11L, 22L, 33L);
@@ -495,7 +500,7 @@ class RecallServiceTest {
         retrievalProperties.getRerank().setEnabled(true);
         retrievalProperties.getRerank().setCharBudget(1);
         when(rerankService.isEnabled()).thenReturn(true);
-        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new RerankService.RerankResult(List.of(1, 0, 2, 3, 4),
                         List.of(3.0, 1.0, 0.9, 0.8, 0.7), true));
 
@@ -507,7 +512,7 @@ class RecallServiceTest {
         RecallResult result = service.recall(KB_ID, "问题", null, null);
 
         ArgumentCaptor<List<String>> docsCaptor = ArgumentCaptor.forClass(List.class);
-        verify(rerankService).rerank(anyString(), docsCaptor.capture());
+        verify(rerankService).rerank(anyString(), docsCaptor.capture(), org.mockito.ArgumentMatchers.any());
         assertThat(docsCaptor.getValue())
                 .as("池内全部候选都参与打分（不再按 char-budget 冻结尾部）")
                 .hasSize(5);
@@ -525,7 +530,7 @@ class RecallServiceTest {
         retrievalProperties.getRerank().setEnabled(true);
         retrievalProperties.getRerank().setMaxRerankCandidates(2);
         when(rerankService.isEnabled()).thenReturn(true);
-        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList()))
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new RerankService.RerankResult(List.of(1, 0), List.of(3.0, 1.0), true));
 
         stubSearch(List.of(hit("11", 0.9), hit("12", 0.8), hit("13", 0.7),
@@ -535,7 +540,7 @@ class RecallServiceTest {
         RecallResult result = service.recall(KB_ID, "问题", null, null);
 
         ArgumentCaptor<List<String>> docsCaptor = ArgumentCaptor.forClass(List.class);
-        verify(rerankService).rerank(anyString(), docsCaptor.capture());
+        verify(rerankService).rerank(anyString(), docsCaptor.capture(), org.mockito.ArgumentMatchers.any());
         assertThat(docsCaptor.getValue()).hasSize(2);
         assertThat(result.tailTruncated()).isEqualTo(3);
         assertThat(result.hits()).extracting(RecallResult.Hit::chunkId)

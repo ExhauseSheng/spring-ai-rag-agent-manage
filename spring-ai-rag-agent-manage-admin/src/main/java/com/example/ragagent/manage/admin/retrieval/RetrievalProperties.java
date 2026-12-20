@@ -54,6 +54,14 @@ public class RetrievalProperties {
     private String analyzer = "chinese";
 
     /**
+     * 混合检索的最小片段数（库体检，P1.2-S45）：低于该值不允许为库选择 hybrid（含表格预设）。
+     * 启发式：BM25 需要一定语料量才有统计意义，不是实测结论。
+     */
+    private int hybridMinChunks = 50;
+    /** 混合检索片段数低于该值时给出黄色警告（允许但提示效果可能不稳定）。 */
+    private int hybridWarnChunks = 200;
+
+    /**
      * 每路 top1 保席位（P1.1-S10）：dense 与 BM25 各自第 1 名无条件进入最终前 2 位。
      * 目的：规避 RRF「双列表尾部共现压过单侧夺冠」的位置偏差（P02：BM25 单侧命中挤掉
      * dense 单侧 rank5 真答案）。关闭时与旧融合结果逐元素一致。
@@ -84,6 +92,10 @@ public class RetrievalProperties {
     public void setCandidateFactor(int candidateFactor) { this.candidateFactor = candidateFactor; }
     public String getAnalyzer() { return analyzer; }
     public void setAnalyzer(String analyzer) { this.analyzer = analyzer; }
+    public int getHybridMinChunks() { return hybridMinChunks; }
+    public void setHybridMinChunks(int hybridMinChunks) { this.hybridMinChunks = hybridMinChunks; }
+    public int getHybridWarnChunks() { return hybridWarnChunks; }
+    public void setHybridWarnChunks(int hybridWarnChunks) { this.hybridWarnChunks = hybridWarnChunks; }
     public Rerank getRerank() { return rerank; }
     public void setRerank(Rerank rerank) { this.rerank = rerank; }
     public QueryRewrite getQueryRewrite() { return queryRewrite; }

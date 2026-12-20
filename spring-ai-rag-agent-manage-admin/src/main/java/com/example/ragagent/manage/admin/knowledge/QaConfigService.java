@@ -13,6 +13,8 @@ import com.example.ragagent.manage.admin.common.BizException;
 import com.example.ragagent.manage.admin.knowledge.dto.QaConfigUpdateRequest;
 import com.example.ragagent.manage.admin.knowledge.dto.QaConfigView;
 import com.example.ragagent.manage.admin.knowledge.entity.KbQaConfig;
+import com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver;
+import com.example.ragagent.manage.admin.retrieval.RetrievalProperties;
 import com.example.ragagent.manage.admin.user.entity.SysUser;
 import com.example.ragagent.manage.admin.user.UserMapper;
 
@@ -48,13 +50,16 @@ public class QaConfigService {
     private final KnowledgeBaseMapper kbMapper;
     private final UserMapper userMapper;
     private final JdbcTemplate jdbc;
+    private final RetrievalPolicyResolver policyResolver;
 
     public QaConfigService(KbQaConfigMapper configMapper, KnowledgeBaseMapper kbMapper,
-                           UserMapper userMapper, JdbcTemplate jdbc) {
+                           UserMapper userMapper, JdbcTemplate jdbc,
+                           RetrievalPolicyResolver policyResolver) {
         this.configMapper = configMapper;
         this.kbMapper = kbMapper;
         this.userMapper = userMapper;
         this.jdbc = jdbc;
+        this.policyResolver = policyResolver;
     }
 
     /** 生效参数快照（召回测试/问答共用；无配置行回落内置默认）。 */
@@ -91,7 +96,7 @@ public class QaConfigService {
 
     /** 问答编排用全量生效快照（无配置行回落默认；拒答开关恒定 true——P0 强制开）。 */
     public Full effectiveFull(Long kbId) {
-        QaConfigView view = view(configMapper.selectById(kbId));
+        QaConfigView view = basicView(configMapper.selectById(kbId));
         return new Full(view.systemPrompt(), view.topN(), view.threshold(),
                 view.citationEnabled(), view.refusalEnabled());
     }
@@ -109,8 +114,47 @@ public class QaConfigService {
         }
         validate(req);
 
+        // S45：预设展开成显式值（库里不存 doc/table 字样）；custom/空 → 使用显式字段
+        String requestedMode = normalizeMode(req.retrievalMode());
+        Boolean requestedRerank = req.rerankEnabled();
+        boolean clearPolicy = false;
+        String preset = req.preset() == null ? null : req.preset().trim().toLowerCase(java.util.Locale.ROOT);
+        if (preset != null && !preset.isEmpty()) {
+            switch (preset) {
+                case "doc" -> {
+                    requestedMode = "vector";
+                    requestedRerank = Boolean.TRUE;
+                }
+                case "table" -> {
+                    requestedMode = "hybrid";
+                    requestedRerank = Boolean.FALSE;
+                }
+                case "custom" -> {
+                    // 两项各自可选（null=不修改/跟随全局）
+                }
+                case "inherit" -> {
+                    // 恢复“跟随全局”：显式清空两列（NULL 语义）
+                    requestedMode = null;
+                    requestedRerank = null;
+                    clearPolicy = true;
+                }
+                default -> throw new BizException(400, "预设仅支持 doc / table / custom / inherit");
+            }
+        }
+
         KbQaConfig row = configMapper.selectById(kbId);
         boolean created = row == null;
+        // 库体检：只在“会改变 mode”的写入（新建 / retrieval_mode 值变化）且目标为 hybrid 时拦截
+        boolean modeChanged = requestedMode != null
+                && (created || !requestedMode.equals(normalizeMode(row.getRetrievalMode())));
+        if (modeChanged && "hybrid".equals(requestedMode)) {
+            int chunks = chunkCount(kbId);
+            int min = policyResolver.getProps().getHybridMinChunks();
+            if (chunks < min) {
+                throw new BizException(400, "该知识库仅 " + chunks + " 个片段，混合检索需要至少 "
+                        + min + " 个，建议用文档型");
+            }
+        }
         if (created) {
             row = new KbQaConfig();
             row.setKbId(kbId);
@@ -124,19 +168,50 @@ public class QaConfigService {
         } else if (created) {
             row.setCitationEnabled(1); // 默认开
         }
+        if (clearPolicy) {
+            row.setRetrievalMode(null);
+            row.setRerankEnabled(null);
+        } else {
+            if (requestedMode != null) {
+                row.setRetrievalMode(requestedMode);
+            }
+            if (requestedRerank != null) {
+                row.setRerankEnabled(requestedRerank ? 1 : 0);
+            }
+        }
         row.setUpdatedBy(currentUid());
         if (created) {
             configMapper.insert(row);
         } else {
             configMapper.updateById(row);
         }
-        log.info("问答配置保存 kbId={} topN={} threshold={} citation={}（{}）",
+        log.info("问答配置保存 kbId={} topN={} threshold={} citation={} retrievalMode={} rerank={}（{}）",
                 kbId, row.getTopN(), row.getSimilarityThreshold(), row.getCitationEnabled(),
-                created ? "新建" : "更新");
+                row.getRetrievalMode(), row.getRerankEnabled(), created ? "新建" : "更新");
         return view(configMapper.selectById(kbId));
     }
 
     // ===== 内部 =====
+
+    /** 规范化检索方式；非法值直接 400（不写库）。 */
+    private static String normalizeMode(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String mode = value.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!"vector".equals(mode) && !"hybrid".equals(mode)) {
+            throw new BizException(400, "检索方式仅支持 vector / hybrid");
+        }
+        return mode;
+    }
+
+    /** 该库片段数（库体检口径：document_chunk join document by kb_id）。 */
+    private int chunkCount(Long kbId) {
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM document_chunk c JOIN document d ON d.id = c.doc_id WHERE d.kb_id = ?",
+                Integer.class, kbId);
+        return n == null ? 0 : n;
+    }
 
     /** 越界校验（与召回测试临时参数同源口径；Service 是最终边界，全部规则在此兜底）。 */
     private void validate(QaConfigUpdateRequest req) {
@@ -162,10 +237,48 @@ public class QaConfigService {
         }
     }
 
+    /** 读接口出参（含库体检：片段数与 warning；每次 GET 一次 COUNT，可接受）。 */
     private QaConfigView view(KbQaConfig row) {
+        Long kbId = row == null ? null : row.getKbId();
+        int chunks = kbId == null ? 0 : chunkCount(kbId);
+        return buildView(row, chunks);
+    }
+
+    /** 内部快照（问答/召回用，不做片段计数，避免每轮问答多一次 COUNT）。 */
+    private QaConfigView basicView(KbQaConfig row) {
+        return buildView(row, 0);
+    }
+
+    private QaConfigView buildView(KbQaConfig row, int chunks) {
+        RetrievalPolicyResolver.Policy eff = RetrievalPolicyResolver.from(row, policyResolver.getProps());
+        String explicitMode = row == null ? null : row.getRetrievalMode();
+        Boolean explicitRerank = row == null || row.getRerankEnabled() == null
+                ? null : row.getRerankEnabled() == 1;
+        // 预设只按“显式两列”反推（P2）：若用生效值反推，只在 rerank 一列显式、mode 仍 NULL 时
+        // 会被误显示成 doc/table，用户直接保存就把 mode 悄悄固化成全局值、不再跟随全局。
+        String preset;
+        if (explicitMode == null && explicitRerank == null) {
+            preset = "inherit";
+        } else if ("vector".equalsIgnoreCase(explicitMode) && Boolean.TRUE.equals(explicitRerank)) {
+            preset = "doc";
+        } else if ("hybrid".equalsIgnoreCase(explicitMode) && Boolean.FALSE.equals(explicitRerank)) {
+            preset = "table";
+        } else {
+            preset = "custom";
+        }
+        int min = policyResolver.getProps().getHybridMinChunks();
+        int warn = policyResolver.getProps().getHybridWarnChunks();
+        String warning = null;
+        if (eff.mode() == RetrievalProperties.Mode.HYBRID && chunks > 0 && chunks < warn) {
+            warning = chunks < min
+                    ? "该知识库仅 " + chunks + " 个片段，混合检索需要至少 " + min + " 个，建议用文档型"
+                    : "片段较少（" + chunks + " 个），混合检索效果可能不稳定";
+        }
         if (row == null) {
             return new QaConfigView(DEFAULT_SYSTEM_PROMPT, DEFAULT_TOP_N, DEFAULT_THRESHOLD,
-                    true, true, DEFAULT_SYSTEM_PROMPT);
+                    true, true, DEFAULT_SYSTEM_PROMPT,
+                    null, null, preset, eff.mode().name().toLowerCase(java.util.Locale.ROOT),
+                    eff.rerankEnabled(), chunks, min, warn, warning);
         }
         return new QaConfigView(
                 row.getSystemPrompt(),
@@ -173,7 +286,10 @@ public class QaConfigService {
                 row.getSimilarityThreshold().doubleValue(),
                 row.getCitationEnabled() != null && row.getCitationEnabled() == 1,
                 row.getRefusalEnabled() == null || row.getRefusalEnabled() == 1,
-                DEFAULT_SYSTEM_PROMPT);
+                DEFAULT_SYSTEM_PROMPT,
+                explicitMode, explicitRerank, preset,
+                eff.mode().name().toLowerCase(java.util.Locale.ROOT), eff.rerankEnabled(),
+                chunks, min, warn, warning);
     }
 
     /** 可见性（与文档/召回接口同语义）。 */

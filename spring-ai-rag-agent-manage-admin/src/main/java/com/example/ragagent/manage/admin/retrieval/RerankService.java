@@ -59,13 +59,24 @@ public class RerankService {
         return circuitOpenUntil.get() > System.currentTimeMillis();
     }
 
+    /** 保留原入口：行为完全等价于使用全局 {@code props.rerank.enabled}。 */
     public RerankResult rerank(String query, List<String> documents) {
+        return rerank(query, documents, null);
+    }
+
+    /**
+     * 带启用覆盖的入口（P1.2-S45）：{@code enabledOverride == null} 时与全局配置分支
+     * 逐项一致（原方法委托到这里）；非 null 时按知识库策略决定是否真正调用 sidecar。
+     * 熔断/空输入/降级语义保持不变。
+     */
+    public RerankResult rerank(String query, List<String> documents, Boolean enabledOverride) {
         List<Integer> identity = identityOrder(documents.size());
         if (documents.isEmpty()) {
             return new RerankResult(identity, null, false);
         }
         RetrievalProperties.Rerank cfg = props.getRerank();
-        if (!cfg.isEnabled()) {
+        boolean enabled = enabledOverride != null ? enabledOverride : cfg.isEnabled();
+        if (!enabled) {
             return new RerankResult(identity, null, false);
         }
         long now = System.currentTimeMillis();
