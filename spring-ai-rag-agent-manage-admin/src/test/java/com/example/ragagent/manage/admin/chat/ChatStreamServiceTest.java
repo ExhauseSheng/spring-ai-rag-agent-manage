@@ -322,6 +322,59 @@ class ChatStreamServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void streamTokenSplitPerCharacterNeverLeaks() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        when(qaUsageService.extract(any())).thenReturn(
+                new QaUsageService.UsageSnapshot(1000, 10, 1010, 0, 0, "deepseek-flash"));
+        when(qaUsageService.recordWithId(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(0, 1000, new BigDecimal("0.00005000"), "OFFPEAK"), 7L));
+        String full = "正常回答：" + RefusalSignal.TOKEN;
+        java.util.List<ChatClientResponse> chunks = new java.util.ArrayList<>();
+        for (int i = 0; i < full.length(); i++) {
+            chunks.add(response(full.substring(i, i + 1), 1000, 1, 0L));
+        }
+        doReturn(Flux.fromIterable(chunks)).when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "制度问题", sink);
+
+        String all = sink.payloads.stream().map(String::valueOf)
+                .collect(java.util.stream.Collectors.joining());
+        assertThat(all).doesNotContain(RefusalSignal.TOKEN).doesNotContain("<<KB_NO_ANSWER");
+        String streamed = sink.payloads.stream()
+                .filter(p -> p instanceof java.util.Map<?, ?> m && m.containsKey("content"))
+                .map(p -> String.valueOf(((java.util.Map<?, ?>) p).get("content")))
+                .collect(java.util.stream.Collectors.joining());
+        assertThat(streamed).contains("正常回答：").contains(ChatService.REFUSAL_ANSWER);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void streamTextContainingLoneLessThanIsFullyDelivered() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        when(qaUsageService.extract(any())).thenReturn(
+                new QaUsageService.UsageSnapshot(1000, 10, 1010, 0, 0, "deepseek-flash"));
+        when(qaUsageService.recordWithId(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(0, 1000, new BigDecimal("0.00005000"), "OFFPEAK"), 8L));
+        doReturn(Flux.just(response("比较时 a <", 1000, 5, 0L), response(" b 成立", 1000, 10, 0L)))
+                .when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "制度问题", sink);
+
+        String streamed = sink.payloads.stream()
+                .filter(p -> p instanceof java.util.Map<?, ?> m && m.containsKey("content"))
+                .map(p -> String.valueOf(((java.util.Map<?, ?>) p).get("content")))
+                .collect(java.util.stream.Collectors.joining());
+        assertThat(streamed).isEqualTo("比较时 a < b 成立");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void refusalPathSendsMetaDeltaDoneWithoutCallingModel() {
         when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
         stubRecall(List.of());

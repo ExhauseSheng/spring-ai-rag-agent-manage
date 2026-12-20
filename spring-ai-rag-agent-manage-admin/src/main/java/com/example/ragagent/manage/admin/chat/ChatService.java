@@ -220,9 +220,9 @@ public class ChatService {
                     subscription[0].dispose();
                 }
                 log.info("流式问答客户端断开，取消上游订阅 kbId={} sessionId={}", kbId, sessionId);
-                // S42：取消也要把“按需缓冲”的余量发出去（send 失败由 sink 自行吞掉）
+                // S42：取消也要把余量发出去（send 失败由 sink 自行吞掉；半截 token 前缀丢弃）
                 if ("normal".equals(answerMode.get())) {
-                    emitNormalSuffix(answer.toString(), sentRaw, sink);
+                    flushRest(answer.toString(), sentRaw, sink);
                 }
                 attachUsage(recall, recordUsage(uid, kbId, sessionId, usageRef.get(),
                         answer.toString(), System.currentTimeMillis() - startMs, true, recorded));
@@ -303,8 +303,8 @@ public class ChatService {
                                 // 缓冲期未向前端发过任何 delta；补发一次标准话术
                                 sink.send("delta", Map.of("content", REFUSAL_ANSWER));
                             } else if ("normal".equals(answerMode.get())) {
-                                // 发完“按需缓冲”的余量（正常文本正常情况下不会有余量）
-                                emitNormalSuffix(answer.toString(), sentRaw, sink);
+                                // 流结束：余量无条件下发（只丢弃半截 token 前缀）
+                                flushRest(answer.toString(), sentRaw, sink);
                             } else if ("undecided".equals(answerMode.get()) && !safeAnswer.isEmpty()) {
                                 // 修复（S42 复核）：undecided 只缓冲未发送时（模型只输出
                                 // “知识库中未找到相关内容”少了句号 → 非全等、非 token），
@@ -433,18 +433,11 @@ public class ChatService {
         return m;
     }
 
-    /**
-     * normal 模式“按需缓冲”增量发送（S42 复核拍板方案）：
-     * 只有累计文本末尾出现 {@code '<'} 且尚未出现配对的 {@code '>'}（可能是半个 RareToken）时，
-     * 才从该 {@code '<'} 起缓冲；否则整段立即下发——**普通文本零延迟**，短答案/取消不丢内容。
-     * token 完整时会先 sanitize 再发，不会泄漏给前端。
-     */
+    /** normal 模式按需缓冲：只压住“尚未收全的 token 前缀”，其余整段立即下发。 */
     private static void emitNormalSuffix(String acc, java.util.concurrent.atomic.AtomicInteger sentRaw,
                                          ChatStreamSink sink) {
-        int lt = acc.lastIndexOf('<');
-        int gt = lt >= 0 ? acc.indexOf('>', lt) : -1;
-        int safeCut = (lt >= 0 && gt < 0) ? lt : acc.length();
         int from = sentRaw.get();
+        int safeCut = incompleteTokenPrefixIndex(acc, from);
         if (safeCut <= from) {
             return;
         }
@@ -453,6 +446,46 @@ public class ChatService {
         if (!chunk.isEmpty()) {
             sink.send("delta", Map.of("content", chunk));
         }
+    }
+
+    /**
+     * 流结束 / 取消：余量**无条件**下发（不丢字）；若余量末尾是半截 token 前缀则丢弃它，
+     * 绝不让前端看到 token 碎片。
+     */
+    private static void flushRest(String acc, java.util.concurrent.atomic.AtomicInteger sentRaw,
+                                  ChatStreamSink sink) {
+        int from = sentRaw.get();
+        if (from >= acc.length()) {
+            return;
+        }
+        String rest = acc.substring(from);
+        int cut = incompleteTokenPrefixIndex(rest, 0);
+        if (cut >= 0 && cut < rest.length()) {
+            rest = rest.substring(0, cut);
+        }
+        sentRaw.set(acc.length());
+        if (!rest.isEmpty()) {
+            sink.send("delta", Map.of("content", RefusalSignal.sanitize(rest)));
+        }
+    }
+
+    /**
+     * 返回“未收全的 token 前缀”的起始下标（没有则返回 {@code text.length()}）。
+     * 判定用 {@code TOKEN.startsWith(tail)} 且 tail 更短；从 {@code from} 起**正序**扫描——
+     * 反向 lastIndexOf 会在 {@code <<} 收全第一个 '<' 时把第一个 '<' 提前放行，造成泄漏。
+     */
+    private static int incompleteTokenPrefixIndex(String text, int from) {
+        int start = Math.max(from, text.length() - RefusalSignal.TOKEN.length() + 1);
+        for (int i = start; i < text.length(); i++) {
+            if (text.charAt(i) != '<') {
+                continue;
+            }
+            String tail = text.substring(i);
+            if (tail.length() < RefusalSignal.TOKEN.length() && RefusalSignal.TOKEN.startsWith(tail)) {
+                return i;
+            }
+        }
+        return text.length();
     }
 
     /**
