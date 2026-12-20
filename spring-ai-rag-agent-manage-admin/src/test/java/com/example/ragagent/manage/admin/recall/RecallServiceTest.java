@@ -285,6 +285,23 @@ class RecallServiceTest {
     }
 
     @Test
+    void hybridHitExposesRawBm25ScoreOnResult() {
+        retrievalProperties.setMode(RetrievalProperties.Mode.HYBRID);
+        when(hybridRetrievalService.search(org.mockito.ArgumentMatchers.eq(KB_ID),
+                anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyDouble()))
+                .thenReturn(List.of(
+                        new HybridRetrievalService.HybridHit(1L, 0.032, 0.9, 22.5, "hybrid"),
+                        new HybridRetrievalService.HybridHit(3L, 0.016, null, 12.25, "bm25")));
+        stubDbRows(1L, 3L);
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        assertThat(result.hits().get(0).bm25Score()).isEqualTo(22.5);
+        assertThat(result.hits().get(1).bm25Score()).isEqualTo(12.25);
+    }
+
+    @Test
     void hybridFailureFallsBackToVectorPathWithoutError() {
         retrievalProperties.setMode(RetrievalProperties.Mode.HYBRID);
         when(hybridRetrievalService.search(org.mockito.ArgumentMatchers.eq(KB_ID),

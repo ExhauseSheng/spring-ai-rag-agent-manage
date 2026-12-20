@@ -24,6 +24,20 @@ class HybridRetrievalServiceTest {
     }
 
     @Test
+    void fuseKeepsRawBm25ScoreForObservability() {
+        // S42：融合/排序口径不变，只额外透传 raw BM25 分（诊断用，前端 bm25 列）
+        List<HybridRetrievalService.HybridHit> hits = HybridRetrievalService.fuse(
+                List.of(), List.of(c(1, 12.5), c(2, 8.25)), 5, K);
+
+        assertThat(hits).extracting(HybridRetrievalService.HybridHit::chunkId)
+                .containsExactly(1L, 2L);
+        assertThat(hits.get(0).bm25Score()).isEqualTo(12.5);
+        assertThat(hits.get(1).bm25Score()).isEqualTo(8.25);
+        assertThat(hits.get(0).denseScore()).isNull();
+        assertThat(hits.get(0).source()).isEqualTo("bm25");
+    }
+
+    @Test
     void searchThrowsExplicitV2NotReadyWhenIndexNotReady() {
         // RV-002：v2 未就绪时不能静默返回空/半成品，必须抛带「v2 未就绪」的明确异常，
         // 由 RecallService 既有 catch 降级纯向量（WARN 带原因）。

@@ -130,12 +130,15 @@ public class ChatService {
             throw new BizException(502, "对话模型暂时不可用，请稍后重试");
         }
         String answer = extractText(response);
-        String safeAnswer = answer == null ? "" : answer;
-        log.info("问答完成 kbId={} sessionId={} 答案长度={} 引用开关={}",
-                kbId, sessionId, safeAnswer.length(), cfg.citationEnabled());
+        String rawAnswer = answer == null ? "" : answer;
+        // P1.2-S42 生成层拒答：模型只输出 RareToken 时映射为标准话术（trim 后全等，非 contains）
+        boolean generatedRefusal = RefusalSignal.isRefusal(rawAnswer);
+        String safeAnswer = generatedRefusal ? REFUSAL_ANSWER : RefusalSignal.sanitize(rawAnswer);
+        log.info("问答完成 kbId={} sessionId={} 答案长度={} 引用开关={} 生成层拒答={}",
+                kbId, sessionId, safeAnswer.length(), cfg.citationEnabled(), generatedRefusal);
 
-        // ④ 引用抽取（开关关 → 空列表；答案文本中的编号标记保留）
-        List<ChatAnswer.Citation> citations = cfg.citationEnabled()
+        // ④ 引用抽取（开关关 → 空列表；答案文本中的编号标记保留）；生成层拒答不保留引用
+        List<ChatAnswer.Citation> citations = !generatedRefusal && cfg.citationEnabled()
                 ? extractCitations(safeAnswer, hits)
                 : List.of();
         // ⑤ token 用量记录（G11b；非流式同样记一条）
@@ -143,7 +146,10 @@ public class ChatService {
                 qaUsageService.extract(response), safeAnswer,
                 System.currentTimeMillis() - startMs, false);
         attachUsage(recall, usageRecord);
-        return new ChatAnswer(safeAnswer, citations, false, sessionId, recall.traceId());
+        if (generatedRefusal) {
+            log.info("生成层拒答：资料不足，返回固定话术 kbId={} sessionId={}", kbId, sessionId);
+        }
+        return new ChatAnswer(safeAnswer, citations, generatedRefusal, sessionId, recall.traceId());
     }
 
     /**
@@ -202,6 +208,10 @@ public class ChatService {
         AtomicReference<QaUsageService.UsageSnapshot> usageRef = new AtomicReference<>();
         AtomicBoolean terminal = new AtomicBoolean(false);
         AtomicBoolean recorded = new AtomicBoolean(false);
+        // P1.2-S42 流式生成层拒答：undecided 时缓冲开头，判定为 token 后不再向前端发原文
+        AtomicReference<String> answerMode = new AtomicReference<>("undecided");
+        // normal 模式已发送的原始字符数（按 answer 累计文本计；用于“按需缓冲”增量下发）
+        java.util.concurrent.atomic.AtomicInteger sentRaw = new java.util.concurrent.atomic.AtomicInteger(0);
         Disposable[] subscription = new Disposable[1];
 
         Runnable cancelHandler = () -> {
@@ -210,6 +220,10 @@ public class ChatService {
                     subscription[0].dispose();
                 }
                 log.info("流式问答客户端断开，取消上游订阅 kbId={} sessionId={}", kbId, sessionId);
+                // S42：取消也要把“按需缓冲”的余量发出去（send 失败由 sink 自行吞掉）
+                if ("normal".equals(answerMode.get())) {
+                    emitNormalSuffix(answer.toString(), sentRaw, sink);
+                }
                 attachUsage(recall, recordUsage(uid, kbId, sessionId, usageRef.get(),
                         answer.toString(), System.currentTimeMillis() - startMs, true, recorded));
             }
@@ -232,10 +246,34 @@ public class ChatService {
                             usageRef.set(snap);
                         }
                         String delta = extractText(resp);
-                        if (delta != null && !delta.isEmpty()) {
-                            answer.append(delta);
-                            sink.send("delta", Map.of("content", delta));
+                        if (delta == null || delta.isEmpty()) {
+                            return;
                         }
+                        answer.append(delta);
+                        String mode = answerMode.get();
+                        if ("refusal".equals(mode)) {
+                            return; // 已判定为拒答：不再向前端输出模型原文
+                        }
+                        String sofar = answer.toString();
+                        if ("normal".equals(mode)) {
+                            emitNormalSuffix(sofar, sentRaw, sink);
+                            return;
+                        }
+                        // undecided：开头可能是 token 前缀，也可能直接是标准话术 → 先缓冲
+                        String trimmed = sofar.trim();
+                        boolean tokenPrefix = trimmed.length() < RefusalSignal.TOKEN.length()
+                                && RefusalSignal.TOKEN.startsWith(trimmed);
+                        boolean phrasePrefix = trimmed.length() < REFUSAL_ANSWER.length()
+                                && REFUSAL_ANSWER.startsWith(trimmed);
+                        if (tokenPrefix || phrasePrefix) {
+                            return; // 继续缓冲
+                        }
+                        if (RefusalSignal.isRefusal(sofar)) {
+                            answerMode.set("refusal");
+                            return;
+                        }
+                        answerMode.set("normal");
+                        emitNormalSuffix(sofar, sentRaw, sink);
                     },
                     err -> {
                         if (terminal.compareAndSet(false, true)) {
@@ -248,8 +286,10 @@ public class ChatService {
                     },
                     () -> {
                         if (terminal.compareAndSet(false, true)) {
-                            String safeAnswer = answer.toString();
-                            List<ChatAnswer.Citation> citations = cfg.citationEnabled()
+                            boolean generatedRefusal = RefusalSignal.isRefusal(answer.toString());
+                            String safeAnswer = generatedRefusal ? REFUSAL_ANSWER
+                                    : RefusalSignal.sanitize(answer.toString());
+                            List<ChatAnswer.Citation> citations = !generatedRefusal && cfg.citationEnabled()
                                     ? extractCitations(safeAnswer, hits)
                                     : List.of();
                             QaUsageService.UsageSnapshot snap = usageRef.get();
@@ -257,12 +297,24 @@ public class ChatService {
                                     snap, safeAnswer, System.currentTimeMillis() - startMs, false, recorded);
                             attachUsage(recall, usageRecord);
                             QaUsageService.Cost cost = usageRecord == null ? null : usageRecord.cost();
-                            log.info("流式问答完成 kbId={} sessionId={} 答案长度={}",
-                                    kbId, sessionId, safeAnswer.length());
+                            log.info("流式问答完成 kbId={} sessionId={} 答案长度={} 生成层拒答={}",
+                                    kbId, sessionId, safeAnswer.length(), generatedRefusal);
+                            if (generatedRefusal) {
+                                // 缓冲期未向前端发过任何 delta；补发一次标准话术
+                                sink.send("delta", Map.of("content", REFUSAL_ANSWER));
+                            } else if ("normal".equals(answerMode.get())) {
+                                // 发完“按需缓冲”的余量（正常文本正常情况下不会有余量）
+                                emitNormalSuffix(answer.toString(), sentRaw, sink);
+                            } else if ("undecided".equals(answerMode.get()) && !safeAnswer.isEmpty()) {
+                                // 修复（S42 复核）：undecided 只缓冲未发送时（模型只输出
+                                // “知识库中未找到相关内容”少了句号 → 非全等、非 token），
+                                // 流结束必须把缓冲内容补发，否则前端是空气泡。
+                                sink.send("delta", Map.of("content", safeAnswer));
+                            }
 
                             Map<String, Object> done = new LinkedHashMap<>();
                             done.put("citations", citations);
-                            done.put("refusal", false);
+                            done.put("refusal", generatedRefusal);
                             done.put("traceId", recall.traceId());
                             done.put("messageKey", chatSessionService.lastAssistantMessageKey(sessionId));
                             done.put("usage", usageSummary(snap, cost));
@@ -382,6 +434,28 @@ public class ChatService {
     }
 
     /**
+     * normal 模式“按需缓冲”增量发送（S42 复核拍板方案）：
+     * 只有累计文本末尾出现 {@code '<'} 且尚未出现配对的 {@code '>'}（可能是半个 RareToken）时，
+     * 才从该 {@code '<'} 起缓冲；否则整段立即下发——**普通文本零延迟**，短答案/取消不丢内容。
+     * token 完整时会先 sanitize 再发，不会泄漏给前端。
+     */
+    private static void emitNormalSuffix(String acc, java.util.concurrent.atomic.AtomicInteger sentRaw,
+                                         ChatStreamSink sink) {
+        int lt = acc.lastIndexOf('<');
+        int gt = lt >= 0 ? acc.indexOf('>', lt) : -1;
+        int safeCut = (lt >= 0 && gt < 0) ? lt : acc.length();
+        int from = sentRaw.get();
+        if (safeCut <= from) {
+            return;
+        }
+        String chunk = RefusalSignal.sanitize(acc.substring(from, safeCut));
+        sentRaw.set(safeCut);
+        if (!chunk.isEmpty()) {
+            sink.send("delta", Map.of("content", chunk));
+        }
+    }
+
+    /**
      * 系统提示词 + 编号资料块（[n] 与本次召回排名一一对应，供答案引用）。
      * 资料放 system 而非 user：避免注入块被 Session 顾问当作"用户消息"落库（M4-002）。
      */
@@ -395,6 +469,8 @@ public class ChatService {
         }
         sb.append("仅依据以上资料回答，并在关键结论后使用 [编号] 标注引用出处；")
                 .append("资料不足以回答时直接说明。");
+        // P1.2-S42：生成层拒答指令（先核对资料，再决定是否输出 RareToken）
+        sb.append(RefusalSignal.INSTRUCTION);
         return sb.toString();
     }
 

@@ -86,3 +86,10 @@
 4. **paddle-gpu 依赖链**：pip 解析/下载极慢，最终用「先下 wheel → `--no-deps` 安装 → 从 CPU venv 复制其余依赖」完成；这是部署复杂度，不建议进默认链路。
 5. **cudnn 版本**：Paddle 期望 9.9、借用 torch 的 9.1，存在版本告警；正式部署应显式安装匹配的 cuDNN。
 6. 未 commit/push；`serve_rerank.py` 的 `--device/--dtype` 默认仍是 **cpu/fp32**；`application.yml` 未改；线上库跑前后 `flyway MAX=7 / 12 表 / 645 chunk` 未变；8088/5173 未碰。
+## 追加（P1.2-S42）：Windows 上 `localhost` 的 IPv6 回退代价
+
+- 同一 sidecar、同一请求（20 文档×500 字，GPU fp16）：
+  - 客户端 `http://localhost:8010/rerank` → **2174–2276ms/次**（稳定复现）
+  - 客户端 `http://127.0.0.1:8010/rerank` → **47–53ms/次**（预热后）
+  - 服务端自身计时 `score=50–206ms`（tokenize 2–3ms / H2D <4ms / forward 42–50ms）
+- 结论：Windows 的 `localhost` 会先试 `::1` 再回退 IPv4，**每次请求约 +2.2s**。生产/评测配置必须写 `127.0.0.1`；仓库 `application.yml` 的 rerank `endpoint` 已改为 `http://127.0.0.1:8010`。

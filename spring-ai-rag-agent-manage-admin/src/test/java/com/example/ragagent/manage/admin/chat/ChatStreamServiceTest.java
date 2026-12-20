@@ -180,6 +180,7 @@ class ChatStreamServiceTest {
         FakeSink sink = new FakeSink();
         service.streamAsk(KB_ID, "制度问题", sink);
 
+        // S42 复核拍板：普通文本零延迟，逐 delta 下发（不做固定 holdback）
         assertThat(sink.events).containsExactly("meta", "delta", "delta", "done");
         assertThat(sink.completed).isTrue();
         assertThat(sink.errored).isFalse();
@@ -201,6 +202,122 @@ class ChatStreamServiceTest {
         verify(qaUsageService, times(1)).recordWithId(eq(KB_ID), eq(SESSION), eq(UID), any(),
                 anyLong(), partial.capture(), any(LocalDateTime.class));
         assertThat(partial.getValue()).isFalse();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void streamGenerationRefusalTokenBecomesStandardRefusal() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        when(qaUsageService.extract(any())).thenReturn(
+                new QaUsageService.UsageSnapshot(1000, 20, 1020, 0, 0, "deepseek-flash"));
+        when(qaUsageService.recordWithId(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(0, 1000, new BigDecimal("0.00010000"), "OFFPEAK"), 3L));
+        // token 被拆成两段 delta，验证缓冲判定
+        String t = RefusalSignal.TOKEN;
+        doReturn(Flux.just(response(t.substring(0, 8), 1000, 10, 0L),
+                        response(t.substring(8), 1000, 20, 0L)))
+                .when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "资料里没有的问题", sink);
+
+        assertThat(sink.completed).isTrue();
+        java.util.Map<String, Object> done = (java.util.Map<String, Object>) sink.payload("done");
+        assertThat(done.get("refusal")).isEqualTo(true);
+        assertThat((List<ChatAnswer.Citation>) done.get("citations")).isEmpty();
+        // 前端只看到标准话术，绝无原始 token
+        List<Object> deltas = sink.payloads.stream()
+                .filter(p -> p instanceof java.util.Map<?, ?> m && m.containsKey("content"))
+                .toList();
+        assertThat(deltas).hasSize(1);
+        assertThat(((java.util.Map<String, Object>) deltas.get(0)).get("content"))
+                .isEqualTo(ChatService.REFUSAL_ANSWER);
+        assertThat(sink.payloads.stream().map(String::valueOf).toList().toString())
+                .doesNotContain(RefusalSignal.TOKEN);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void streamModelOutputtingStandardPhraseIsMappedWithoutDuplicate() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        when(qaUsageService.extract(any())).thenReturn(
+                new QaUsageService.UsageSnapshot(1000, 20, 1020, 0, 0, "deepseek-flash"));
+        when(qaUsageService.recordWithId(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(0, 1000, new BigDecimal("0.00010000"), "OFFPEAK"), 4L));
+        String phrase = ChatService.REFUSAL_ANSWER;
+        doReturn(Flux.just(response(phrase.substring(0, 5), 1000, 10, 0L),
+                        response(phrase.substring(5), 1000, 20, 0L)))
+                .when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "资料里没有的问题", sink);
+
+        java.util.Map<String, Object> done = (java.util.Map<String, Object>) sink.payload("done");
+        assertThat(done.get("refusal")).isEqualTo(true);
+        long deltaCount = sink.events.stream().filter("delta"::equals).count();
+        // 话术只发一次（缓冲期间不发，完成时补发一次）
+        assertThat(deltaCount).isEqualTo(1);
+        java.util.Map<String, Object> delta = (java.util.Map<String, Object>) sink.payload("delta");
+        assertThat(delta.get("content")).isEqualTo(ChatService.REFUSAL_ANSWER);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void streamShortPrefixOfRefusalPhraseIsFlushedNotEmpty() {
+        // 复核必修：模型少打句号（11 字，是标准话术前缀但不全等）→ 不能吐空气泡
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        when(qaUsageService.extract(any())).thenReturn(
+                new QaUsageService.UsageSnapshot(1000, 10, 1010, 0, 0, "deepseek-flash"));
+        when(qaUsageService.recordWithId(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(0, 1000, new BigDecimal("0.00005000"), "OFFPEAK"), 5L));
+        String shortPhrase = ChatService.REFUSAL_ANSWER.substring(0, ChatService.REFUSAL_ANSWER.length() - 1);
+        doReturn(Flux.just(response(shortPhrase, 1000, 10, 0L)))
+                .when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "资料里没有的问题", sink);
+
+        String streamed = sink.payloads.stream()
+                .filter(p -> p instanceof java.util.Map<?, ?> m && m.containsKey("content"))
+                .map(p -> String.valueOf(((java.util.Map<?, ?>) p).get("content")))
+                .collect(java.util.stream.Collectors.joining());
+        assertThat(streamed).as("流结束必须补发缓冲内容，不能是空气泡").isEqualTo(shortPhrase);
+        java.util.Map<String, Object> done = (java.util.Map<String, Object>) sink.payload("done");
+        assertThat(done.get("refusal")).isEqualTo(false);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void streamTokenSplitAcrossDeltasNeverLeaks() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        when(qaUsageService.extract(any())).thenReturn(
+                new QaUsageService.UsageSnapshot(1000, 10, 1010, 0, 0, "deepseek-flash"));
+        when(qaUsageService.recordWithId(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(0, 1000, new BigDecimal("0.00005000"), "OFFPEAK"), 6L));
+        String t = RefusalSignal.TOKEN;
+        doReturn(Flux.just(response("正常回答：" + t.substring(0, 6), 1000, 5, 0L),
+                        response(t.substring(6), 1000, 10, 0L)))
+                .when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "制度问题", sink);
+
+        String all = sink.payloads.stream().map(String::valueOf)
+                .collect(java.util.stream.Collectors.joining());
+        assertThat(all).doesNotContain(t);
+        String streamed = sink.payloads.stream()
+                .filter(p -> p instanceof java.util.Map<?, ?> m && m.containsKey("content"))
+                .map(p -> String.valueOf(((java.util.Map<?, ?>) p).get("content")))
+                .collect(java.util.stream.Collectors.joining());
+        assertThat(streamed).contains("正常回答：").contains(ChatService.REFUSAL_ANSWER);
     }
 
     @Test

@@ -82,6 +82,10 @@ public class ChatClientProvider {
         this.sessionAdvisors = SessionAdvisors.builder(sessionService)
                 .compaction(trigger, strategy)
                 .asyncCompaction(true)   // 压缩不阻塞回复（A4.11）
+                // S42：生成层拒答的 RareToken 消息不进入/不落会话（避免污染上下文与回显）
+                .memory(m -> m.messageFilter(msg ->
+                        !(msg instanceof org.springframework.ai.chat.messages.AssistantMessage)
+                                || !RefusalSignal.isToken(msg.getText())))
                 .build();
         log.info("Session 顾问已装配：窗口={}轮 token预算={} 触发=轮数{}|token{}（异步压缩）",
                 WINDOW_TURNS, TOKEN_BUDGET, TURN_TRIGGER, TOKEN_BUDGET);

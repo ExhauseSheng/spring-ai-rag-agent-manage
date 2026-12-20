@@ -141,7 +141,7 @@ public class RecallService {
                     // 纯 BM25 命中无向量分，展示 RRF 融合分（小数值）——source 字段区分来源
                     double display = h.denseScore() != null ? h.denseScore() : h.fusedScore();
                     candidates.add(new Candidate(h.chunkId(), display,
-                            h.source(), h.fusedScore()));
+                            h.source(), h.fusedScore(), h.bm25Score()));
                 }
             } catch (Exception e) {
                 log.warn("hybrid 检索失败，降级纯向量 kbId={} reason={}", kbId, e.getMessage());
@@ -170,7 +170,7 @@ public class RecallService {
                     continue; // 兜底：即便存储层未应用阈值，此处也按阈值过滤
                 }
                 try {
-                    candidates.add(new Candidate(Long.valueOf(d.getId()), score, "vector", null));
+                    candidates.add(new Candidate(Long.valueOf(d.getId()), score, "vector", null, null));
                 } catch (NumberFormatException ignored) {
                     // 非本系统写入的向量 id（如历史实验集合混入）直接跳过
                 }
@@ -258,7 +258,8 @@ public class RecallService {
                     (String) row.get("content"),
                     c.source(),
                     c.fusionScore(),
-                    rerankScores.get(pos)));
+                    rerankScores.get(pos),
+                    c.bm25Score()));
         }
         log.info("召回测试 kbId={} queryTopN={} threshold={} mode={} usedHybrid={} rewritten={} candidates={} rerankedCount={} tailTruncated={} validHits={}",
                 kbId, effectiveTopN, effectiveThreshold, retrievalProperties.getMode(), usedHybrid,
@@ -297,7 +298,13 @@ public class RecallService {
     }
 
     /** 检索候选的统一中间形态（vector/hybrid 两路收敛后共用 DB 联查与排序）。 */
-    private record Candidate(long chunkId, double score, String source, Double fusionScore) {
+    private record Candidate(long chunkId, double score, String source, Double fusionScore,
+                             Double bm25Score) {
+
+        /** 兼容构造（S42 前形态）：无 raw BM25 分。 */
+        private Candidate(long chunkId, double score, String source, Double fusionScore) {
+            this(chunkId, score, source, fusionScore, null);
+        }
     }
 
     /** 批量取分段及其文档文件名（限定 kb_id：向量层已过滤，此处双保险防越库泄露）。 */

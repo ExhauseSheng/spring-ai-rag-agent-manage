@@ -48,19 +48,27 @@ public record RecallResult(int topN, double threshold, List<Hit> hits, String ef
      */
     public record Hit(int rank, double score, Long docId, String filename,
                       int chunkSeq, Long chunkId, String content,
-                      String source, Double fusionScore, Double rerankScore) {
+                      String source, Double fusionScore, Double rerankScore,
+                      Double bm25Score) {
+
+        /** 兼容构造（S42 前形态）：无 raw BM25 分。 */
+        public Hit(int rank, double score, Long docId, String filename, int chunkSeq, Long chunkId,
+                   String content, String source, Double fusionScore, Double rerankScore) {
+            this(rank, score, docId, filename, chunkSeq, chunkId, content,
+                    source, fusionScore, rerankScore, null);
+        }
 
         /** 兼容构造（G1 形态）：rerankScore=null。 */
         public Hit(int rank, double score, Long docId, String filename,
                    int chunkSeq, Long chunkId, String content,
                    String source, Double fusionScore) {
-            this(rank, score, docId, filename, chunkSeq, chunkId, content, source, fusionScore, null);
+            this(rank, score, docId, filename, chunkSeq, chunkId, content, source, fusionScore, null, null);
         }
 
         /** 兼容构造（P0 形态）：source=vector、fusionScore/rerankScore=null。 */
         public Hit(int rank, double score, Long docId, String filename,
                    int chunkSeq, Long chunkId, String content) {
-            this(rank, score, docId, filename, chunkSeq, chunkId, content, "vector", null, null);
+            this(rank, score, docId, filename, chunkSeq, chunkId, content, "vector", null, null, null);
         }
     }
 }

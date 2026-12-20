@@ -4,8 +4,12 @@ import { request } from '@/api/http'
 export interface RecallHit {
   /** 排名（1 起，过滤已删分段后连续） */
   rank: number
-  /** 相似度分数（COSINE，0~1 越高越相似） */
+  /** 相似度分数（COSINE，0~1 越高越相似；hybrid 纯 BM25 命中时为 RRF 融合分） */
   score: number
+  /** 原始 BM25 分（P1.2-S42；仅 hybrid 词法命中时有值，用于诊断，不是相似度） */
+  bm25Score?: number | null
+  /** 命中来源：vector / dense / bm25 / hybrid */
+  source?: string | null
   docId: string
   filename: string
   chunkSeq: number

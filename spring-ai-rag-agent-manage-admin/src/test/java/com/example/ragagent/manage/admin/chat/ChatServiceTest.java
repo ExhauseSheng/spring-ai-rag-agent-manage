@@ -120,6 +120,39 @@ class ChatServiceTest {
         verify(sessionService, org.mockito.Mockito.times(2)).appendMessage(eq(SESSION), any());
     }
 
+    @Test
+    void generationRefusalTokenMapsToStandardAnswerWithoutCitations() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        doReturn(response(RefusalSignal.TOKEN)).when(service)
+                .callModelResponse(eq(SESSION), anyString(), anyString());
+
+        ChatAnswer answer = service.ask(KB_ID, "资料里没有的问题");
+
+        assertThat(answer.refusal()).isTrue();
+        assertThat(answer.answer()).isEqualTo(ChatService.REFUSAL_ANSWER);
+        assertThat(answer.answer()).doesNotContain(RefusalSignal.TOKEN);
+        assertThat(answer.citations()).isEmpty();
+        // 生成层拒答仍是一次模型调用（不加调用次数）
+        verify(service, org.mockito.Mockito.times(1))
+                .callModelResponse(eq(SESSION), anyString(), anyString());
+    }
+
+    @Test
+    void normalAnswerContainingTokenAsSubstringIsNotRefused() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        doReturn(response("正常答案提到 " + RefusalSignal.TOKEN + " 但不等于它 [1]。"))
+                .when(service).callModelResponse(eq(SESSION), anyString(), anyString());
+
+        ChatAnswer answer = service.ask(KB_ID, "制度问题");
+
+        assertThat(answer.refusal()).isFalse();
+        assertThat(answer.answer()).contains("正常答案");
+        // 泄漏的 token 被替换，前端永远看不到原始标记
+        assertThat(answer.answer()).doesNotContain(RefusalSignal.TOKEN);
+    }
+
     // ===== 引用两态 =====
 
     @Test

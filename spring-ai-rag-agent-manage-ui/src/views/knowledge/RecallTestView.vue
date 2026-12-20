@@ -131,7 +131,18 @@ onMounted(async () => {
         <el-table v-else :data="result.hits" border stripe>
           <el-table-column prop="rank" label="排名" width="70" align="center" />
           <el-table-column label="相似度分数" width="110" align="center">
-            <template #default="{ row }">{{ fmtScore(row.score) }}</template>
+            <template #default="{ row }">
+              <span :title="row.source === 'bm25' ? '纯 BM25 命中：此处为 RRF 融合分，非相似度' : undefined">
+                {{ fmtScore(row.score) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="BM25 分" width="100" align="center">
+            <template #default="{ row }">
+              <span :title="'原始词法分（诊断用，不是相似度）'">
+                {{ row.bm25Score == null ? '-' : row.bm25Score.toFixed(2) }}
+              </span>
+            </template>
           </el-table-column>
           <el-table-column prop="filename" label="来源文档" min-width="160" show-overflow-tooltip />
           <el-table-column label="分段序号" width="90" align="center">

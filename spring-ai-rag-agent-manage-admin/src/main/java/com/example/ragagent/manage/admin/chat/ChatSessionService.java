@@ -139,7 +139,9 @@ public class ChatSessionService {
             } else if (m.getMessageType() == MessageType.ASSISTANT) {
                 // S24：事件 id（UUID）作为该条助手消息的稳定身份，刷新前后不变；
                 // 反馈 clientKey = m:{sessionId}#e:{eventId}，不再依赖答案正文 hash。
-                out.add(new ChatSessionView.ChatMessageView("assistant", m.getText(),
+                // S42：生成层拒答的模型原文若为 RareToken，回显时映射为标准话术（绝不漏给前端）。
+                String text = RefusalSignal.sanitize(m.getText());
+                out.add(new ChatSessionView.ChatMessageView("assistant", text,
                         "e:" + e.getId()));
             }
         }

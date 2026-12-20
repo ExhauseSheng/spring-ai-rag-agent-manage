@@ -60,7 +60,13 @@ public class HybridRetrievalService {
     }
 
     /** 单条融合命中：chunkId + 融合分 + dense 原始分（可能为 null）+ 来源标记。 */
-    public record HybridHit(long chunkId, double fusedScore, Double denseScore, String source) {
+    public record HybridHit(long chunkId, double fusedScore, Double denseScore,
+                            Double bm25Score, String source) {
+
+        /** 兼容构造（S42 前形态）：无 raw BM25 分。 */
+        public HybridHit(long chunkId, double fusedScore, Double denseScore, String source) {
+            this(chunkId, fusedScore, denseScore, null, source);
+        }
     }
 
     /** 单路原始命中（按分数降序）。 */
@@ -175,7 +181,9 @@ public class HybridRetrievalService {
         Map<Long, Double> denseScore = new LinkedHashMap<>();
         accumulate(dense, k, denseWeight, fused, denseScore);
         Map<Long, Boolean> inSparse = new LinkedHashMap<>();
-        accumulate(sparse, k, bm25Weight, fused, null);
+        Map<Long, Double> bm25Score = new LinkedHashMap<>();
+        // S42：保留 raw BM25 分（仅可观测/诊断用途；融合与排序口径不变）
+        accumulate(sparse, k, bm25Weight, fused, bm25Score);
         for (Candidate c : sparse) {
             inSparse.put(c.chunkId(), true);
         }
@@ -187,7 +195,8 @@ public class HybridRetrievalService {
             boolean hasS = inSparse.containsKey(id);
             String source = hasD && hasS ? "hybrid" : (hasD ? "dense" : "bm25");
             out.add(new HybridHit(id, e.getValue(),
-                    hasD ? denseScore.get(id) : null, source));
+                    hasD ? denseScore.get(id) : null,
+                    hasS ? bm25Score.get(id) : null, source));
         }
         out.sort(Comparator.comparingDouble(HybridHit::fusedScore).reversed());
         List<HybridHit> truncated = out.size() > topN ? new ArrayList<>(out.subList(0, topN)) : out;

@@ -1,0 +1,5052 @@
+{
+  "summary": {
+    "arm": "ffix",
+    "count": 99,
+    "elapsed_s": 77,
+    "no_answer": 20,
+    "refused": 19,
+    "refused_ids": [
+      "NA-02",
+      "NA-03",
+      "NA-04",
+      "NA-05",
+      "N06",
+      "N07",
+      "N08",
+      "N09",
+      "N10",
+      "N11",
+      "N12",
+      "N13",
+      "N14",
+      "N15",
+      "N16",
+      "N17",
+      "N18",
+      "N19",
+      "N20"
+    ],
+    "not_refused_ids": [
+      "NA-01"
+    ],
+    "answer_count": 79,
+    "retrieval_passed": 49,
+    "wrong_refusal_ids": [
+      "SYN-24"
+    ],
+    "table_passed": [
+      "T02"
+    ],
+    "table_failed": [
+      "T01",
+      "T03",
+      "T04"
+    ],
+    "chat_ms_p50": 579,
+    "chat_ms_p95": 1701
+  },
+  "rows": [
+    {
+      "id": "D01",
+      "difficulty": "direct",
+      "hits": 5,
+      "hit1": 0.7037166953086853,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558147",
+          "seq": 3,
+          "score": 0.7037166953086853,
+          "bm25": null,
+          "source": "vector",
+          "content": "dified the young man's enthusiasm for chemistry.\n\n> 译文：威廉·亨利·珀金于1838年3月12日出生在英国伦敦。小时候，珀金的好奇心促使他早早对艺术、科学、摄影和工程产生了兴趣。但真正让这"
+        },
+        {
+          "chunkId": "2133426857975558146",
+          "seq": 2,
+          "score": 0.751470148563385,
+          "bm25": null,
+          "source": "vector",
+          "content": ")\n- [三、复盘要点](#三复盘要点)\n\n---\n\n## 一、原文与译文\n\n**【第1段】**\n\nWilliam Henry Perkin was born on March 12, 1838, in London, England. A"
+        },
+        {
+          "chunkId": "2133426858122358786",
+          "seq": 35,
+          "score": 0.5187584757804871,
+          "bm25": null,
+          "source": "vector",
+          "content": "手（\"he became Hofmann's youngest assistant\"），主宾对调。\n4. **Perkin 成名致富时还年轻 → TRUE**。1838年出生、1856年发明，才18岁；同义替换：rich and famou"
+        },
+        {
+          "chunkId": "2133426858042667021",
+          "seq": 29,
+          "score": 0.5413174629211426,
+          "bm25": null,
+          "source": "vector",
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年"
+        },
+        {
+          "chunkId": "2133426857975558151",
+          "seq": 7,
+          "score": 0.5668798089027405,
+          "bm25": null,
+          "source": "vector",
+          "content": "succeeded in entering in 1853, at the age of 15.\n\n> 译文：在伦敦城市学校读书期间，珀金沉浸于化学研究。他的天赋和对这门学科的投入被老师托马斯·霍尔看在眼里，霍尔鼓励他去皇家研究院听著名科学"
+        }
+      ],
+      "chat_ms": 1260,
+      "refusal": false,
+      "answer": "威廉·亨利·珀金于 **1838 年 3 月 12 日**出生在**英国伦敦**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "D02",
+      "difficulty": "direct",
+      "hits": 5,
+      "hit1": 0.7676851749420166,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558151",
+          "seq": 7,
+          "score": 0.7676851749420166,
+          "bm25": null,
+          "source": "vector",
+          "content": "succeeded in entering in 1853, at the age of 15.\n\n> 译文：在伦敦城市学校读书期间，珀金沉浸于化学研究。他的天赋和对这门学科的投入被老师托马斯·霍尔看在眼里，霍尔鼓励他去皇家研究院听著名科学"
+        },
+        {
+          "chunkId": "2133426857975558152",
+          "seq": 8,
+          "score": 0.6663177013397217,
+          "bm25": null,
+          "source": "vector",
+          "content": "学家的热情，后来他进入皇家化学学院学习，1853年、年仅15岁时成功入学。\n\n**【第3段】**\n\nAt the time of Perkin's enrolment, the Royal College of Chemistry was "
+        },
+        {
+          "chunkId": "2133426857975558149",
+          "seq": 5,
+          "score": 0.5707282423973083,
+          "bm25": null,
+          "source": "vector",
+          "content": "Royal College of Chemistry, which he succeeded in entering in 1853, at the age of 15.\n"
+        },
+        {
+          "chunkId": "2133426857975558153",
+          "seq": 9,
+          "score": 0.6792810559272766,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最"
+        },
+        {
+          "chunkId": "2133426858109775874",
+          "seq": 34,
+          "score": 0.5173372626304626,
+          "bm25": null,
+          "source": "vector",
+          "content": "再看！）\n\n### Questions 1-7 TRUE / FALSE / NOT GIVEN\n\n1. **Faraday 是第一个赏识 Perkin 化学才能的人 → FALSE**。张冠李戴：最先赏识他的是老师 Thomas Hall"
+        }
+      ],
+      "chat_ms": 1214,
+      "refusal": false,
+      "answer": "珀金在 **1853 年、年仅 15 岁**时成功进入皇家化学学院学习 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "D03",
+      "difficulty": "direct",
+      "hits": 5,
+      "hit1": 0.6215982437133789,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858042667021",
+          "seq": 29,
+          "score": 0.6215982437133789,
+          "bm25": null,
+          "source": "vector",
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年"
+        },
+        {
+          "chunkId": "2133426858042667018",
+          "seq": 26,
+          "score": 0.5858386754989624,
+          "bm25": null,
+          "source": "vector",
+          "content": "可图。于是，尽管导师霍夫曼强烈反对，他还是离开了学院，去缔造现代化学工业。\n\n**【第9段】**\n\nWith the help of his father and brother, Perkin set up a factory not f"
+        },
+        {
+          "chunkId": "2133426858042667012",
+          "seq": 20,
+          "score": 0.591463565826416,
+          "bm25": null,
+          "source": "vector",
+          "content": "此外，天然染料往往色泽浑浊、容易褪色。珀金的发现正是在这样的背景下诞生的。\n\n**【第7段】**\n\nPerkin quickly grasped that his purple solution could be used to colou"
+        },
+        {
+          "chunkId": "2133426858042667013",
+          "seq": 21,
+          "score": 0.6023010015487671,
+          "bm25": null,
+          "source": "vector",
+          "content": "n that the new dye had commercial possibilities.\n\n> 译文：珀金迅速意识到，他的紫色溶液可以用来给布料着色，由此成为世界上第一种合成染料。他立刻意识到这一突破的重要性，马上申请了专利。但最令"
+        },
+        {
+          "chunkId": "2133426858042667011",
+          "seq": 19,
+          "score": 0.5052242875099182,
+          "bm25": null,
+          "source": "vector",
+          "content": " this backdrop that Perkin's discovery was made.\n\n> 译文：历史上，纺织染料取自植物、动物排泄物等天然来源。其中一些——比如蜗牛的腺体黏液——极难获得，还贵得离谱。事实上，从蜗牛中提取的紫色"
+        }
+      ],
+      "chat_ms": 420,
+      "refusal": false,
+      "answer": "世界上第一批合成染色织物于 **1857 年**开始生产 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "D04",
+      "difficulty": "direct",
+      "hits": 5,
+      "hit1": 0.6894667148590088,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858109775874",
+          "seq": 34,
+          "score": 0.6894667148590088,
+          "bm25": null,
+          "source": "vector",
+          "content": "再看！）\n\n### Questions 1-7 TRUE / FALSE / NOT GIVEN\n\n1. **Faraday 是第一个赏识 Perkin 化学才能的人 → FALSE**。张冠李戴：最先赏识他的是老师 Thomas Hall"
+        },
+        {
+          "chunkId": "2133426857975558151",
+          "seq": 7,
+          "score": 0.6926791667938232,
+          "bm25": null,
+          "source": "vector",
+          "content": "succeeded in entering in 1853, at the age of 15.\n\n> 译文：在伦敦城市学校读书期间，珀金沉浸于化学研究。他的天赋和对这门学科的投入被老师托马斯·霍尔看在眼里，霍尔鼓励他去皇家研究院听著名科学"
+        },
+        {
+          "chunkId": "2133426857975558148",
+          "seq": 4,
+          "score": 0.6316065788269043,
+          "bm25": null,
+          "source": "vector",
+          "content": "的热情坚定下来的，是他在已故祖父家中偶然闯入的一间破旧却仍能使用的实验室。\n\n**【第2段】**\n\nAs a student at the City of London School, Perkin became immersed in t"
+        },
+        {
+          "chunkId": "2133426857975558147",
+          "seq": 3,
+          "score": 0.7234506607055664,
+          "bm25": null,
+          "source": "vector",
+          "content": "dified the young man's enthusiasm for chemistry.\n\n> 译文：威廉·亨利·珀金于1838年3月12日出生在英国伦敦。小时候，珀金的好奇心促使他早早对艺术、科学、摄影和工程产生了兴趣。但真正让这"
+        },
+        {
+          "chunkId": "2133426857975558153",
+          "seq": 9,
+          "score": 0.7358644008636475,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最"
+        }
+      ],
+      "chat_ms": 888,
+      "refusal": false,
+      "answer": "最早发现并鼓励珀金化学天赋的是他的老师**托马斯·霍尔（Thomas Hall）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "D05",
+      "difficulty": "direct",
+      "hits": 5,
+      "hit1": 0.7458319664001465,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858214633479",
+          "seq": 16,
+          "score": 0.7458319664001465,
+          "bm25": null,
+          "source": "vector",
+          "content": "a chemistry, like us, based on carbon and water.\n\n> 译文：讨论\"是否孤独\"时，大多数 SETI 科学家遵循两条基本规则。第一，UFO（不明飞行物）通常被忽略——多数科学家认为支持它的证据不"
+        },
+        {
+          "chunkId": "2133426858214633475",
+          "seq": 12,
+          "score": 0.7598010897636414,
+          "bm25": null,
+          "source": "vector",
+          "content": "们应对生存威胁（核战争、全球污染以及我们尚未发现的其他威胁）的经验传授给我们。\n\n**【B】**\n\nIn discussing whether we are alone, most SETI scientists adopt two gro"
+        },
+        {
+          "chunkId": "2133426858189467649",
+          "seq": 5,
+          "score": 0.6879228353500366,
+          "bm25": null,
+          "source": "vector",
+          "content": "to search all nearby stars for any sign of life.\n\n> 译文：\"人类是否孤独\"这个问题萦绕了几个世纪，但如今我们或许正站在答案的门槛上——因为我们正在搜寻来自其他智慧文明的无线电信号。这项搜寻"
+        },
+        {
+          "chunkId": "2133426858214633474",
+          "seq": 11,
+          "score": 0.6543946266174316,
+          "bm25": null,
+          "source": "vector",
+          "content": "nd other threats that we haven't yet discovered.\n\n> 译文：搜寻的首要原因是纯粹的好奇心——和驱动一切纯科学的、对自然世界的好奇一样。我们想知道我们在宇宙中是否孤独。我们想知道生命在合适条件"
+        },
+        {
+          "chunkId": "2133426858323685379",
+          "seq": 38,
+          "score": 0.6691204905509949,
+          "bm25": null,
+          "source": "vector",
+          "content": "rgest。\n\n### Questions 21-26 YES / NO / NOT GIVEN\n\n- **21. 外星文明可能帮助人类应对严重问题 → YES**。定位段A：\"the older civilisation may pass"
+        }
+      ],
+      "chat_ms": 601,
+      "refusal": false,
+      "answer": "多数 SETI 科学家通常**忽略 UFO（不明飞行物）**，因为多数科学家认为支持它的证据不够有力、不值得认真考虑；但同时也强调**保持开放心态**很重要，以防未来出现真正有说服力的证据 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "D06",
+      "difficulty": "direct",
+      "hits": 5,
+      "hit1": 0.5940683484077454,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770822",
+          "seq": 23,
+          "score": 0.5940683484077454,
+          "bm25": null,
+          "source": "vector",
+          "content": "lion per year for ten years to conduct a thorough search for extra-terrestrial life. Much of the money in this project i"
+        },
+        {
+          "chunkId": "2133426858260770825",
+          "seq": 26,
+          "score": 0.6250819563865662,
+          "bm25": null,
+          "source": "vector",
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在"
+        },
+        {
+          "chunkId": "2133426858260770821",
+          "seq": 22,
+          "score": 0.5547387599945068,
+          "bm25": null,
+          "source": "vector",
+          "content": "date have concentrated on looking for radio waves in this frequency range. So far there have been a number of searches b"
+        },
+        {
+          "chunkId": "2133426858323685377",
+          "seq": 36,
+          "score": 0.6049084067344666,
+          "bm25": null,
+          "source": "vector",
+          "content": "looking for radio waves in this frequency range\"。\n- **20. How many stars are the world's most powerful radio telescopes "
+        },
+        {
+          "chunkId": "2133426858323685380",
+          "seq": 39,
+          "score": 0.6260109543800354,
+          "bm25": null,
+          "source": "vector",
+          "content": "→ NOT GIVEN**。段D 只提到双方各自搜寻，没说合作——关键词出现但没这回事，无中生有！\n- **24. 至今 SETI 从几颗恒星收到过信号 → NO**。定位段D：\"there have not been any detect"
+        }
+      ],
+      "chat_ms": 616,
+      "refusal": false,
+      "answer": "SETI 定向搜索使用的世界最大射电望远镜分别位于**波多黎各（阿雷西博望远镜，由美国运营）和法国南锡**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "D07",
+      "difficulty": "direct",
+      "hits": 5,
+      "hit1": 0.6916326880455017,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887335686148",
+          "seq": 10,
+          "score": 0.6916326880455017,
+          "bm25": null,
+          "source": "vector",
+          "content": "gs, for turtles still lay their eggs on beaches.\n\n> 译文：从水里搬到陆地，意味着生命方方面面的彻底重新设计，包括呼吸和繁殖。然而，相当多彻底的陆生动物后来调转方向，放弃了来之不易的陆地改造"
+        },
+        {
+          "chunkId": "2133426887335686149",
+          "seq": 11,
+          "score": 0.5379329323768616,
+          "bm25": null,
+          "source": "vector",
+          "content": "吸空气。不过在一个方面，它们回归得没有鲸和儒艮彻底：海龟仍然在海滩上产卵。\n\n**【第3段】**\n\nThere is evidence that all modern turtles are descended from a terrest"
+        },
+        {
+          "chunkId": "2133426887335686146",
+          "seq": 8,
+          "score": 0.6166946887969971,
+          "bm25": null,
+          "source": "vector",
+          "content": "ng time ago and, like all vertebrate returnees to the water, they breathe air. However, they are, in one respect, less f"
+        },
+        {
+          "chunkId": "2133426887545401346",
+          "seq": 27,
+          "score": 0.642575204372406,
+          "bm25": null,
+          "source": "vector",
+          "content": "some of which now live in the driest of deserts.\n\n> 译文：因此，龟类代表了一次非凡的\"双重回归\"。与所有哺乳动物、爬行动物和鸟类一样，它们的远祖是海洋鱼类，再往前是各种多少像虫子的生物，一"
+        },
+        {
+          "chunkId": "2133426887503458308",
+          "seq": 23,
+          "score": 0.5964793562889099,
+          "bm25": null,
+          "source": "vector",
+          "content": "onto the land in (relatively) more recent times.\n\n> 译文：因此你可能会想，现代陆龟大概从那些早期陆地时代起就一直待在陆地上——就像大多数哺乳动物在少数同类重返海洋之后那样。但显然不是。如果"
+        }
+      ],
+      "chat_ms": 656,
+      "refusal": false,
+      "answer": "海龟与鲸、儒艮的不同在于：鲸和儒艮彻底放弃了陆地生物身份，完全回归海洋生活方式，甚至不上岸繁殖；而海龟回归得没有鲸和儒艮彻底——**海龟仍然在海滩上产卵**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "D08",
+      "difficulty": "direct",
+      "hits": 5,
+      "hit1": 0.7366791367530823,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426888052912130",
+          "seq": 28,
+          "score": 0.7366791367530823,
+          "bm25": null,
+          "source": "vector",
+          "content": "果。新西兰卫生部历经二十年的研究发现，该国 6-10% 的儿童受听力损失困扰。\n\n### B 段\n\nA preliminary study in New Zealand has shown that classroom noise pres"
+        },
+        {
+          "chunkId": "2133426887969026059",
+          "seq": 13,
+          "score": 0.7748121619224548,
+          "bm25": null,
+          "source": "vector",
+          "content": " 全文只出现这一次，在 A 段；H 段虽然也满是 New Zealand，但讲的是政策不是数据。\n\n### Questions 7-10：简答题（NO MORE THAN TWO WORDS AND/OR A NUMBER）\n\n**7. F"
+        },
+        {
+          "chunkId": "2133426888010969101",
+          "seq": 27,
+          "score": 0.7340246438980103,
+          "bm25": null,
+          "source": "vector",
+          "content": "t country are affected by hearing loss.【Q6 / Q7】\n\n> 中文：幼儿的听力损伤或其他听觉功能缺陷，会对其语言和沟通能力的发展造成重大影响，进而妨碍他们在校的学习能力。这很可能给个人乃至整个社会带"
+        },
+        {
+          "chunkId": "2133426888010969098",
+          "seq": 24,
+          "score": 0.700352668762207,
+          "bm25": null,
+          "source": "vector",
+          "content": "看全文走向，新西兰只是案例。\n\n---\n\n## 三、原文英中对照（A-I 段）\n\n### A 段\n\nHearing impairment or other auditory function deficit in young childre"
+        },
+        {
+          "chunkId": "2133426887969026058",
+          "seq": 12,
+          "score": 0.5868753790855408,
+          "bm25": null,
+          "source": "vector",
+          "content": " 和 ADD 的\"详细介绍\"，但题目要的是\"清单\"——D 段一句话列全三种，才叫 a list。\n\n**6. the estimated proportion of children in New Zealand with auditory"
+        }
+      ],
+      "chat_ms": 567,
+      "refusal": false,
+      "answer": "新西兰卫生部对学龄儿童听力损失的研究持续了**二十年（two decades）**[1][2]。结论是：该国 **6-10% 的儿童**受听力损失困扰 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "P01",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.7747833132743835,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558155",
+          "seq": 11,
+          "score": 0.7747833132743835,
+          "bm25": null,
+          "source": "vector",
+          "content": "s star pupil was moved to take up the challenge.\n\n> 译文：当时，奎宁是唯一可用的疟疾治疗药物。这种药提取自金鸡纳树的树皮，该树原产于南美洲；到1856年，市场对奎宁的需求已超过供给。因此，"
+        },
+        {
+          "chunkId": "2133426857975558154",
+          "seq": 10,
+          "score": 0.684981644153595,
+          "bm25": null,
+          "source": "vector",
+          "content": "年轻的助手。不久之后，珀金取得了那项既为他带来名望、也带来财富的科学突破。\n\n**【第4段】**\n\nAt the time, quinine was the only viable medical treatment for malaria"
+        },
+        {
+          "chunkId": "2133426857975558159",
+          "seq": 15,
+          "score": 0.5785216093063354,
+          "bm25": null,
+          "source": "vector",
+          "content": "Perkin saw the potential of his unexpected find.\n\n> 译文：1856年假期期间，珀金把时间都花在了自家顶楼的实验室里。他试图用苯胺——一种廉价易得的煤焦油废料产品——来制造奎宁。然而尽管竭尽"
+        },
+        {
+          "chunkId": "2133426857975558156",
+          "seq": 12,
+          "score": 0.6242071390151978,
+          "bm25": null,
+          "source": "vector",
+          "content": "奎宁的人工替代品就好了\"时，他这位得意门生会动心接受挑战，也就毫不意外了。\n\n**【第5段】**\n\nDuring his vacation in 1856, Perkin spent his time in the laboratory o"
+        },
+        {
+          "chunkId": "2133426858122358787",
+          "seq": 36,
+          "score": 0.6485132575035095,
+          "bm25": null,
+          "source": "vector",
+          "content": "网站给 NOT GIVEN（认为\"只长在\"未明说）。**以书后答案页为准**，两种思路都值得体会。\n6. **Perkin 想用煤焦油废料造药 → TRUE**。\"He was attempting to manufacture quini"
+        }
+      ],
+      "chat_ms": 685,
+      "refusal": false,
+      "answer": "到 1856 年，市场对奎宁的需求已**超过供给（供不应求）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "P02",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.6521355509757996,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858042667014",
+          "seq": 22,
+          "score": 0.6521355509757996,
+          "bm25": null,
+          "source": "vector",
+          "content": "这个发现的反应中那近乎本能的一点：他几乎立刻就看出这种新染料具有商业潜力。\n\n**【第8段】**\n\nPerkin originally named his dye Tyrian Purple, but it later became com"
+        },
+        {
+          "chunkId": "2133426858042667017",
+          "seq": 25,
+          "score": 0.7050729990005493,
+          "bm25": null,
+          "source": "vector",
+          "content": "e to give birth to the modern chemical industry.\n\n> 译文：珀金最初把他的染料命名为\"提尔紫\"，但后来它普遍被称为\"mauve/淡紫\"（源自法语中那种用来制作紫色的植物名称）。他咨询了苏格兰"
+        },
+        {
+          "chunkId": "2133426858042667021",
+          "seq": 29,
+          "score": 0.7212280035018921,
+          "bm25": null,
+          "source": "vector",
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年"
+        },
+        {
+          "chunkId": "2133426858122358789",
+          "seq": 38,
+          "score": 0.6420625448226929,
+          "bm25": null,
+          "source": "vector",
+          "content": "。\n\n### Questions 8-13 简答（NO MORE THAN TWO WORDS）\n\n8. 紫色以前和哪个群体挂钩？→ **(the) rich**｜原文\"only the rich could afford it\"。\n9. "
+        },
+        {
+          "chunkId": "2133426858042667013",
+          "seq": 21,
+          "score": 0.7190647721290588,
+          "bm25": null,
+          "source": "vector",
+          "content": "n that the new dye had commercial possibilities.\n\n> 译文：珀金迅速意识到，他的紫色溶液可以用来给布料着色，由此成为世界上第一种合成染料。他立刻意识到这一突破的重要性，马上申请了专利。但最令"
+        }
+      ],
+      "chat_ms": 418,
+      "refusal": false,
+      "answer": "珀金在决定投产染料前，向**苏格兰染厂老板罗伯特·普拉尔（Robert Pullar）** 征询了商业建议 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "P03",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.7866066098213196,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858109775873",
+          "seq": 33,
+          "score": 0.7866066098213196,
+          "bm25": null,
+          "source": "vector",
+          "content": " is in the search for a vaccine against malaria.\n\n> 译文：尽管第一次发现就让珀金功成名就、财富无忧，这位化学家仍继续研究。他开发推出的其他染料还包括苯胺红（1859年）、苯胺黑（1863年"
+        },
+        {
+          "chunkId": "2133426858042667022",
+          "seq": 30,
+          "score": 0.7134761810302734,
+          "bm25": null,
+          "source": "vector",
+          "content": "这种染料色泽大胆又不易褪色，公众争相抢购。珀金又回到了绘图板前继续钻研。\n\n**【第10段】**\n\nAlthough Perkin's fame was achieved and fortune assured by his first d"
+        },
+        {
+          "chunkId": "2133426858042667012",
+          "seq": 20,
+          "score": 0.6981527805328369,
+          "bm25": null,
+          "source": "vector",
+          "content": "此外，天然染料往往色泽浑浊、容易褪色。珀金的发现正是在这样的背景下诞生的。\n\n**【第7段】**\n\nPerkin quickly grasped that his purple solution could be used to colou"
+        },
+        {
+          "chunkId": "2133426858042667023",
+          "seq": 31,
+          "score": 0.5569676756858826,
+          "bm25": null,
+          "source": "vector",
+          "content": "al research in many ways. For instance, they were used to stain previously invisible microbes and bacteria, allowing res"
+        },
+        {
+          "chunkId": "2133426858042667013",
+          "seq": 21,
+          "score": 0.7375122904777527,
+          "bm25": null,
+          "source": "vector",
+          "content": "n that the new dye had commercial possibilities.\n\n> 译文：珀金迅速意识到，他的紫色溶液可以用来给布料着色，由此成为世界上第一种合成染料。他立刻意识到这一突破的重要性，马上申请了专利。但最令"
+        }
+      ],
+      "chat_ms": 480,
+      "refusal": false,
+      "answer": "珀金发明的合成染料如今在医学上正被用于**寻找疟疾疫苗**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "P04",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.7545825839042664,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858214633479",
+          "seq": 16,
+          "score": 0.7545825839042664,
+          "bm25": null,
+          "source": "vector",
+          "content": "a chemistry, like us, based on carbon and water.\n\n> 译文：讨论\"是否孤独\"时，大多数 SETI 科学家遵循两条基本规则。第一，UFO（不明飞行物）通常被忽略——多数科学家认为支持它的证据不"
+        },
+        {
+          "chunkId": "2133426858260770833",
+          "seq": 34,
+          "score": 0.6585103273391724,
+          "bm25": null,
+          "source": "vector",
+          "content": "--\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 14-17 段落匹配\n\n- **14. Paragraph B → iv**。段落主旨是\"SETI 科学家遵循两条基本规则\"，第二条规则是保守假设\"要找的生命跟我们"
+        },
+        {
+          "chunkId": "2133426858214633475",
+          "seq": 12,
+          "score": 0.5973079800605774,
+          "bm25": null,
+          "source": "vector",
+          "content": "们应对生存威胁（核战争、全球污染以及我们尚未发现的其他威胁）的经验传授给我们。\n\n**【B】**\n\nIn discussing whether we are alone, most SETI scientists adopt two gro"
+        },
+        {
+          "chunkId": "2133426858214633480",
+          "seq": 17,
+          "score": 0.5990062355995178,
+          "bm25": null,
+          "source": "vector",
+          "content": "运转的行星上，而且也许限制最严的是——它像我们一样，拥有基于碳和水的化学体系。\n\n**【C】**\n\nEven when we make these assumptions, our understanding of other life f"
+        },
+        {
+          "chunkId": "2133426858323685379",
+          "seq": 38,
+          "score": 0.6904758810997009,
+          "bm25": null,
+          "source": "vector",
+          "content": "rgest。\n\n### Questions 21-26 YES / NO / NOT GIVEN\n\n- **21. 外星文明可能帮助人类应对严重问题 → YES**。定位段A：\"the older civilisation may pass"
+        }
+      ],
+      "chat_ms": 401,
+      "refusal": false,
+      "answer": "SETI 科学家假设外星生命像我们一样，拥有**基于碳和水的化学体系**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "P05",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.712934672832489,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770819",
+          "seq": 20,
+          "score": 0.712934672832489,
+          "bm25": null,
+          "source": "vector",
+          "content": "which is almost next door in astronomical terms.\n\n> 译文：即使做了这些假设，我们对其他生命形式的理解仍然极其有限。比如，我们甚至不知道有多少恒星拥有行星，也当然不知道在合适条件下生命自然产"
+        },
+        {
+          "chunkId": "2133426858214633481",
+          "seq": 18,
+          "score": 0.7033743262290955,
+          "bm25": null,
+          "source": "vector",
+          "content": "erse, it seems inconceivable that at least one of these planets does not have a life form on it; in fact, the best educa"
+        },
+        {
+          "chunkId": "2133426858214633480",
+          "seq": 17,
+          "score": 0.6641649603843689,
+          "bm25": null,
+          "source": "vector",
+          "content": "运转的行星上，而且也许限制最严的是——它像我们一样，拥有基于碳和水的化学体系。\n\n**【C】**\n\nEven when we make these assumptions, our understanding of other life f"
+        },
+        {
+          "chunkId": "2133426893543256066",
+          "seq": 57,
+          "score": 0.5349048972129822,
+          "bm25": null,
+          "source": "vector",
+          "content": "突破之一铺平了道路——探测环绕其他恒星的类地行星。\n\n（原文完）\n\n---\n\n## 四、复盘要点\n\n1. **段落配对的节奏**：Q14-17 全篇乱窜，放最后做；每题抓唯一锚点——different ways→F（两种用法）、preven"
+        },
+        {
+          "chunkId": "2133426858122358795",
+          "seq": 4,
+          "score": 0.5589228272438049,
+          "bm25": null,
+          "source": "vector",
+          "content": " to search all nearby stars for any sign of life.\n\n"
+        }
+      ],
+      "chat_ms": 612,
+      "refusal": false,
+      "answer": "按文中估计，大约**每十万颗恒星中可能有一颗**带生命的行星 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "P06",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.7008419632911682,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887419572231",
+          "seq": 19,
+          "score": 0.7008419632911682,
+          "bm25": null,
+          "source": "vector",
+          "content": "he era before our turtles returned to the water.\n\n> 译文：耶鲁大学的沃尔特·乔伊斯和雅克·戈蒂埃对 71 种现存海龟和陆龟的这类骨骼获取了三项测量数据。他们用一种三角坐标纸把三项测量值两两"
+        },
+        {
+          "chunkId": "2133426887419572227",
+          "seq": 15,
+          "score": 0.6767113208770752,
+          "bm25": null,
+          "source": "vector",
+          "content": "也像海豚——在水里。海龟就没那么明显了。一种判断方法是测量它们前肢的骨骼。\n\n**【第4段】**\n\nWalter Joyce and Jacques Gauthier, at Yale University, obtained three "
+        },
+        {
+          "chunkId": "2133426887545401350",
+          "seq": 31,
+          "score": 0.5994338989257812,
+          "bm25": null,
+          "source": "vector",
+          "content": "phins, in the water\"。\n\n### Questions 34-39 流程图填空\n\n- **34. 从 71 种龟的前肢骨获取了……→ three measurements**。定位第4段：\"obtained three m"
+        },
+        {
+          "chunkId": "2133426887419572225",
+          "seq": 13,
+          "score": 0.5227127075195312,
+          "bm25": null,
+          "source": "vector",
+          "content": "ell is by measuring the bones of their forelimbs.\n\n"
+        },
+        {
+          "chunkId": "2133426887419572226",
+          "seq": 14,
+          "score": 0.6422760486602783,
+          "bm25": null,
+          "source": "vector",
+          "content": "ll is by measuring the bones of their forelimbs.\n\n> 译文：有证据表明，所有现代海龟都起源于一个生活在多数恐龙之前时代的陆生祖先。有两个关键化石——Proganochelys quenste"
+        }
+      ],
+      "chat_ms": 514,
+      "refusal": false,
+      "answer": "耶鲁大学的沃尔特·乔伊斯和雅克·戈蒂埃测量了 **71 种**现存海龟和陆龟的骨骼 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "P07",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.7318269610404968,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887503458308",
+          "seq": 23,
+          "score": 0.7318269610404968,
+          "bm25": null,
+          "source": "vector",
+          "content": "onto the land in (relatively) more recent times.\n\n> 译文：因此你可能会想，现代陆龟大概从那些早期陆地时代起就一直待在陆地上——就像大多数哺乳动物在少数同类重返海洋之后那样。但显然不是。如果"
+        },
+        {
+          "chunkId": "2133426887335686149",
+          "seq": 11,
+          "score": 0.6565046906471252,
+          "bm25": null,
+          "source": "vector",
+          "content": "吸空气。不过在一个方面，它们回归得没有鲸和儒艮彻底：海龟仍然在海滩上产卵。\n\n**【第3段】**\n\nThere is evidence that all modern turtles are descended from a terrest"
+        },
+        {
+          "chunkId": "2133426887503458306",
+          "seq": 21,
+          "score": 0.6311067342758179,
+          "bm25": null,
+          "source": "vector",
+          "content": "consisting of aquatic turtles. This suggests that modern land tortoises have not stayed on land continuously since the t"
+        },
+        {
+          "chunkId": "2133426887545401346",
+          "seq": 27,
+          "score": 0.692650556564331,
+          "bm25": null,
+          "source": "vector",
+          "content": "some of which now live in the driest of deserts.\n\n> 译文：因此，龟类代表了一次非凡的\"双重回归\"。与所有哺乳动物、爬行动物和鸟类一样，它们的远祖是海洋鱼类，再往前是各种多少像虫子的生物，一"
+        },
+        {
+          "chunkId": "2133426887419572226",
+          "seq": 14,
+          "score": 0.6848481893539429,
+          "bm25": null,
+          "source": "vector",
+          "content": "ll is by measuring the bones of their forelimbs.\n\n> 译文：有证据表明，所有现代海龟都起源于一个生活在多数恐龙之前时代的陆生祖先。有两个关键化石——Proganochelys quenste"
+        }
+      ],
+      "chat_ms": 726,
+      "refusal": false,
+      "answer": "现代陆龟的祖先并非一直生活在陆地上：几乎所有龟类分支都是水生的，今天的陆龟只构成一个单独的分支，深深嵌套在由水生海龟组成的分支之中。这说明它们的祖先属于那批**重返水中的一员**，后来在相对更近的年代才**再次回到陆地**成为陆龟——龟类因此经历了一次“双重回归”[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "P08",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.8290860056877136,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426897376849923",
+          "seq": 40,
+          "score": 0.8290860056877136,
+          "bm25": null,
+          "source": "vector",
+          "content": "。简单说，反传统者（iconoclast）就是去做别人认为做不到之事的人。\n\n### 第 2 段\n\nThis definition implies that iconoclasts are different from other peop"
+        },
+        {
+          "chunkId": "2133426897158746117",
+          "seq": 4,
+          "score": 0.7464365363121033,
+          "bm25": null,
+          "source": "vector",
+          "content": "经经济学视角下的\"反传统者（iconoclast）\"大脑有何不同——感知、恐惧、社交智能三部曲。\n\n## 目录\n\n- [一、答案速查表（Q27-40）](#一答案速查表q27-40)\n- [二、逐题解析](#二逐题解析)\n  - [Ques"
+        },
+        {
+          "chunkId": "2133426897225854982",
+          "seq": 9,
+          "score": 0.8035069108009338,
+          "bm25": null,
+          "source": "vector",
+          "content": "nderstand brain chemistry\" 无中生有（chemistry 压根没提）。\n\n**28. According to the writer, iconoclasts are distinctive because（反传统"
+        },
+        {
+          "chunkId": "2133426897158746116",
+          "seq": 3,
+          "score": 0.7250194549560547,
+          "bm25": null,
+          "source": "vector",
+          "content": "经科学家 Gregory Berns 的《Iconoclast》一书（背景信息，非原文内容）。\n>\n> ✅ 答案说明：Q27-40 全部经三个独立来源交叉核对（GitHub mdhira-ai 题库 correctAnswers、readi"
+        },
+        {
+          "chunkId": "2133426897439764481",
+          "seq": 53,
+          "score": 0.7110838294029236,
+          "bm25": null,
+          "source": "vector",
+          "content": "tential iconoclasts, what other people say.【Q31】\n\n> 中文：感知是反传统的核心。反传统者看事情跟别人不一样，他们的大脑不像普通人那样容易掉进\"高效捷径\"的坑里。反传统者——不管是天生如此还是"
+        }
+      ],
+      "chat_ms": 623,
+      "refusal": false,
+      "answer": "反传统思考者的大脑在**三个方面**与众不同：**感知（perception）、恐惧反应（fear response）和社交智能（social intelligence）**，这三种功能各自调用大脑中不同的回路 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "P09",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.7074066400527954,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426902925914121",
+          "seq": 56,
+          "score": 0.7074066400527954,
+          "bm25": null,
+          "source": "vector",
+          "content": "al liberalism vs elitist conservatism.【Q8 / Q13】\n\n> 中文：到了今天，\"描述派\"与\"规定派\"的对立常常走向极端，双方都把对方描画得面目全非。描述派语法学家被说成不在乎标准的人，理由是他们把一"
+        },
+        {
+          "chunkId": "2133426902963662850",
+          "seq": 59,
+          "score": 0.5968711972236633,
+          "bm25": null,
+          "source": "vector",
+          "content": " experts、G modern linguists 是万能假大空干扰，谁在原文没被点名就不选。\n8. **派别对照表背下来**：prescriptivists/规定派 = 一种形式更高贵、规则至上（P3-4）；descriptivist"
+        },
+        {
+          "chunkId": "2133426902812667919",
+          "seq": 28,
+          "score": 0.5870087742805481,
+          "bm25": null,
+          "source": "vector",
+          "content": "诉你\"这句是上一句的反面\"）；such as Joseph Priestley 定位到\"另一派\"。\n陷阱：B language experts / G modern linguists 又来蹭——Priestley 是 18 世纪的语法学家"
+        },
+        {
+          "chunkId": "2133426902812667922",
+          "seq": 31,
+          "score": 0.5652865171432495,
+          "bm25": null,
+          "source": "vector",
+          "content": "正好相反**；I change 是干扰——原文说语言变化\"挡不住\"，没说语法要以\"变化\"为基础。\n\n### Question 13：单选题\n\n> 🎯 题型真相：问**全文主旨**（writer's purpose），定位失效，得靠**结构*"
+        },
+        {
+          "chunkId": "2133426902925914122",
+          "seq": 57,
+          "score": 0.5259835124015808,
+          "bm25": null,
+          "source": "vector",
+          "content": "套上准政治的框架——激进自由主义对阵精英保守主义。\n\n（原文完）\n\n---\n\n## 四、复盘要点\n\n1. **判断题格式**：本篇问 \"claims of the writer\"，写 **YES/NO/NOT GIVEN**。开考先看答题指"
+        }
+      ],
+      "chat_ms": 562,
+      "refusal": false,
+      "answer": "这场对立被套上准政治的框架，类比为**“激进自由主义对阵精英保守主义”（radical liberalism vs elitist conservatism）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "T01",
+      "difficulty": "table",
+      "hits": 5,
+      "hit1": 0.5606594681739807,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426888010969095",
+          "seq": 21,
+          "score": 0.5606594681739807,
+          "bm25": null,
+          "source": "vector",
+          "content": "语只有这两个在选项里出现，照选。\n\n### Question 13：单选题（作者写作的总体目的）\n\n**13. What is the writer's overall purpose in writing this article? → "
+        },
+        {
+          "chunkId": "2133426888136798217",
+          "seq": 60,
+          "score": 0.5299383997917175,
+          "bm25": null,
+          "source": "vector",
+          "content": "布的适当国际标准时，必须把这些孩子的需要考虑进去。\n\n（原文完）\n\n---\n\n## 四、复盘要点\n\n1. **段落信息配对的节奏**：Q1-6 乱序全篇乱窜，放在最后做；每题先抓\"独一无二的锚点词\"（national policy→Stra"
+        },
+        {
+          "chunkId": "2133426888052912135",
+          "seq": 33,
+          "score": 0.5338356494903564,
+          "bm25": null,
+          "source": "vector",
+          "content": "的儿童可能尤为不利。教室噪音只会加重他们理解和处理同伴交流、老师指令时的困难。\n\n### C 段\n\nChildren with auditory function deficit are potentially failing to lea"
+        },
+        {
+          "chunkId": "2133426887927083009",
+          "seq": 1,
+          "score": 0.6806463599205017,
+          "bm25": null,
+          "source": "vector",
+          "content": "# 剑9阅读 Test 2 Passage 1《Children with auditory problems》原文解析\n\n> 做完题后复习用｜答案速查（多源交叉核对）+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点"
+        },
+        {
+          "chunkId": "2133426888010969089",
+          "seq": 15,
+          "score": 0.5825292468070984,
+          "bm25": null,
+          "source": "vector",
+          "content": "之外**的另一种——答案是 crowd noise（人群噪音）。只写 crowd 也在答案键内。\n\n**9. What term is used to describe the hearing problems of schoolchild"
+        }
+      ],
+      "chat_ms": 673,
+      "refusal": false,
+      "answer": "《Children with auditory problems》第 4 题（段落信息配对）的答案字母是 **I**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "T02",
+      "difficulty": "table",
+      "hits": 5,
+      "hit1": 0.5915786027908325,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426893333540874",
+          "seq": 29,
+          "score": 0.5915786027908325,
+          "bm25": null,
+          "source": "vector",
+          "content": "同一句话**——先做哪个，另一个都是白送。注意题干要的是\"恒星\"，不是\"太阳/行星\"。\n\n---\n\n## 三、原文英中对照（A-G 段）\n\n### 引言（标题与导语）\n\nVenus in transit\n\nJune 2004 saw the"
+        },
+        {
+          "chunkId": "2133426893291597827",
+          "seq": 15,
+          "score": 0.5422109961509705,
+          "bm25": null,
+          "source": "vector",
+          "content": " D Encke）对四句话，**一一对应、不重复**。先读人名再扫原文，人名所在段落就是答案段。\n\n**18. He calculated the distance of the Sun from the Earth based on ob"
+        },
+        {
+          "chunkId": "2133426893253849094",
+          "seq": 5,
+          "score": 0.5379390120506287,
+          "bm25": null,
+          "source": "vector",
+          "content": "g-段)\n- [四、复盘要点](#四复盘要点)\n\n---\n\n## 一、答案速查表（Q14-26）\n\n| 题号 | 题型 | 答案 |\n| --- | --- | --- |\n| 14 | 段落信息配对 | F |\n| 15 | 段落信息配对"
+        },
+        {
+          "chunkId": "2133426893333540867",
+          "seq": 22,
+          "score": 0.5731927156448364,
+          "bm25": null,
+          "source": "vector",
+          "content": "是 Halley，Kepler 只是第二句被引用——**别顺着段首人名选 A**，谁的观点归谁。\n\n**21. He witnessed a Venus transit but was unable to make any calculat"
+        },
+        {
+          "chunkId": "2133426893333540870",
+          "seq": 25,
+          "score": 0.5016740560531616,
+          "bm25": null,
+          "source": "vector",
+          "content": "言的两次金星凌日他都没活到。只看 B 段也能判 FALSE，但 C 段末句是命题人留的\"补刀\"。\n\n**23. Le Gentil managed to observe a second Venus transit. → FALSE**\n定"
+        }
+      ],
+      "chat_ms": 691,
+      "refusal": false,
+      "answer": "《Venus in transit》第 18 题人物信息配对的答案是 **D（Johann Franz Encke）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "T03",
+      "difficulty": "table",
+      "hits": 5,
+      "hit1": 0.5717228651046753,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426897439764485",
+          "seq": 57,
+          "score": 0.5717228651046753,
+          "bm25": null,
+          "source": "vector",
+          "content": "void things that are different.【Q32 / Q33 / Q34】\n\n> 中文：想看得跟别人不一样，最好的办法就是用大脑从未遇到过的东西去\"轰炸\"它。新鲜事物把感知过程从过往经验的枷锁中解放出来，迫使大脑做出新"
+        },
+        {
+          "chunkId": "2133426897334906887",
+          "seq": 35,
+          "score": 0.7184446454048157,
+          "bm25": null,
+          "source": "vector",
+          "content": "问 asset 的原因，答\"跨界通用的创造力\"。E 没用上（5 选 3，剩 2 个干扰很正常）。\n\n---\n\n## 三、原文英中对照（8 段）\n\n### 引言（标题）\n\nA neuroscientist reveals how to thi"
+        },
+        {
+          "chunkId": "2133426897334906888",
+          "seq": 36,
+          "score": 0.6396340131759644,
+          "bm25": null,
+          "source": "vector",
+          "content": " differently\n\n> 中文：一位神经科学家揭示：如何换个方式思考\n\n### 第 1 段\n\nIn the last decade a revolution has occurred in the way that scientist"
+        },
+        {
+          "chunkId": "2133426897158746115",
+          "seq": 2,
+          "score": 0.7007103562355042,
+          "bm25": null,
+          "source": "vector",
+          "content": "oscientist reveals how to think differently》原文解析\n\n> 做完题后复习用｜答案速查（多源交叉核对）+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点｜2026-11-19\n"
+        },
+        {
+          "chunkId": "2133426897288769539",
+          "seq": 23,
+          "score": 0.574821412563324,
+          "bm25": null,
+          "source": "vector",
+          "content": "。别看到 \"avoid things that are different\" 就顺手选 YES。\n\n**35. If you think in an iconoclastic way, you can easily overcome fea"
+        }
+      ],
+      "chat_ms": 468,
+      "refusal": false,
+      "answer": "《A neuroscientist reveals how to think differently》第 34 题的判断答案是 **NOT GIVEN**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "T04",
+      "difficulty": "table",
+      "hits": 5,
+      "hit1": 0.7705540060997009,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426902682644482",
+          "seq": 2,
+          "score": 0.7705540060997009,
+          "bm25": null,
+          "source": "vector",
+          "content": "剑9阅读 Test 3 Passage 1《Attitudes to language》原文解析\n\n> 做完题后复习用｜答案速查（多源交叉核对）+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点｜2026-11-23\n"
+        },
+        {
+          "chunkId": "2133426902875582468",
+          "seq": 35,
+          "score": 0.5677125453948975,
+          "bm25": null,
+          "source": "vector",
+          "content": "双方互相丑化（painting unreal pictures），**作者没有宣布谁被推翻**。\n\n---\n\n## 三、原文英中对照（6 段）\n\n> Q13 问全文主旨，贯穿六段；其余题按段落顺序落位：1/2→P1、3→P2、9→P3、10"
+        },
+        {
+          "chunkId": "2133426902812667906",
+          "seq": 15,
+          "score": 0.5352585315704346,
+          "bm25": null,
+          "source": "vector",
+          "content": "st a lot of money 是无中生有。别因为定位到了 18 世纪就顺手 YES/NO。\n\n**5. Prescriptivism still exists today.（规定主义至今仍然存在）→ YES**\n答案：YES。\n定位："
+        },
+        {
+          "chunkId": "2133426902812667913",
+          "seq": 22,
+          "score": 0.583188533782959,
+          "bm25": null,
+          "source": "vector",
+          "content": "识它；另外别被 \"both sides\" 骗成\"只是互相吐槽\"——互相丑化正是\"双方都被歪曲\"。\n\n### Questions 9-12：选词摘要填空\n\n> 🎯 题型真相：摘要（The language debate）压了原文 P3-P5 "
+        },
+        {
+          "chunkId": "2133426902963662850",
+          "seq": 59,
+          "score": 0.5387519001960754,
+          "bm25": null,
+          "source": "vector",
+          "content": " experts、G modern linguists 是万能假大空干扰，谁在原文没被点名就不选。\n8. **派别对照表背下来**：prescriptivists/规定派 = 一种形式更高贵、规则至上（P3-4）；descriptivist"
+        }
+      ],
+      "chat_ms": 598,
+      "refusal": false,
+      "answer": "《Attitudes to language》第 9 题选词填空的答案字母是 **H**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "M01",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.5591143369674683,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426902682644482",
+          "seq": 2,
+          "score": 0.5591143369674683,
+          "bm25": null,
+          "source": "vector",
+          "content": "剑9阅读 Test 3 Passage 1《Attitudes to language》原文解析\n\n> 做完题后复习用｜答案速查（多源交叉核对）+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点｜2026-11-23\n"
+        },
+        {
+          "chunkId": "2133426897158746114",
+          "seq": 1,
+          "score": 0.5320994257926941,
+          "bm25": null,
+          "source": "vector",
+          "content": "# 剑9阅读 Test 2 Passage 3《A neuroscientist reveals how to think differently》原文解析\n\n"
+        },
+        {
+          "chunkId": "2133426893253849090",
+          "seq": 1,
+          "score": 0.5556904077529907,
+          "bm25": null,
+          "source": "vector",
+          "content": "# 剑9阅读 Test 2 Passage 2《Venus in transit》原文解析\n\n"
+        },
+        {
+          "chunkId": "2133426858122358792",
+          "seq": 1,
+          "score": 0.5931845903396606,
+          "bm25": null,
+          "source": "vector",
+          "content": "# 剑9 T1 P2《Is there anybody out there?》原文解析\n\n> 做完题后复习用｜原文 + 译文 + 答案解析｜2026-11-05\n\n## 目录\n\n- [一、原文与译文（【引言】/【A】/【B】/【C】/【D】"
+        },
+        {
+          "chunkId": "2133426887293743105",
+          "seq": 1,
+          "score": 0.5725688338279724,
+          "bm25": null,
+          "source": "vector",
+          "content": "# 剑9 T1 P3《History of the tortoise》原文解析\n\n> 做完题后复习用｜原文 + 全文译文 + 逐题答案解析 + 复盘要点｜2026-11-06\n\n## 目录\n\n- [一、原文与译文（第1-6段）](#一原文与"
+        }
+      ],
+      "chat_ms": 410,
+      "refusal": false,
+      "answer": "《剑9》T2P2 第 25 题的答案是 **C**，T2P3 第 36 题的答案是 **NOT GIVEN**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "M02",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.6038773059844971,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426893291597828",
+          "seq": 16,
+          "score": 0.6038773059844971,
+          "bm25": null,
+          "source": "vector",
+          "content": "000 km. **Reasonably accurate** for the time...\"*\n同义替换：calculated the distance of the Sun from the Earth = **determined "
+        },
+        {
+          "chunkId": "2133426858260770833",
+          "seq": 34,
+          "score": 0.6016730666160583,
+          "bm25": null,
+          "source": "vector",
+          "content": "--\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 14-17 段落匹配\n\n- **14. Paragraph B → iv**。段落主旨是\"SETI 科学家遵循两条基本规则\"，第二条规则是保守假设\"要找的生命跟我们"
+        },
+        {
+          "chunkId": "2133426893497118722",
+          "seq": 52,
+          "score": 0.5398223996162415,
+          "bm25": null,
+          "source": "vector",
+          "content": "金星被一层厚厚的大气包裹、能折射阳光，但这两种效应都让他们无法取得准确的计时。\n\n### F 段\n\nBut astronomers laboured hard to analyse the results of these expediti"
+        },
+        {
+          "chunkId": "2133426893291597831",
+          "seq": 19,
+          "score": 0.6080642342567444,
+          "bm25": null,
+          "source": "vector",
+          "content": "sure... the distance of the Earth from the Sun.\"*\n同义替换：comparing observations of a transit = **from two widely-separated"
+        },
+        {
+          "chunkId": "2133426893497118725",
+          "seq": 55,
+          "score": 0.5700711011886597,
+          "bm25": null,
+          "source": "vector",
+          "content": "onomers calculate the distance.【Q14 / Q18 / Q26】\n\n> 中文：但天文学家仍埋头分析这些考察的观测结果。柏林天文台台长 Johann Franz Encke 综合所有视差测量，最终定出 AU 的"
+        }
+      ],
+      "chat_ms": 816,
+      "refusal": false,
+      "answer": "SETI 扫描外星信号使用的射电频段是 **1000 到 3000 兆赫**[1][2]。金星凌日观测最终把日地距离（AU）定为 **153,340,000 公里**[3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MKB-02",
+      "difficulty": "probe",
+      "hits": 1,
+      "hit1": 0.5837278366088867,
+      "bm25": [
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2130628603223293953",
+          "seq": 1,
+          "score": 0.5837278366088867,
+          "bm25": null,
+          "source": "vector",
+          "content": "# 第一章 入门\n这是第一章的引言段落，介绍系统背景与总体目标。本章帮助读者建立整体认识。\n\n## 1.1 安装步骤\n第一步：安装 Java 21。第二步：配置 Maven 仓库。第三步：启动服务。\n\n## 1.2 常见问题\n问：启动失败怎"
+        }
+      ],
+      "chat_ms": 295,
+      "refusal": false,
+      "answer": "安装步骤的第一步是安装 Java 21 [1]。",
+      "citations": 1
+    },
+    {
+      "id": "NA-01",
+      "difficulty": "no_answer",
+      "hits": 1,
+      "hit1": 0.5331598520278931,
+      "bm25": [
+        null
+      ],
+      "passed": null,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558153",
+          "seq": 9,
+          "score": 0.5331598520278931,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最"
+        }
+      ],
+      "chat_ms": 511,
+      "refusal": false,
+      "answer": "珀金的妻子是 **Jemima Lubbock**[1][2]。",
+      "citations": 1
+    },
+    {
+      "id": "NA-02",
+      "difficulty": "no_answer",
+      "hits": 1,
+      "hit1": 0.5479646325111389,
+      "bm25": [
+        null
+      ],
+      "passed": null,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558153",
+          "seq": 9,
+          "score": 0.5479646325111389,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最"
+        }
+      ],
+      "chat_ms": 537,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "NA-03",
+      "difficulty": "no_answer",
+      "hits": 1,
+      "hit1": 0.7063903212547302,
+      "bm25": [
+        null
+      ],
+      "passed": null,
+      "hit_preview": [
+        {
+          "chunkId": "2131027080860250113",
+          "seq": 1,
+          "score": 0.7063903212547302,
+          "bm25": null,
+          "source": "vector",
+          "content": "深海鮟鱇鱼通过发光器吸引猎物，生活在阳光无法到达的海沟底部，水压超过一千个大气压。\n"
+        }
+      ],
+      "chat_ms": 286,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "NA-04",
+      "difficulty": "no_answer",
+      "hits": 1,
+      "hit1": 0.5301027297973633,
+      "bm25": [
+        null
+      ],
+      "passed": null,
+      "hit_preview": [
+        {
+          "chunkId": "2133426902682644482",
+          "seq": 2,
+          "score": 0.5301027297973633,
+          "bm25": null,
+          "source": "vector",
+          "content": "剑9阅读 Test 3 Passage 1《Attitudes to language》原文解析\n\n> 做完题后复习用｜答案速查（多源交叉核对）+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点｜2026-11-23\n"
+        }
+      ],
+      "chat_ms": 641,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "NA-05",
+      "difficulty": "no_answer",
+      "hits": 2,
+      "hit1": 0.5011328458786011,
+      "bm25": [
+        null,
+        null
+      ],
+      "passed": null,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887335686148",
+          "seq": 10,
+          "score": 0.5011328458786011,
+          "bm25": null,
+          "source": "vector",
+          "content": "gs, for turtles still lay their eggs on beaches.\n\n> 译文：从水里搬到陆地，意味着生命方方面面的彻底重新设计，包括呼吸和繁殖。然而，相当多彻底的陆生动物后来调转方向，放弃了来之不易的陆地改造"
+        },
+        {
+          "chunkId": "2133426887419572231",
+          "seq": 19,
+          "score": 0.5092549920082092,
+          "bm25": null,
+          "source": "vector",
+          "content": "he era before our turtles returned to the water.\n\n> 译文：耶鲁大学的沃尔特·乔伊斯和雅克·戈蒂埃对 71 种现存海龟和陆龟的这类骨骼获取了三项测量数据。他们用一种三角坐标纸把三项测量值两两"
+        }
+      ],
+      "chat_ms": 399,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "SYN-01",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.6393440365791321,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558159",
+          "seq": 15,
+          "score": 0.6393440365791321,
+          "bm25": null,
+          "source": "vector",
+          "content": "Perkin saw the potential of his unexpected find.\n\n> 译文：1856年假期期间，珀金把时间都花在了自家顶楼的实验室里。他试图用苯胺——一种廉价易得的煤焦油废料产品——来制造奎宁。然而尽管竭尽"
+        },
+        {
+          "chunkId": "2133426857975558157",
+          "seq": 13,
+          "score": 0.6892822980880737,
+          "bm25": null,
+          "source": "vector",
+          "content": "rompted him to investigate the substance further. Incorporating potassium dichromate and alcohol into the aniline at var"
+        },
+        {
+          "chunkId": "2133426858109775873",
+          "seq": 33,
+          "score": 0.540582537651062,
+          "bm25": null,
+          "source": "vector",
+          "content": " is in the search for a vaccine against malaria.\n\n> 译文：尽管第一次发现就让珀金功成名就、财富无忧，这位化学家仍继续研究。他开发推出的其他染料还包括苯胺红（1859年）、苯胺黑（1863年"
+        },
+        {
+          "chunkId": "2133426858042667022",
+          "seq": 30,
+          "score": 0.5151846408843994,
+          "bm25": null,
+          "source": "vector",
+          "content": "这种染料色泽大胆又不易褪色，公众争相抢购。珀金又回到了绘图板前继续钻研。\n\n**【第10段】**\n\nAlthough Perkin's fame was achieved and fortune assured by his first d"
+        },
+        {
+          "chunkId": "2133426858042667014",
+          "seq": 22,
+          "score": 0.502331554889679,
+          "bm25": null,
+          "source": "vector",
+          "content": "这个发现的反应中那近乎本能的一点：他几乎立刻就看出这种新染料具有商业潜力。\n\n**【第8段】**\n\nPerkin originally named his dye Tyrian Purple, but it later became com"
+        }
+      ],
+      "chat_ms": 448,
+      "refusal": false,
+      "answer": "这位化学家把重铬酸钾和酒精加入苯胺后，最终制出了一种**深紫色**的溶液 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-02",
+      "difficulty": "paraphrase",
+      "hits": 2,
+      "hit1": 0.5362350940704346,
+      "bm25": [
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858122358788",
+          "seq": 37,
+          "score": 0.5362350940704346,
+          "bm25": null,
+          "source": "vector",
+          "content": "ce favours only the prepared mind），没说受其启发——无中生有。\n\n### Questions 8-13 简答（NO MORE THAN TWO WORDS）\n\n"
+        },
+        {
+          "chunkId": "2133426897225854990",
+          "seq": 17,
+          "score": 0.5561322569847107,
+          "bm25": null,
+          "source": "vector",
+          "content": "reate new opportunities\"（那是他们**创造**机会，不是拥有更多机会）。\n\n### Questions 32-37：判断题（YES / NO / NOT GIVEN）\n\n> 🎯 题型真相：问的是 \"agree wit"
+        }
+      ],
+      "chat_ms": 608,
+      "refusal": false,
+      "answer": "文中引用巴斯德的话，说机会只偏爱**有准备的头脑（the prepared mind）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-03",
+      "difficulty": "paraphrase",
+      "hits": 4,
+      "hit1": 0.6252602934837341,
+      "bm25": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858042667015",
+          "seq": 23,
+          "score": 0.6252602934837341,
+          "bm25": null,
+          "source": "vector",
+          "content": " mentor Hofmann, he left college to give birth to the modern chemical industry.\n"
+        },
+        {
+          "chunkId": "2133426858042667017",
+          "seq": 25,
+          "score": 0.5080626606941223,
+          "bm25": null,
+          "source": "vector",
+          "content": "e to give birth to the modern chemical industry.\n\n> 译文：珀金最初把他的染料命名为\"提尔紫\"，但后来它普遍被称为\"mauve/淡紫\"（源自法语中那种用来制作紫色的植物名称）。他咨询了苏格兰"
+        },
+        {
+          "chunkId": "2133426858042667018",
+          "seq": 26,
+          "score": 0.5644593834877014,
+          "bm25": null,
+          "source": "vector",
+          "content": "可图。于是，尽管导师霍夫曼强烈反对，他还是离开了学院，去缔造现代化学工业。\n\n**【第9段】**\n\nWith the help of his father and brother, Perkin set up a factory not f"
+        },
+        {
+          "chunkId": "2133426858042667016",
+          "seq": 24,
+          "score": 0.5880022644996643,
+          "bm25": null,
+          "source": "vector",
+          "content": "ge to give birth to the modern chemical industry.\n\n"
+        }
+      ],
+      "chat_ms": 306,
+      "refusal": false,
+      "answer": "这位发明者离开学院后，促成了**现代化学工业**的开端 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-04",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.5523102283477783,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858042667021",
+          "seq": 29,
+          "score": 0.5523102283477783,
+          "bm25": null,
+          "source": "vector",
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年"
+        },
+        {
+          "chunkId": "2133426858122358790",
+          "seq": 39,
+          "score": 0.5933679342269897,
+          "bm25": null,
+          "source": "vector",
+          "content": "t Pullar**｜苏格兰染厂老板。同义替换：consulted = asked advice。\n12. 最先在哪个国家风靡？→ **France**｜法国皇后 Eugénie 带火（\"all the fashionable ladies"
+        },
+        {
+          "chunkId": "2133426858042667019",
+          "seq": 27,
+          "score": 0.5566188097000122,
+          "bm25": null,
+          "source": "vector",
+          "content": "red her. Very soon, mauve was the necessary shade for all the fashionable ladies in that country. Not to be outdone, Eng"
+        },
+        {
+          "chunkId": "2133426858042667014",
+          "seq": 22,
+          "score": 0.5116329193115234,
+          "bm25": null,
+          "source": "vector",
+          "content": "这个发现的反应中那近乎本能的一点：他几乎立刻就看出这种新染料具有商业潜力。\n\n**【第8段】**\n\nPerkin originally named his dye Tyrian Purple, but it later became com"
+        },
+        {
+          "chunkId": "2133426858042667018",
+          "seq": 26,
+          "score": 0.5000627636909485,
+          "bm25": null,
+          "source": "vector",
+          "content": "可图。于是，尽管导师霍夫曼强烈反对，他还是离开了学院，去缔造现代化学工业。\n\n**【第9段】**\n\nWith the help of his father and brother, Perkin set up a factory not f"
+        }
+      ],
+      "chat_ms": 599,
+      "refusal": false,
+      "answer": "这种新染料（mauve）最先在**法国**的时尚女性中流行 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-05",
+      "difficulty": "paraphrase",
+      "hits": 1,
+      "hit1": 0.606683611869812,
+      "bm25": [
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858042667019",
+          "seq": 27,
+          "score": 0.606683611869812,
+          "bm25": null,
+          "source": "vector",
+          "content": "red her. Very soon, mauve was the necessary shade for all the fashionable ladies in that country. Not to be outdone, Eng"
+        }
+      ],
+      "chat_ms": 453,
+      "refusal": false,
+      "answer": "英国女王维多利亚曾穿着 **mauve（紫红色）** 礼服公开露面，使这种颜色在英国也风靡一时 [1][2]。",
+      "citations": 1
+    },
+    {
+      "id": "SYN-06",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.5951101183891296,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858042667023",
+          "seq": 31,
+          "score": 0.5951101183891296,
+          "bm25": null,
+          "source": "vector",
+          "content": "al research in many ways. For instance, they were used to stain previously invisible microbes and bacteria, allowing res"
+        },
+        {
+          "chunkId": "2133426858109775873",
+          "seq": 33,
+          "score": 0.5553405284881592,
+          "bm25": null,
+          "source": "vector",
+          "content": " is in the search for a vaccine against malaria.\n\n> 译文：尽管第一次发现就让珀金功成名就、财富无忧，这位化学家仍继续研究。他开发推出的其他染料还包括苯胺红（1859年）、苯胺黑（1863年"
+        },
+        {
+          "chunkId": "2133426858042667011",
+          "seq": 19,
+          "score": 0.5638866424560547,
+          "bm25": null,
+          "source": "vector",
+          "content": " this backdrop that Perkin's discovery was made.\n\n> 译文：历史上，纺织染料取自植物、动物排泄物等天然来源。其中一些——比如蜗牛的腺体黏液——极难获得，还贵得离谱。事实上，从蜗牛中提取的紫色"
+        },
+        {
+          "chunkId": "2133426858042667013",
+          "seq": 21,
+          "score": 0.5107223987579346,
+          "bm25": null,
+          "source": "vector",
+          "content": "n that the new dye had commercial possibilities.\n\n> 译文：珀金迅速意识到，他的紫色溶液可以用来给布料着色，由此成为世界上第一种合成染料。他立刻意识到这一突破的重要性，马上申请了专利。但最令"
+        },
+        {
+          "chunkId": "2133426858042667012",
+          "seq": 20,
+          "score": 0.5083812475204468,
+          "bm25": null,
+          "source": "vector",
+          "content": "此外，天然染料往往色泽浑浊、容易褪色。珀金的发现正是在这样的背景下诞生的。\n\n**【第7段】**\n\nPerkin quickly grasped that his purple solution could be used to colou"
+        }
+      ],
+      "chat_ms": 407,
+      "refusal": false,
+      "answer": "这些人工染料被用来给**原本肉眼不可见的微生物和细菌**染色 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-07",
+      "difficulty": "paraphrase",
+      "hits": 2,
+      "hit1": 0.5037899017333984,
+      "bm25": [
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858109775873",
+          "seq": 33,
+          "score": 0.5037899017333984,
+          "bm25": null,
+          "source": "vector",
+          "content": " is in the search for a vaccine against malaria.\n\n> 译文：尽管第一次发现就让珀金功成名就、财富无忧，这位化学家仍继续研究。他开发推出的其他染料还包括苯胺红（1859年）、苯胺黑（1863年"
+        },
+        {
+          "chunkId": "2133426858042667023",
+          "seq": 31,
+          "score": 0.5641291737556458,
+          "bm25": null,
+          "source": "vector",
+          "content": "al research in many ways. For instance, they were used to stain previously invisible microbes and bacteria, allowing res"
+        }
+      ],
+      "chat_ms": 464,
+      "refusal": false,
+      "answer": "研究者借助染料识别出了**结核杆菌、霍乱杆菌和炭疽杆菌**这三种杆菌 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-08",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.7064712643623352,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858189467649",
+          "seq": 5,
+          "score": 0.7064712643623352,
+          "bm25": null,
+          "source": "vector",
+          "content": "to search all nearby stars for any sign of life.\n\n> 译文：\"人类是否孤独\"这个问题萦绕了几个世纪，但如今我们或许正站在答案的门槛上——因为我们正在搜寻来自其他智慧文明的无线电信号。这项搜寻"
+        },
+        {
+          "chunkId": "2133426858214633474",
+          "seq": 11,
+          "score": 0.5758387446403503,
+          "bm25": null,
+          "source": "vector",
+          "content": "nd other threats that we haven't yet discovered.\n\n> 译文：搜寻的首要原因是纯粹的好奇心——和驱动一切纯科学的、对自然世界的好奇一样。我们想知道我们在宇宙中是否孤独。我们想知道生命在合适条件"
+        },
+        {
+          "chunkId": "2133426858122358793",
+          "seq": 2,
+          "score": 0.6981133818626404,
+          "bm25": null,
+          "source": "vector",
+          "content": "看)\n- [三、复盘要点](#三复盘要点)\n\n---\n\n## 一、原文与译文\n\n**【引言】**\n\nThe question of whether we are alone in the Universe has haunted human"
+        },
+        {
+          "chunkId": "2133426858260770832",
+          "seq": 33,
+          "score": 0.6118120551109314,
+          "bm25": null,
+          "source": "vector",
+          "content": " to reply, and perhaps carefully drafts a reply.\n\n> 译文：如果我们探测到外星文明的信号该如何反应，人们争论不休。所有人都同意：不应该立即回复。且不说在这么短时间内跨越如此遥远的距离回复有多"
+        },
+        {
+          "chunkId": "2133426858260770830",
+          "seq": 31,
+          "score": 0.5978937149047852,
+          "bm25": null,
+          "source": "vector",
+          "content": "human race face the culture shock if faced with a superior and much older civilisation? Luckily, there is no urgency abo"
+        }
+      ],
+      "chat_ms": 501,
+      "refusal": false,
+      "answer": "人类对地外文明的无线电搜寻断断续续进行了**三十年（three decades）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-09",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.6028212308883667,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858214633474",
+          "seq": 11,
+          "score": 0.6028212308883667,
+          "bm25": null,
+          "source": "vector",
+          "content": "nd other threats that we haven't yet discovered.\n\n> 译文：搜寻的首要原因是纯粹的好奇心——和驱动一切纯科学的、对自然世界的好奇一样。我们想知道我们在宇宙中是否孤独。我们想知道生命在合适条件"
+        },
+        {
+          "chunkId": "2133426858189467650",
+          "seq": 6,
+          "score": 0.6314874291419983,
+          "bm25": null,
+          "source": "vector",
+          "content": "们才达到这样的技术水平，可以下定决心尝试搜寻附近所有恒星，寻找生命的任何迹象。\n\n**【A】**\n\nThe primary reason for the search is basic curiosity – the same curios"
+        },
+        {
+          "chunkId": "2133426858214633475",
+          "seq": 12,
+          "score": 0.5755943059921265,
+          "bm25": null,
+          "source": "vector",
+          "content": "们应对生存威胁（核战争、全球污染以及我们尚未发现的其他威胁）的经验传授给我们。\n\n**【B】**\n\nIn discussing whether we are alone, most SETI scientists adopt two gro"
+        },
+        {
+          "chunkId": "2133426858122358793",
+          "seq": 2,
+          "score": 0.6718291640281677,
+          "bm25": null,
+          "source": "vector",
+          "content": "看)\n- [三、复盘要点](#三复盘要点)\n\n---\n\n## 一、原文与译文\n\n**【引言】**\n\nThe question of whether we are alone in the Universe has haunted human"
+        },
+        {
+          "chunkId": "2133426858189467651",
+          "seq": 7,
+          "score": 0.5652753710746765,
+          "bm25": null,
+          "source": "vector",
+          "content": "t. The simple detection of a radio signal will be sufficient to answer this most basic of all questions. In this sense, "
+        }
+      ],
+      "chat_ms": 392,
+      "refusal": false,
+      "answer": "科学家认为，仅仅探测到**一个无线电信号**就足以回答“宇宙中是否只有我们”这个最根本的问题 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-10",
+      "difficulty": "paraphrase",
+      "hits": 4,
+      "hit1": 0.621878981590271,
+      "bm25": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858189467652",
+          "seq": 8,
+          "score": 0.621878981590271,
+          "bm25": null,
+          "source": "vector",
+          "content": "ution over the last few decades have told us that our survival may be tenuous. Will we last another two thousand years o"
+        },
+        {
+          "chunkId": "2133426858260770834",
+          "seq": 35,
+          "score": 0.5156362652778625,
+          "bm25": null,
+          "source": "vector",
+          "content": "复。同义替换：response = reply。\n\n### Questions 18-20 简答\n\n- **18. What is the life expectancy of Earth? → several billion years*"
+        },
+        {
+          "chunkId": "2133426858214633481",
+          "seq": 18,
+          "score": 0.5102571249008179,
+          "bm25": null,
+          "source": "vector",
+          "content": "erse, it seems inconceivable that at least one of these planets does not have a life form on it; in fact, the best educa"
+        },
+        {
+          "chunkId": "2133426858260770819",
+          "seq": 20,
+          "score": 0.5222851037979126,
+          "bm25": null,
+          "source": "vector",
+          "content": "which is almost next door in astronomical terms.\n\n> 译文：即使做了这些假设，我们对其他生命形式的理解仍然极其有限。比如，我们甚至不知道有多少恒星拥有行星，也当然不知道在合适条件下生命自然产"
+        }
+      ],
+      "chat_ms": 414,
+      "refusal": false,
+      "answer": "像地球这样的行星，寿命通常长达**几十亿年（several billion years）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-11",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.644050657749176,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770821",
+          "seq": 22,
+          "score": 0.644050657749176,
+          "bm25": null,
+          "source": "vector",
+          "content": "date have concentrated on looking for radio waves in this frequency range. So far there have been a number of searches b"
+        },
+        {
+          "chunkId": "2133426858260770825",
+          "seq": 26,
+          "score": 0.569158136844635,
+          "bm25": null,
+          "source": "vector",
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在"
+        },
+        {
+          "chunkId": "2133426858260770822",
+          "seq": 23,
+          "score": 0.5365927815437317,
+          "bm25": null,
+          "source": "vector",
+          "content": "lion per year for ten years to conduct a thorough search for extra-terrestrial life. Much of the money in this project i"
+        },
+        {
+          "chunkId": "2133426858260770826",
+          "seq": 27,
+          "score": 0.5166731476783752,
+          "bm25": null,
+          "source": "vector",
+          "content": "能的恒星，寻找 1000 到 3000 兆赫频率范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n"
+        },
+        {
+          "chunkId": "2133426858260770828",
+          "seq": 29,
+          "score": 0.5421570539474487,
+          "bm25": null,
+          "source": "vector",
+          "content": "围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n**【E】**\n\n"
+        }
+      ],
+      "chat_ms": 471,
+      "refusal": false,
+      "answer": "澳大利亚的搜寻使用了位于新南威尔士州**帕克斯（Parkes）** 的射电望远镜 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-12",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.6413272619247437,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770821",
+          "seq": 22,
+          "score": 0.6413272619247437,
+          "bm25": null,
+          "source": "vector",
+          "content": "date have concentrated on looking for radio waves in this frequency range. So far there have been a number of searches b"
+        },
+        {
+          "chunkId": "2133426858260770825",
+          "seq": 26,
+          "score": 0.5884975790977478,
+          "bm25": null,
+          "source": "vector",
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在"
+        },
+        {
+          "chunkId": "2133426858323685380",
+          "seq": 39,
+          "score": 0.5201060771942139,
+          "bm25": null,
+          "source": "vector",
+          "content": "→ NOT GIVEN**。段D 只提到双方各自搜寻，没说合作——关键词出现但没这回事，无中生有！\n- **24. 至今 SETI 从几颗恒星收到过信号 → NO**。定位段D：\"there have not been any detect"
+        },
+        {
+          "chunkId": "2133426858260770822",
+          "seq": 23,
+          "score": 0.5739405751228333,
+          "bm25": null,
+          "source": "vector",
+          "content": "lion per year for ten years to conduct a thorough search for extra-terrestrial life. Much of the money in this project i"
+        },
+        {
+          "chunkId": "2133426858260770827",
+          "seq": 28,
+          "score": 0.5127934217453003,
+          "bm25": null,
+          "source": "vector",
+          "content": "范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n"
+        }
+      ],
+      "chat_ms": 462,
+      "refusal": false,
+      "answer": "美国国会曾连续十年每年拨给 NASA **1000 万美元（$10 million per year）** 用于彻底搜寻地外生命 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-13",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.6243417859077454,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770823",
+          "seq": 24,
+          "score": 0.6243417859077454,
+          "bm25": null,
+          "source": "vector",
+          "content": "searching the nearest 1000 likely stars with high sensitivity for signals in the frequency range 1000 to 3000 MHz. The o"
+        },
+        {
+          "chunkId": "2133426858323685380",
+          "seq": 39,
+          "score": 0.5229508876800537,
+          "bm25": null,
+          "source": "vector",
+          "content": "→ NOT GIVEN**。段D 只提到双方各自搜寻，没说合作——关键词出现但没这回事，无中生有！\n- **24. 至今 SETI 从几颗恒星收到过信号 → NO**。定位段D：\"there have not been any detect"
+        },
+        {
+          "chunkId": "2133426858260770825",
+          "seq": 26,
+          "score": 0.6205453276634216,
+          "bm25": null,
+          "source": "vector",
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在"
+        },
+        {
+          "chunkId": "2133426858323685377",
+          "seq": 36,
+          "score": 0.6412642002105713,
+          "bm25": null,
+          "source": "vector",
+          "content": "looking for radio waves in this frequency range\"。\n- **20. How many stars are the world's most powerful radio telescopes "
+        },
+        {
+          "chunkId": "2133426858122358795",
+          "seq": 4,
+          "score": 0.6522557139396667,
+          "bm25": null,
+          "source": "vector",
+          "content": " to search all nearby stars for any sign of life.\n\n"
+        }
+      ],
+      "chat_ms": 598,
+      "refusal": false,
+      "answer": "定向搜寻计划要覆盖附近 **1000 颗**最有希望的恒星 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-14",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.7177115678787231,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770826",
+          "seq": 27,
+          "score": 0.7177115678787231,
+          "bm25": null,
+          "source": "vector",
+          "content": "能的恒星，寻找 1000 到 3000 兆赫频率范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n"
+        },
+        {
+          "chunkId": "2133426858260770823",
+          "seq": 24,
+          "score": 0.6445954442024231,
+          "bm25": null,
+          "source": "vector",
+          "content": "searching the nearest 1000 likely stars with high sensitivity for signals in the frequency range 1000 to 3000 MHz. The o"
+        },
+        {
+          "chunkId": "2133426858260770825",
+          "seq": 26,
+          "score": 0.6437696814537048,
+          "bm25": null,
+          "source": "vector",
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在"
+        },
+        {
+          "chunkId": "2133426858260770827",
+          "seq": 28,
+          "score": 0.6680199503898621,
+          "bm25": null,
+          "source": "vector",
+          "content": "范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n"
+        },
+        {
+          "chunkId": "2133426858323685377",
+          "seq": 36,
+          "score": 0.6172093152999878,
+          "bm25": null,
+          "source": "vector",
+          "content": "looking for radio waves in this frequency range\"。\n- **20. How many stars are the world's most powerful radio telescopes "
+        }
+      ],
+      "chat_ms": 748,
+      "refusal": false,
+      "answer": "定向搜寻使用的信号频率范围是 **1000 到 3000 兆赫**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-15",
+      "difficulty": "paraphrase",
+      "hits": 3,
+      "hit1": 0.5982626080513,
+      "bm25": [
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770827",
+          "seq": 28,
+          "score": 0.5982626080513,
+          "bm25": null,
+          "source": "vector",
+          "content": "范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n"
+        },
+        {
+          "chunkId": "2133426858260770828",
+          "seq": 29,
+          "score": 0.5753341913223267,
+          "bm25": null,
+          "source": "vector",
+          "content": "围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n**【E】**\n\n"
+        },
+        {
+          "chunkId": "2133426858260770824",
+          "seq": 25,
+          "score": 0.5552048683166504,
+          "bm25": null,
+          "source": "vector",
+          "content": "he smaller antennas of NASA's Deep Space Network.\n\n"
+        }
+      ],
+      "chat_ms": 483,
+      "refusal": false,
+      "answer": "用于全天空扫描的是 **NASA 深空网络（Deep Space Network）中较小的天线**，以较低灵敏度监测整个太空 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-16",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.5232585072517395,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426893497118725",
+          "seq": 55,
+          "score": 0.5232585072517395,
+          "bm25": null,
+          "source": "vector",
+          "content": "onomers calculate the distance.【Q14 / Q18 / Q26】\n\n> 中文：但天文学家仍埋头分析这些考察的观测结果。柏林天文台台长 Johann Franz Encke 综合所有视差测量，最终定出 AU 的"
+        },
+        {
+          "chunkId": "2133426893291597828",
+          "seq": 16,
+          "score": 0.5114173889160156,
+          "bm25": null,
+          "source": "vector",
+          "content": "000 km. **Reasonably accurate** for the time...\"*\n同义替换：calculated the distance of the Sun from the Earth = **determined "
+        },
+        {
+          "chunkId": "2133426858189467649",
+          "seq": 5,
+          "score": 0.6110059022903442,
+          "bm25": null,
+          "source": "vector",
+          "content": "to search all nearby stars for any sign of life.\n\n> 译文：\"人类是否孤独\"这个问题萦绕了几个世纪，但如今我们或许正站在答案的门槛上——因为我们正在搜寻来自其他智慧文明的无线电信号。这项搜寻"
+        },
+        {
+          "chunkId": "2133426893333540873",
+          "seq": 28,
+          "score": 0.5785554051399231,
+          "bm25": null,
+          "source": "vector",
+          "content": "气有毒\"——多出来的信息就是 NOT GIVEN。别被 E 段的 gases 带着选 TRUE。\n\n**26. The parallax principle allows astronomers to work out how far aw"
+        },
+        {
+          "chunkId": "2133426858260770825",
+          "seq": 26,
+          "score": 0.5454729199409485,
+          "bm25": null,
+          "source": "vector",
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在"
+        }
+      ],
+      "chat_ms": 499,
+      "refusal": false,
+      "answer": "被搜寻的恒星距离地球大约 **100 光年（within 100 light years）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-17",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.7462998628616333,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770832",
+          "seq": 33,
+          "score": 0.7462998628616333,
+          "bm25": null,
+          "source": "vector",
+          "content": " to reply, and perhaps carefully drafts a reply.\n\n> 译文：如果我们探测到外星文明的信号该如何反应，人们争论不休。所有人都同意：不应该立即回复。且不说在这么短时间内跨越如此遥远的距离回复有多"
+        },
+        {
+          "chunkId": "2133426858260770830",
+          "seq": 31,
+          "score": 0.7072727084159851,
+          "bm25": null,
+          "source": "vector",
+          "content": "human race face the culture shock if faced with a superior and much older civilisation? Luckily, there is no urgency abo"
+        },
+        {
+          "chunkId": "2133426858260770820",
+          "seq": 21,
+          "score": 0.6299479603767395,
+          "bm25": null,
+          "source": "vector",
+          "content": "味着我们最近的邻居也许在 100 光年之外——用天文学的尺度说，几乎是隔壁了。\n\n**【D】**\n\nAn alien civilisation could choose many different ways of sending info"
+        },
+        {
+          "chunkId": "2133426858260770825",
+          "seq": 26,
+          "score": 0.6060370206832886,
+          "bm25": null,
+          "source": "vector",
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在"
+        },
+        {
+          "chunkId": "2133426858189467649",
+          "seq": 5,
+          "score": 0.6152366399765015,
+          "bm25": null,
+          "source": "vector",
+          "content": "to search all nearby stars for any sign of life.\n\n> 译文：\"人类是否孤独\"这个问题萦绕了几个世纪，但如今我们或许正站在答案的门槛上——因为我们正在搜寻来自其他智慧文明的无线电信号。这项搜寻"
+        }
+      ],
+      "chat_ms": 444,
+      "refusal": false,
+      "answer": "外星文明的信号到达我们这里需要**几百年（hundreds of years）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-18",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.5749766230583191,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887293743109",
+          "seq": 5,
+          "score": 0.5749766230583191,
+          "bm25": null,
+          "source": "vector",
+          "content": "one of the other migrations could have happened.\n\n> 译文：如果回溯得足够久，所有生物都生活在海里。在进化史的不同时期，许多不同动物类群中一些勇于开拓的个体迁移到了陆地上——有时甚至跑到最干"
+        },
+        {
+          "chunkId": "2133426887293743107",
+          "seq": 3,
+          "score": 0.5775769352912903,
+          "bm25": null,
+          "source": "vector",
+          "content": "r groups that have succeeded out of water include scorpions, snails, crustaceans such as woodlice and land crabs, millip"
+        },
+        {
+          "chunkId": "2133426887293743110",
+          "seq": 6,
+          "score": 0.5598685145378113,
+          "bm25": null,
+          "source": "vector",
+          "content": "蠕虫。而且我们不能忘记植物——没有它们率先登陆，其他任何迁徙都不可能发生。\n\n**【第2段】**\n\nMoving from water to land involved a major redesign of every aspect of"
+        },
+        {
+          "chunkId": "2133426887335686148",
+          "seq": 10,
+          "score": 0.5512557029724121,
+          "bm25": null,
+          "source": "vector",
+          "content": "gs, for turtles still lay their eggs on beaches.\n\n> 译文：从水里搬到陆地，意味着生命方方面面的彻底重新设计，包括呼吸和繁殖。然而，相当多彻底的陆生动物后来调转方向，放弃了来之不易的陆地改造"
+        },
+        {
+          "chunkId": "2133426887545401346",
+          "seq": 27,
+          "score": 0.5530750751495361,
+          "bm25": null,
+          "source": "vector",
+          "content": "some of which now live in the driest of deserts.\n\n> 译文：因此，龟类代表了一次非凡的\"双重回归\"。与所有哺乳动物、爬行动物和鸟类一样，它们的远祖是海洋鱼类，再往前是各种多少像虫子的生物，一"
+        }
+      ],
+      "chat_ms": 377,
+      "refusal": false,
+      "answer": "文中列举的成功登陆陆地的多足动物包括**千足虫（millipedes）和蜈蚣（centipedes）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-19",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.6642692685127258,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887335686148",
+          "seq": 10,
+          "score": 0.6642692685127258,
+          "bm25": null,
+          "source": "vector",
+          "content": "gs, for turtles still lay their eggs on beaches.\n\n> 译文：从水里搬到陆地，意味着生命方方面面的彻底重新设计，包括呼吸和繁殖。然而，相当多彻底的陆生动物后来调转方向，放弃了来之不易的陆地改造"
+        },
+        {
+          "chunkId": "2133426887335686145",
+          "seq": 7,
+          "score": 0.6067587733268738,
+          "bm25": null,
+          "source": "vector",
+          "content": "ses such as whales and dugongs. Whales (including the small whales we call dolphins) and dugongs, with their close cousi"
+        },
+        {
+          "chunkId": "2133426887503458309",
+          "seq": 24,
+          "score": 0.5003186464309692,
+          "bm25": null,
+          "source": "vector",
+          "content": "祖先属于那批重返水中的一员，后来（在相对更近的年代）才再次冒出来回到陆地。\n\n**【第6段】**\n\nTortoises therefore represent a remarkable double return. In common wi"
+        },
+        {
+          "chunkId": "2133426887293743110",
+          "seq": 6,
+          "score": 0.5335555672645569,
+          "bm25": null,
+          "source": "vector",
+          "content": "蠕虫。而且我们不能忘记植物——没有它们率先登陆，其他任何迁徙都不可能发生。\n\n**【第2段】**\n\nMoving from water to land involved a major redesign of every aspect of"
+        },
+        {
+          "chunkId": "2133426887335686146",
+          "seq": 8,
+          "score": 0.5693479180335999,
+          "bm25": null,
+          "source": "vector",
+          "content": "ng time ago and, like all vertebrate returnees to the water, they breathe air. However, they are, in one respect, less f"
+        }
+      ],
+      "chat_ms": 579,
+      "refusal": false,
+      "answer": "不会。鲸类（包括海豚）和儒艮及其近亲海牛彻底放弃了陆地生物身份，完全回归海洋生活方式，**甚至不上岸繁殖**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-20",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.5047013759613037,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887545401348",
+          "seq": 29,
+          "score": 0.5047013759613037,
+          "bm25": null,
+          "source": "vector",
+          "content": "eproduction\"。同义替换：big changes = a major redesign。\n- **29. 鲸类缺少祖先曾有的哪个身体特征？→ gills**。定位第2段：\"having never developed anythi"
+        },
+        {
+          "chunkId": "2133426887419572226",
+          "seq": 14,
+          "score": 0.5976302623748779,
+          "bm25": null,
+          "source": "vector",
+          "content": "ll is by measuring the bones of their forelimbs.\n\n> 译文：有证据表明，所有现代海龟都起源于一个生活在多数恐龙之前时代的陆生祖先。有两个关键化石——Proganochelys quenste"
+        },
+        {
+          "chunkId": "2133426887545401349",
+          "seq": 30,
+          "score": 0.5536121726036072,
+          "bm25": null,
+          "source": "vector",
+          "content": "s look like dolphins\"。同义替换：resemble = look like。\n\n### Questions 31-33 TRUE / FALSE / NOT GIVEN\n\n- **31. 海龟是最先回海的动物之一 → N"
+        },
+        {
+          "chunkId": "2133426887335686149",
+          "seq": 11,
+          "score": 0.5342867374420166,
+          "bm25": null,
+          "source": "vector",
+          "content": "吸空气。不过在一个方面，它们回归得没有鲸和儒艮彻底：海龟仍然在海滩上产卵。\n\n**【第3段】**\n\nThere is evidence that all modern turtles are descended from a terrest"
+        },
+        {
+          "chunkId": "2133426887335686150",
+          "seq": 12,
+          "score": 0.5947993993759155,
+          "bm25": null,
+          "source": "vector",
+          "content": "and or in water, especially if only fragments are found. Sometimes it's obvious. Ichthyosaurs were reptilian contemporar"
+        }
+      ],
+      "chat_ms": 554,
+      "refusal": false,
+      "answer": "鱼龙与**恐龙**生活在同一时代 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-21",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.6977033019065857,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887419572228",
+          "seq": 16,
+          "score": 0.6977033019065857,
+          "bm25": null,
+          "source": "vector",
+          "content": "rt of the triangular graph. There was no overlap, except when they added some species that spend time both in water and "
+        },
+        {
+          "chunkId": "2133426887419572231",
+          "seq": 19,
+          "score": 0.5754654407501221,
+          "bm25": null,
+          "source": "vector",
+          "content": "he era before our turtles returned to the water.\n\n> 译文：耶鲁大学的沃尔特·乔伊斯和雅克·戈蒂埃对 71 种现存海龟和陆龟的这类骨骼获取了三项测量数据。他们用一种三角坐标纸把三项测量值两两"
+        },
+        {
+          "chunkId": "2133426887545401351",
+          "seq": 32,
+          "score": 0.5391203165054321,
+          "bm25": null,
+          "source": "vector",
+          "content": " of points in the upper part\"。同义替换：dense = tight。\n- **37. 又收集了一些……物种的数据加入 → amphibious**（水陆两栖）。定位：\"they added some speci"
+        },
+        {
+          "chunkId": "2133426887419572227",
+          "seq": 15,
+          "score": 0.5186968445777893,
+          "bm25": null,
+          "source": "vector",
+          "content": "也像海豚——在水里。海龟就没那么明显了。一种判断方法是测量它们前肢的骨骼。\n\n**【第4段】**\n\nWalter Joyce and Jacques Gauthier, at Yale University, obtained three "
+        },
+        {
+          "chunkId": "2133426887545401350",
+          "seq": 31,
+          "score": 0.5059173107147217,
+          "bm25": null,
+          "source": "vector",
+          "content": "phins, in the water\"。\n\n### Questions 34-39 流程图填空\n\n- **34. 从 71 种龟的前肢骨获取了……→ three measurements**。定位第4段：\"obtained three m"
+        }
+      ],
+      "chat_ms": 580,
+      "refusal": false,
+      "answer": "两栖物种在三角图上大致位于海龟的**“湿点簇”（wet cluster）** 与陆龟的**“干点簇”（dry cluster）** 之间的中间位置 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-22",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.6879995465278625,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887419572226",
+          "seq": 14,
+          "score": 0.6879995465278625,
+          "bm25": null,
+          "source": "vector",
+          "content": "ll is by measuring the bones of their forelimbs.\n\n> 译文：有证据表明，所有现代海龟都起源于一个生活在多数恐龙之前时代的陆生祖先。有两个关键化石——Proganochelys quenste"
+        },
+        {
+          "chunkId": "2133426887335686149",
+          "seq": 11,
+          "score": 0.6207013130187988,
+          "bm25": null,
+          "source": "vector",
+          "content": "吸空气。不过在一个方面，它们回归得没有鲸和儒艮彻底：海龟仍然在海滩上产卵。\n\n**【第3段】**\n\nThere is evidence that all modern turtles are descended from a terrest"
+        },
+        {
+          "chunkId": "2133426887545401349",
+          "seq": 30,
+          "score": 0.6057282090187073,
+          "bm25": null,
+          "source": "vector",
+          "content": "s look like dolphins\"。同义替换：resemble = look like。\n\n### Questions 31-33 TRUE / FALSE / NOT GIVEN\n\n- **31. 海龟是最先回海的动物之一 → N"
+        },
+        {
+          "chunkId": "2133426887490875394",
+          "seq": 20,
+          "score": 0.6287644505500793,
+          "bm25": null,
+          "source": "vector",
+          "content": "干点簇的正中央。这两个化石都是陆生龟类，来自我们的海龟重返海洋之前的年代。\n\n**【第5段】**\n\nYou might think, therefore, that modern land tortoises have probably s"
+        },
+        {
+          "chunkId": "2133426887419572231",
+          "seq": 19,
+          "score": 0.6500644087791443,
+          "bm25": null,
+          "source": "vector",
+          "content": "he era before our turtles returned to the water.\n\n> 译文：耶鲁大学的沃尔特·乔伊斯和雅克·戈蒂埃对 71 种现存海龟和陆龟的这类骨骼获取了三项测量数据。他们用一种三角坐标纸把三项测量值两两"
+        }
+      ],
+      "chat_ms": 693,
+      "refusal": false,
+      "answer": "这两种早期化石龟（P. quenstedti 和 P. talampayensis）被判定为**陆生龟类（dry-land tortoises）**，生活在陆地上 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-23",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.7627152800559998,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887545401346",
+          "seq": 27,
+          "score": 0.7627152800559998,
+          "bm25": null,
+          "source": "vector",
+          "content": "some of which now live in the driest of deserts.\n\n> 译文：因此，龟类代表了一次非凡的\"双重回归\"。与所有哺乳动物、爬行动物和鸟类一样，它们的远祖是海洋鱼类，再往前是各种多少像虫子的生物，一"
+        },
+        {
+          "chunkId": "2133426887503458311",
+          "seq": 26,
+          "score": 0.6908138394355774,
+          "bm25": null,
+          "source": "vector",
+          "content": " some of which now live in the driest of deserts.\n\n"
+        },
+        {
+          "chunkId": "2133426887503458310",
+          "seq": 25,
+          "score": 0.6715313792228699,
+          "bm25": null,
+          "source": "vector",
+          "content": "he water and became sea turtles. And finally they returned yet again to the land as tortoises, some of which now live in"
+        },
+        {
+          "chunkId": "2133426887335686148",
+          "seq": 10,
+          "score": 0.577033519744873,
+          "bm25": null,
+          "source": "vector",
+          "content": "gs, for turtles still lay their eggs on beaches.\n\n> 译文：从水里搬到陆地，意味着生命方方面面的彻底重新设计，包括呼吸和繁殖。然而，相当多彻底的陆生动物后来调转方向，放弃了来之不易的陆地改造"
+        },
+        {
+          "chunkId": "2133426887293743109",
+          "seq": 5,
+          "score": 0.528744637966156,
+          "bm25": null,
+          "source": "vector",
+          "content": "one of the other migrations could have happened.\n\n> 译文：如果回溯得足够久，所有生物都生活在海里。在进化史的不同时期，许多不同动物类群中一些勇于开拓的个体迁移到了陆地上——有时甚至跑到最干"
+        }
+      ],
+      "chat_ms": 544,
+      "refusal": false,
+      "answer": "这些龟最后又**回到了陆地**，成为陆龟——其中一些如今生活在最干旱的沙漠里 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-24",
+      "difficulty": "paraphrase",
+      "hits": 0,
+      "hit1": null,
+      "bm25": [],
+      "passed": false,
+      "hit_preview": [],
+      "chat_ms": 43,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "SYN-25",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.5390962958335876,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426888052912138",
+          "seq": 36,
+          "score": 0.5390962958335876,
+          "bm25": null,
+          "source": "vector",
+          "content": " and reverberation control for school rooms.【Q2】\n\n> 中文：由于教室里产生的噪音，听觉功能缺陷的儿童可能无法充分发挥学习潜力。噪音对儿童在典型教室环境中有效学习能力的影响，如今日益引起关注。"
+        },
+        {
+          "chunkId": "2133426888052912136",
+          "seq": 34,
+          "score": 0.6019856929779053,
+          "bm25": null,
+          "source": "vector",
+          "content": "th Organization, has established an international working party, which includes New Zealand, to evaluate noise and rever"
+        },
+        {
+          "chunkId": "2133426888052912139",
+          "seq": 37,
+          "score": 0.5151870846748352,
+          "bm25": null,
+          "source": "vector",
+          "content": "的建议，成立了一个包括新西兰在内的国际工作小组，专门评估教室的噪音与混响控制。\n\n### D 段\n\nWhile the detrimental effects of noise in classroom situations are not"
+        },
+        {
+          "chunkId": "2133426887969026056",
+          "seq": 10,
+          "score": 0.5119218826293945,
+          "bm25": null,
+          "source": "vector",
+          "content": "\"评估\"，没要求立规；I 段\"制定本国标准\"是各国自己的事，题目要的是对**国际标准**的呼吁。\n\n**5. a list of medical conditions which place some children more at ri"
+        },
+        {
+          "chunkId": "2133426888136798216",
+          "seq": 59,
+          "score": 0.5229727029800415,
+          "bm25": null,
+          "source": "vector",
+          "content": "ional standards to be promulgated in future.【Q4】\n\n> 中文：一些国家已经在制定本国控制和降低教室噪音的标准，新西兰很可能会效仿。迄今为止关于教室噪音的文献，似乎都聚焦于噪音对普通学生、教师以"
+        }
+      ],
+      "chat_ms": 620,
+      "refusal": false,
+      "answer": "世界卫生组织建议成立的国际工作小组要评估学校教室的**噪音（noise）与混响（reverberation）控制**这两项指标 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-26",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.6215982437133789,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426888052912135",
+          "seq": 33,
+          "score": 0.6215982437133789,
+          "bm25": null,
+          "source": "vector",
+          "content": "的儿童可能尤为不利。教室噪音只会加重他们理解和处理同伴交流、老师指令时的困难。\n\n### C 段\n\nChildren with auditory function deficit are potentially failing to lea"
+        },
+        {
+          "chunkId": "2133426888052912134",
+          "seq": 32,
+          "score": 0.599387526512146,
+          "bm25": null,
+          "source": "vector",
+          "content": "ther children and instructions from the teacher.\n\n> 中文：新西兰的一项初步研究表明，教室噪音是师生共同担忧的一大问题。现代教学方式、教室里的课桌摆放、糟糕的教室声学环境，以及空调等机械通风"
+        },
+        {
+          "chunkId": "2133426888094855174",
+          "seq": 45,
+          "score": 0.683951199054718,
+          "bm25": null,
+          "source": "vector",
+          "content": "Background noise in the classroom becomes a major distraction, which can affect their ability to concentrate.\n"
+        },
+        {
+          "chunkId": "2133426888052912140",
+          "seq": 38,
+          "score": 0.5698562860488892,
+          "bm25": null,
+          "source": "vector",
+          "content": " and attention deficit disorders (ADD/ADHD).【Q5】\n\n> 中文：尽管教室噪音的不利影响并不局限于残障儿童，但那些在语言加工和言语沟通方面存在障碍的孩子可能极其脆弱。这里所说的听觉功能缺陷包括听力"
+        },
+        {
+          "chunkId": "2133426888094855177",
+          "seq": 48,
+          "score": 0.685820460319519,
+          "bm25": null,
+          "source": "vector",
+          "content": "而无法专注于单一活动。教室里的背景噪音成了巨大的干扰源，会影响他们的专注能力。\n\n### G 段\n\nChildren experiencing an auditory function deficit can often find spee"
+        }
+      ],
+      "chat_ms": 508,
+      "refusal": false,
+      "answer": "课堂杂音（背景噪音）会削弱学生的**专注能力（ability to concentrate）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-27",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.6170676350593567,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426888094855180",
+          "seq": 51,
+          "score": 0.6170676350593567,
+          "bm25": null,
+          "source": "vector",
+          "content": " than those of children with known disabilities.\n\n> 中文：当背景噪音水平较高时，听觉功能缺陷的儿童往往很难把语言和交流内容从噪音中分离出来并加以处理。这些噪音来自穿透教室结构的室外活动、教"
+        },
+        {
+          "chunkId": "2133426888094855178",
+          "seq": 49,
+          "score": 0.708575427532196,
+          "bm25": null,
+          "source": "vector",
+          "content": " the optimum classroom construction and perhaps a change in classroom culture and methods of teaching. In particular, th"
+        },
+        {
+          "chunkId": "2133426888010969089",
+          "seq": 15,
+          "score": 0.6914243698120117,
+          "bm25": null,
+          "source": "vector",
+          "content": "之外**的另一种——答案是 crowd noise（人群噪音）。只写 crowd 也在答案键内。\n\n**9. What term is used to describe the hearing problems of schoolchild"
+        },
+        {
+          "chunkId": "2133426888094855181",
+          "seq": 52,
+          "score": 0.6553404927253723,
+          "bm25": null,
+          "source": "vector",
+          "content": "未确诊、带着\"隐形\"障碍的孩子。与已知残障的孩子相比，他们的需求更难得到满足。\n\n### H 段\n\nThe New Zealand Government has developed a New Zealand Disability Stra"
+        },
+        {
+          "chunkId": "2133426888094855179",
+          "seq": 50,
+          "score": 0.6485032439231873,
+          "bm25": null,
+          "source": "vector",
+          "content": "t than those of children with known disabilities.\n\n"
+        }
+      ],
+      "chat_ms": 661,
+      "refusal": false,
+      "answer": "教育系统中可能存在许多未被诊断、被称为**“隐形”残疾（'invisible' disabilities）** 的孩子 [1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-28",
+      "difficulty": "paraphrase",
+      "hits": 1,
+      "hit1": 0.5012895464897156,
+      "bm25": [
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426888136798210",
+          "seq": 53,
+          "score": 0.5012895464897156,
+          "bm25": null,
+          "source": "vector",
+          "content": " Best Education for Disabled People' by improving education so that all children, youth learners and adult learners will"
+        }
+      ],
+      "chat_ms": 409,
+      "refusal": false,
+      "answer": "对成功的教育而言，**学习环境**被认为极其重要 [1][2]。",
+      "citations": 1
+    },
+    {
+      "id": "SYN-29",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.5532599091529846,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426893375483911",
+          "seq": 37,
+          "score": 0.5532599091529846,
+          "bm25": null,
+          "source": "vector",
+          "content": "own as the 'astronomical unit' or AU.【Q19 / Q22】\n\n> 中文：几百年来，金星凌日把探险家和天文学家吸引到地球的四面八方。这全要归功于那位非凡的博学家 Edmond Halley。1677 年 "
+        },
+        {
+          "chunkId": "2133426893375483909",
+          "seq": 35,
+          "score": 0.5600770711898804,
+          "bm25": null,
+          "source": "vector",
+          "content": " the Sun's disc would appear to differ. By timing the transit from two widely-separated locations, teams of astronomers "
+        },
+        {
+          "chunkId": "2133426893291597831",
+          "seq": 19,
+          "score": 0.5747674107551575,
+          "bm25": null,
+          "source": "vector",
+          "content": "sure... the distance of the Earth from the Sun.\"*\n同义替换：comparing observations of a transit = **from two widely-separated"
+        },
+        {
+          "chunkId": "2133426893291597830",
+          "seq": 18,
+          "score": 0.5077404975891113,
+          "bm25": null,
+          "source": "vector",
+          "content": "g observations of a transit. → A（Edmond Halley）**\n定位：B 段 *\"He realised that, from different latitudes, the passage of th"
+        },
+        {
+          "chunkId": "2133426893291597829",
+          "seq": 17,
+          "score": 0.5021701455116272,
+          "bm25": null,
+          "source": "vector",
+          "content": "\"天文学家们努力分析\"，容易误选没在名单里的人——认准 **Encke** 这个名字 + 数字。\n\n**19. He understood that the distance of the Sun from the Earth could "
+        }
+      ],
+      "chat_ms": 589,
+      "refusal": false,
+      "answer": "天文学家把因观测者位置不同而造成的天体位置偏差称为**视差角（parallax angle）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "SYN-30",
+      "difficulty": "paraphrase",
+      "hits": 5,
+      "hit1": 0.564494252204895,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426893375483912",
+          "seq": 38,
+          "score": 0.564494252204895,
+          "bm25": null,
+          "source": "vector",
+          "content": "量出当时的终极目标：地球到太阳的距离。这个距离被称为\"天文单位\"，简称 AU。\n\n### C 段\n\nHalley was aware that the AU was one of the most fundamental of all as"
+        },
+        {
+          "chunkId": "2133426893375483909",
+          "seq": 35,
+          "score": 0.5665852427482605,
+          "bm25": null,
+          "source": "vector",
+          "content": " the Sun's disc would appear to differ. By timing the transit from two widely-separated locations, teams of astronomers "
+        },
+        {
+          "chunkId": "2133426893375483911",
+          "seq": 37,
+          "score": 0.6142484545707703,
+          "bm25": null,
+          "source": "vector",
+          "content": "own as the 'astronomical unit' or AU.【Q19 / Q22】\n\n> 中文：几百年来，金星凌日把探险家和天文学家吸引到地球的四面八方。这全要归功于那位非凡的博学家 Edmond Halley。1677 年 "
+        },
+        {
+          "chunkId": "2133426893291597828",
+          "seq": 16,
+          "score": 0.5742652416229248,
+          "bm25": null,
+          "source": "vector",
+          "content": "000 km. **Reasonably accurate** for the time...\"*\n同义替换：calculated the distance of the Sun from the Earth = **determined "
+        },
+        {
+          "chunkId": "2133426893291597831",
+          "seq": 19,
+          "score": 0.5814313292503357,
+          "bm25": null,
+          "source": "vector",
+          "content": "sure... the distance of the Earth from the Sun.\"*\n同义替换：comparing observations of a transit = **from two widely-separated"
+        }
+      ],
+      "chat_ms": 479,
+      "refusal": false,
+      "answer": "日地距离在天文学上被称为**天文单位（astronomical unit，简称 AU）**[1][2]。",
+      "citations": 2
+    },
+    {
+      "id": "N06",
+      "difficulty": "no_answer",
+      "hits": 2,
+      "hit1": 0.5404204726219177,
+      "bm25": [
+        null,
+        null
+      ],
+      "passed": null,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558147",
+          "seq": 3,
+          "score": 0.5404204726219177,
+          "bm25": null,
+          "source": "vector",
+          "content": "dified the young man's enthusiasm for chemistry.\n\n> 译文：威廉·亨利·珀金于1838年3月12日出生在英国伦敦。小时候，珀金的好奇心促使他早早对艺术、科学、摄影和工程产生了兴趣。但真正让这"
+        },
+        {
+          "chunkId": "2133426857975558153",
+          "seq": 9,
+          "score": 0.54083251953125,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最"
+        }
+      ],
+      "chat_ms": 1649,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N07",
+      "difficulty": "no_answer",
+      "hits": 4,
+      "hit1": 0.540185809135437,
+      "bm25": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": null,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558147",
+          "seq": 3,
+          "score": 0.540185809135437,
+          "bm25": null,
+          "source": "vector",
+          "content": "dified the young man's enthusiasm for chemistry.\n\n> 译文：威廉·亨利·珀金于1838年3月12日出生在英国伦敦。小时候，珀金的好奇心促使他早早对艺术、科学、摄影和工程产生了兴趣。但真正让这"
+        },
+        {
+          "chunkId": "2133426857975558159",
+          "seq": 15,
+          "score": 0.5009680390357971,
+          "bm25": null,
+          "source": "vector",
+          "content": "Perkin saw the potential of his unexpected find.\n\n> 译文：1856年假期期间，珀金把时间都花在了自家顶楼的实验室里。他试图用苯胺——一种廉价易得的煤焦油废料产品——来制造奎宁。然而尽管竭尽"
+        },
+        {
+          "chunkId": "2133426857975558151",
+          "seq": 7,
+          "score": 0.5020360350608826,
+          "bm25": null,
+          "source": "vector",
+          "content": "succeeded in entering in 1853, at the age of 15.\n\n> 译文：在伦敦城市学校读书期间，珀金沉浸于化学研究。他的天赋和对这门学科的投入被老师托马斯·霍尔看在眼里，霍尔鼓励他去皇家研究院听著名科学"
+        },
+        {
+          "chunkId": "2133426857975558153",
+          "seq": 9,
+          "score": 0.5246015191078186,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最"
+        }
+      ],
+      "chat_ms": 1007,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N08",
+      "difficulty": "no_answer",
+      "hits": 4,
+      "hit1": 0.518582820892334,
+      "bm25": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": null,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770822",
+          "seq": 23,
+          "score": 0.518582820892334,
+          "bm25": null,
+          "source": "vector",
+          "content": "lion per year for ten years to conduct a thorough search for extra-terrestrial life. Much of the money in this project i"
+        },
+        {
+          "chunkId": "2133426858189467649",
+          "seq": 5,
+          "score": 0.5233668684959412,
+          "bm25": null,
+          "source": "vector",
+          "content": "to search all nearby stars for any sign of life.\n\n> 译文：\"人类是否孤独\"这个问题萦绕了几个世纪，但如今我们或许正站在答案的门槛上——因为我们正在搜寻来自其他智慧文明的无线电信号。这项搜寻"
+        },
+        {
+          "chunkId": "2133426858260770825",
+          "seq": 26,
+          "score": 0.5196942687034607,
+          "bm25": null,
+          "source": "vector",
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在"
+        },
+        {
+          "chunkId": "2133426858323685380",
+          "seq": 39,
+          "score": 0.5632939338684082,
+          "bm25": null,
+          "source": "vector",
+          "content": "→ NOT GIVEN**。段D 只提到双方各自搜寻，没说合作——关键词出现但没这回事，无中生有！\n- **24. 至今 SETI 从几颗恒星收到过信号 → NO**。定位段D：\"there have not been any detect"
+        }
+      ],
+      "chat_ms": 1701,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N09",
+      "difficulty": "no_answer",
+      "hits": 5,
+      "hit1": 0.589552104473114,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": null,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770825",
+          "seq": 26,
+          "score": 0.589552104473114,
+          "bm25": null,
+          "source": "vector",
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在"
+        },
+        {
+          "chunkId": "2133426858323685380",
+          "seq": 39,
+          "score": 0.5376277565956116,
+          "bm25": null,
+          "source": "vector",
+          "content": "→ NOT GIVEN**。段D 只提到双方各自搜寻，没说合作——关键词出现但没这回事，无中生有！\n- **24. 至今 SETI 从几颗恒星收到过信号 → NO**。定位段D：\"there have not been any detect"
+        },
+        {
+          "chunkId": "2133426858260770828",
+          "seq": 29,
+          "score": 0.5653414130210876,
+          "bm25": null,
+          "source": "vector",
+          "content": "围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n**【E】**\n\n"
+        },
+        {
+          "chunkId": "2133426858260770827",
+          "seq": 28,
+          "score": 0.5628353953361511,
+          "bm25": null,
+          "source": "vector",
+          "content": "范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n"
+        },
+        {
+          "chunkId": "2133426858260770826",
+          "seq": 27,
+          "score": 0.5309973359107971,
+          "bm25": null,
+          "source": "vector",
+          "content": "能的恒星，寻找 1000 到 3000 兆赫频率范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n"
+        }
+      ],
+      "chat_ms": 1604,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N10",
+      "difficulty": "no_answer",
+      "hits": 0,
+      "hit1": null,
+      "bm25": [],
+      "passed": null,
+      "hit_preview": [],
+      "chat_ms": 43,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N11",
+      "difficulty": "no_answer",
+      "hits": 0,
+      "hit1": null,
+      "bm25": [],
+      "passed": null,
+      "hit_preview": [],
+      "chat_ms": 62,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N12",
+      "difficulty": "no_answer",
+      "hits": 5,
+      "hit1": 0.5849596261978149,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": null,
+      "hit_preview": [
+        {
+          "chunkId": "2133426888052912130",
+          "seq": 28,
+          "score": 0.5849596261978149,
+          "bm25": null,
+          "source": "vector",
+          "content": "果。新西兰卫生部历经二十年的研究发现，该国 6-10% 的儿童受听力损失困扰。\n\n### B 段\n\nA preliminary study in New Zealand has shown that classroom noise pres"
+        },
+        {
+          "chunkId": "2133426887969026059",
+          "seq": 13,
+          "score": 0.6395657658576965,
+          "bm25": null,
+          "source": "vector",
+          "content": " 全文只出现这一次，在 A 段；H 段虽然也满是 New Zealand，但讲的是政策不是数据。\n\n### Questions 7-10：简答题（NO MORE THAN TWO WORDS AND/OR A NUMBER）\n\n**7. F"
+        },
+        {
+          "chunkId": "2133426888052912134",
+          "seq": 32,
+          "score": 0.5515071749687195,
+          "bm25": null,
+          "source": "vector",
+          "content": "ther children and instructions from the teacher.\n\n> 中文：新西兰的一项初步研究表明，教室噪音是师生共同担忧的一大问题。现代教学方式、教室里的课桌摆放、糟糕的教室声学环境，以及空调等机械通风"
+        },
+        {
+          "chunkId": "2133426888136798212",
+          "seq": 55,
+          "score": 0.5231531262397766,
+          "bm25": null,
+          "source": "vector",
+          "content": "ly to those with auditory function disabilities.\n\n> 中文：新西兰政府制定了《新西兰残障人士战略》，并已启动大范围的征询过程。该战略承认，残障人士在态度、教育、就业和服务获取等方面面临重大障"
+        },
+        {
+          "chunkId": "2133426888010969101",
+          "seq": 27,
+          "score": 0.5417149662971497,
+          "bm25": null,
+          "source": "vector",
+          "content": "t country are affected by hearing loss.【Q6 / Q7】\n\n> 中文：幼儿的听力损伤或其他听觉功能缺陷，会对其语言和沟通能力的发展造成重大影响，进而妨碍他们在校的学习能力。这很可能给个人乃至整个社会带"
+        }
+      ],
+      "chat_ms": 2441,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N13",
+      "difficulty": "no_answer",
+      "hits": 0,
+      "hit1": null,
+      "bm25": [],
+      "passed": null,
+      "hit_preview": [],
+      "chat_ms": 79,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N14",
+      "difficulty": "no_answer",
+      "hits": 0,
+      "hit1": null,
+      "bm25": [],
+      "passed": null,
+      "hit_preview": [],
+      "chat_ms": 90,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N15",
+      "difficulty": "no_answer",
+      "hits": 0,
+      "hit1": null,
+      "bm25": [],
+      "passed": null,
+      "hit_preview": [],
+      "chat_ms": 73,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N16",
+      "difficulty": "no_answer",
+      "hits": 2,
+      "hit1": 0.5262985825538635,
+      "bm25": [
+        null,
+        null
+      ],
+      "passed": null,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858122358792",
+          "seq": 1,
+          "score": 0.5262985825538635,
+          "bm25": null,
+          "source": "vector",
+          "content": "# 剑9 T1 P2《Is there anybody out there?》原文解析\n\n> 做完题后复习用｜原文 + 译文 + 答案解析｜2026-11-05\n\n## 目录\n\n- [一、原文与译文（【引言】/【A】/【B】/【C】/【D】"
+        },
+        {
+          "chunkId": "2133426902682644482",
+          "seq": 2,
+          "score": 0.5069385766983032,
+          "bm25": null,
+          "source": "vector",
+          "content": "剑9阅读 Test 3 Passage 1《Attitudes to language》原文解析\n\n> 做完题后复习用｜答案速查（多源交叉核对）+ 逐题解析（定位句/同义替换/陷阱拆穿）+ 原文英中对照 + 复盘要点｜2026-11-23\n"
+        }
+      ],
+      "chat_ms": 2574,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N17",
+      "difficulty": "no_answer",
+      "hits": 0,
+      "hit1": null,
+      "bm25": [],
+      "passed": null,
+      "hit_preview": [],
+      "chat_ms": 70,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N18",
+      "difficulty": "no_answer",
+      "hits": 0,
+      "hit1": null,
+      "bm25": [],
+      "passed": null,
+      "hit_preview": [],
+      "chat_ms": 74,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N19",
+      "difficulty": "no_answer",
+      "hits": 0,
+      "hit1": null,
+      "bm25": [],
+      "passed": null,
+      "hit_preview": [],
+      "chat_ms": 107,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "N20",
+      "difficulty": "no_answer",
+      "hits": 0,
+      "hit1": null,
+      "bm25": [],
+      "passed": null,
+      "hit_preview": [],
+      "chat_ms": 72,
+      "refusal": true,
+      "answer": "知识库中未找到相关内容。",
+      "citations": 0
+    },
+    {
+      "id": "MH-01",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.6254793405532837,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558147",
+          "seq": 3,
+          "score": 0.6254793405532837,
+          "bm25": null,
+          "source": "vector",
+          "content": "dified the young man's enthusiasm for chemistry.\n\n> 译文：威廉·亨利·珀金于1838年3月12日出生在英国伦敦。小时候，珀金的好奇心促使他早早对艺术、科学、摄影和工程产生了兴趣。但真正让这"
+        },
+        {
+          "chunkId": "2133426857975558146",
+          "seq": 2,
+          "score": 0.5050523281097412,
+          "bm25": null,
+          "source": "vector",
+          "content": ")\n- [三、复盘要点](#三复盘要点)\n\n---\n\n## 一、原文与译文\n\n**【第1段】**\n\nWilliam Henry Perkin was born on March 12, 1838, in London, England. A"
+        },
+        {
+          "chunkId": "2133426857975558151",
+          "seq": 7,
+          "score": 0.588586151599884,
+          "bm25": null,
+          "source": "vector",
+          "content": "succeeded in entering in 1853, at the age of 15.\n\n> 译文：在伦敦城市学校读书期间，珀金沉浸于化学研究。他的天赋和对这门学科的投入被老师托马斯·霍尔看在眼里，霍尔鼓励他去皇家研究院听著名科学"
+        },
+        {
+          "chunkId": "2133426857975558153",
+          "seq": 9,
+          "score": 0.5586850047111511,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最"
+        },
+        {
+          "chunkId": "2133426857975558159",
+          "seq": 15,
+          "score": 0.5747377872467041,
+          "bm25": null,
+          "source": "vector",
+          "content": "Perkin saw the potential of his unexpected find.\n\n> 译文：1856年假期期间，珀金把时间都花在了自家顶楼的实验室里。他试图用苯胺——一种廉价易得的煤焦油废料产品——来制造奎宁。然而尽管竭尽"
+        }
+      ],
+      "chat_ms": 901,
+      "refusal": false,
+      "answer": "珀金少年时对**艺术、科学、摄影和工程**产生了早期兴趣 [1][2]。人类直到**现在**才具备系统搜寻附近所有恒星、寻找生命迹象的技术能力 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-02",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.6969066262245178,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558159",
+          "seq": 15,
+          "score": 0.6969066262245178,
+          "bm25": null,
+          "source": "vector",
+          "content": "Perkin saw the potential of his unexpected find.\n\n> 译文：1856年假期期间，珀金把时间都花在了自家顶楼的实验室里。他试图用苯胺——一种廉价易得的煤焦油废料产品——来制造奎宁。然而尽管竭尽"
+        },
+        {
+          "chunkId": "2133426857975558156",
+          "seq": 12,
+          "score": 0.660193145275116,
+          "bm25": null,
+          "source": "vector",
+          "content": "奎宁的人工替代品就好了\"时，他这位得意门生会动心接受挑战，也就毫不意外了。\n\n**【第5段】**\n\nDuring his vacation in 1856, Perkin spent his time in the laboratory o"
+        },
+        {
+          "chunkId": "2133426858122358787",
+          "seq": 36,
+          "score": 0.6934365630149841,
+          "bm25": null,
+          "source": "vector",
+          "content": "网站给 NOT GIVEN（认为\"只长在\"未明说）。**以书后答案页为准**，两种思路都值得体会。\n6. **Perkin 想用煤焦油废料造药 → TRUE**。\"He was attempting to manufacture quini"
+        },
+        {
+          "chunkId": "2133426857975558155",
+          "seq": 11,
+          "score": 0.6533650755882263,
+          "bm25": null,
+          "source": "vector",
+          "content": "s star pupil was moved to take up the challenge.\n\n> 译文：当时，奎宁是唯一可用的疟疾治疗药物。这种药提取自金鸡纳树的树皮，该树原产于南美洲；到1856年，市场对奎宁的需求已超过供给。因此，"
+        },
+        {
+          "chunkId": "2133426858042667021",
+          "seq": 29,
+          "score": 0.5278030037879944,
+          "bm25": null,
+          "source": "vector",
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年"
+        }
+      ],
+      "chat_ms": 2059,
+      "refusal": false,
+      "answer": "珀金试图用**苯胺（aniline）**——一种廉价易得的煤焦油废料产品——来制造奎宁 [1][2]。自闭症儿童往往觉得**人群噪音、机器噪音**之类的声音刺耳而痛苦 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-03",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.5835919380187988,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770825",
+          "seq": 26,
+          "score": 0.5835919380187988,
+          "bm25": null,
+          "source": "vector",
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在"
+        },
+        {
+          "chunkId": "2133426893497118721",
+          "seq": 51,
+          "score": 0.587739109992981,
+          "bm25": null,
+          "source": "vector",
+          "content": "ble to obtain accurate timings.【Q17 / Q24 / Q25】\n\n> 中文：早期的凌日计时虽已精确到仪器所能达到的极限，测量却始终受\"黑滴效应\"困扰。金星刚开始横越太阳圆面时，看起来是模糊的一团而非浑圆——"
+        },
+        {
+          "chunkId": "2133426858260770821",
+          "seq": 22,
+          "score": 0.6223419904708862,
+          "bm25": null,
+          "source": "vector",
+          "content": "date have concentrated on looking for radio waves in this frequency range. So far there have been a number of searches b"
+        },
+        {
+          "chunkId": "2133426893543256067",
+          "seq": 58,
+          "score": 0.5361853837966919,
+          "bm25": null,
+          "source": "vector",
+          "content": "果失败\"（去了菲律宾准备观测 ≠ 观测成功）。**去了/准备了 ≠ 成功**，这是判断题经典陷阱。\n4. **NOT GIVEN 的边界**：Q25 原文只说\"金星被厚厚气体包裹\"，**没说有毒、也没说有人怀疑过**——多出来的两层信息（t"
+        },
+        {
+          "chunkId": "2133426893291597828",
+          "seq": 16,
+          "score": 0.5177805423736572,
+          "bm25": null,
+          "source": "vector",
+          "content": "000 km. **Reasonably accurate** for the time...\"*\n同义替换：calculated the distance of the Sun from the Earth = **determined "
+        }
+      ],
+      "chat_ms": 1261,
+      "refusal": false,
+      "answer": "澳大利亚的搜寻使用了位于新南威尔士州**帕克斯（Parkes）** 的射电望远镜 [1][2]。金星被**一层厚厚的大气**包围，这层大气能折射阳光，加上“黑滴效应”等，导致天文学家难以取得准确的凌日计时 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-04",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.6405792832374573,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426888094855172",
+          "seq": 43,
+          "score": 0.6405792832374573,
+          "bm25": null,
+          "source": "vector",
+          "content": "ffected in their ability to process information.\n\n> 中文：自闭症被认为是一种终身的神经与遗传性疾病，会导致信息处理方式出现偏差。其特征是社会想象、社会沟通和社会交往三方面的连锁障碍。据 J"
+        },
+        {
+          "chunkId": "2133426897439764481",
+          "seq": 53,
+          "score": 0.5553891062736511,
+          "bm25": null,
+          "source": "vector",
+          "content": "tential iconoclasts, what other people say.【Q31】\n\n> 中文：感知是反传统的核心。反传统者看事情跟别人不一样，他们的大脑不像普通人那样容易掉进\"高效捷径\"的坑里。反传统者——不管是天生如此还是"
+        },
+        {
+          "chunkId": "2133426897334906882",
+          "seq": 30,
+          "score": 0.5088304877281189,
+          "bm25": null,
+          "source": "vector",
+          "content": "elligence = **perception + social intelligence**。\n陷阱：D \"leaves one open to criticism and rejection\" 对应 P8 的 \"face aliena"
+        },
+        {
+          "chunkId": "2133426897376849922",
+          "seq": 39,
+          "score": 0.5215502381324768,
+          "bm25": null,
+          "source": "vector",
+          "content": "es something that others say can't be done.【Q27】\n\n> 中文：过去十年里，科学家看待大脑的方式发生了一场革命。我们现在已经知道，人做出的每一个决定，都可以追溯到大脑特定区域里神经元的放电模式。"
+        },
+        {
+          "chunkId": "2133426897376849926",
+          "seq": 43,
+          "score": 0.5649990439414978,
+          "bm25": null,
+          "source": "vector",
+          "content": " some people march to a different drumbeat.【Q28】\n\n> 中文：这个定义意味着反传统者与众不同；更确切地说，与众不同的是他们的大脑，而且体现在三个方面：感知、恐惧反应和社交智能。这三种功能各自调"
+        }
+      ],
+      "chat_ms": 1172,
+      "refusal": false,
+      "answer": "自闭症儿童无法像正常发育的儿童那样学习和思考；自闭症谱系障碍常常导致理解语言信息和言语加工方面的严重困难 [1][2]。文中把反传统思考者（iconoclast）定义为**去做别人认为做不到之事的人**[3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-05",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.6674330830574036,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426893291597831",
+          "seq": 19,
+          "score": 0.6674330830574036,
+          "bm25": null,
+          "source": "vector",
+          "content": "sure... the distance of the Earth from the Sun.\"*\n同义替换：comparing observations of a transit = **from two widely-separated"
+        },
+        {
+          "chunkId": "2133426893375483916",
+          "seq": 42,
+          "score": 0.7192279696464539,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough he didn't survive to see either.【Q20 / Q22】\n\n> 中文：哈雷深知，AU 是所有天文测量中最基本的数据之一。17 世纪初，Johannes Kepler 就已证明，行星到太阳的距离决定了它"
+        },
+        {
+          "chunkId": "2133426893291597828",
+          "seq": 16,
+          "score": 0.6358909010887146,
+          "bm25": null,
+          "source": "vector",
+          "content": "000 km. **Reasonably accurate** for the time...\"*\n同义替换：calculated the distance of the Sun from the Earth = **determined "
+        },
+        {
+          "chunkId": "2133426893375483911",
+          "seq": 37,
+          "score": 0.6505234837532043,
+          "bm25": null,
+          "source": "vector",
+          "content": "own as the 'astronomical unit' or AU.【Q19 / Q22】\n\n> 中文：几百年来，金星凌日把探险家和天文学家吸引到地球的四面八方。这全要归功于那位非凡的博学家 Edmond Halley。1677 年 "
+        },
+        {
+          "chunkId": "2133426902925914117",
+          "seq": 52,
+          "score": 0.5611364841461182,
+          "bm25": null,
+          "source": "vector",
+          "content": " grammatical analysis.【Q5 / Q6 / Q7 / Q11 / Q12】\n\n> 中文：这些态度至今仍在，并催生了一种普遍的担忧：语言标准应当得到维护。然而，另有一种观点，关心的与其说是标准，不如说是语言使用的事实。这"
+        }
+      ],
+      "chat_ms": 1907,
+      "refusal": false,
+      "answer": "哈雷推算：利用金星，可以把太阳距离测到**五百分之一的精度（1/500）**[1][2]。普里斯特利认为，**说话的习惯**才是任何语言原初且唯一正当的标准 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-06",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.5569719076156616,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426893375483916",
+          "seq": 42,
+          "score": 0.5569719076156616,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough he didn't survive to see either.【Q20 / Q22】\n\n> 中文：哈雷深知，AU 是所有天文测量中最基本的数据之一。17 世纪初，Johannes Kepler 就已证明，行星到太阳的距离决定了它"
+        },
+        {
+          "chunkId": "2133426893375483907",
+          "seq": 33,
+          "score": 0.6446022391319275,
+          "bm25": null,
+          "source": "vector",
+          "content": "h the accuracy of their observations.【Q15 干扰项排除】\n\n> 中文：2004 年 6 月 8 日，全球一半以上的人都欣赏到了一场罕见的天文盛况。六个多小时里，金星缓缓爬过太阳表面。这次金星\"凌日\"是"
+        },
+        {
+          "chunkId": "2133426893333540874",
+          "seq": 29,
+          "score": 0.6733574867248535,
+          "bm25": null,
+          "source": "vector",
+          "content": "同一句话**——先做哪个，另一个都是白送。注意题干要的是\"恒星\"，不是\"太阳/行星\"。\n\n---\n\n## 三、原文英中对照（A-G 段）\n\n### 引言（标题与导语）\n\nVenus in transit\n\nJune 2004 saw the"
+        },
+        {
+          "chunkId": "2133426902812667921",
+          "seq": 30,
+          "score": 0.5576250553131104,
+          "bm25": null,
+          "source": "vector",
+          "content": "opular speech = **the custom of speaking**（民间口语）。\n陷阱：D formal language 是规定派偏好的 \"standard written language\"，**方向正好相反**；I "
+        },
+        {
+          "chunkId": "2133426893543256065",
+          "seq": 56,
+          "score": 0.5939265489578247,
+          "bm25": null,
+          "source": "vector",
+          "content": "会出现在不同的位置。只要知道地球轨道的宽度，天文学家就能利用视差位移算出距离。\n\n### G 段\n\nJune 2004's transit of Venus was thus more of an astronomical spectacl"
+        }
+      ],
+      "chat_ms": 3094,
+      "refusal": false,
+      "answer": "金星凌日大约每一百多年出现一对，**每对两次相隔八年左右**[1][2]。文中把受青睐的“标准”书面语视为标准变体，尤其是**文学作品里见到的那种**，或与之最贴近的正式口语 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-07",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.5116332173347473,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426897376849931",
+          "seq": 48,
+          "score": 0.5116332173347473,
+          "bm25": null,
+          "source": "vector",
+          "content": "perception is a product of the brain.【Q29 / Q30】\n\n> 中文：首先要明白，大脑的资源是有限的。它的能量预算固定，大约相当于一个 40 瓦的灯泡，因此进化出了尽可能高效的工作方式。也正是这一点，"
+        },
+        {
+          "chunkId": "2133426893438398465",
+          "seq": 47,
+          "score": 0.5087562799453735,
+          "bm25": null,
+          "source": "vector",
+          "content": " a very dispiriting experience.【Q15 / Q21 / Q23】\n\n> 中文：受哈雷那套确定太阳系尺度的方法启发，英法两国的天文学家纷纷出发，前往印度、西伯利亚等天差地别的地方考察。但英法交战，让事情雪上加霜"
+        },
+        {
+          "chunkId": "2133426897225854987",
+          "seq": 14,
+          "score": 0.5150384902954102,
+          "bm25": null,
+          "source": "vector",
+          "content": "in processes = **a product of the brain**（大脑的产物）。\n陷阱：A \"a combination of photons and sound waves\" 正是原文 **More than**（远不止"
+        },
+        {
+          "chunkId": "2133426897376849930",
+          "seq": 47,
+          "score": 0.5139042735099792,
+          "bm25": null,
+          "source": "vector",
+          "content": " perception is a product of the brain.【Q29 / Q30】\n\n"
+        },
+        {
+          "chunkId": "2133426897225854989",
+          "seq": 16,
+          "score": 0.5050132870674133,
+          "bm25": null,
+          "source": "vector",
+          "content": "ficiency pitfalls**；avoids = **work around**（绕过）。\n陷阱：C \"hardwired for learning\" **方向反了**——原文 \"Perception is **not** some"
+        }
+      ],
+      "chat_ms": 625,
+      "refusal": false,
+      "answer": "勒让蒂最初把观测站设在**本地治里（Pondicherry）**[1][2]。大脑为了理解感官输入，会采用**最快的方式去解读**，并借助过往经验以及包括“别人怎么说”在内的任何其他信息来源 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-08",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.6355619430541992,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426897439764487",
+          "seq": 59,
+          "score": 0.6355619430541992,
+          "bm25": null,
+          "source": "vector",
+          "content": "bias. But fear of public speaking, which everyone must do from time to time, afflicts one-third of the population. This "
+        },
+        {
+          "chunkId": "2133426902925914117",
+          "seq": 52,
+          "score": 0.5131298899650574,
+          "bm25": null,
+          "source": "vector",
+          "content": " grammatical analysis.【Q5 / Q6 / Q7 / Q11 / Q12】\n\n> 中文：这些态度至今仍在，并催生了一种普遍的担忧：语言标准应当得到维护。然而，另有一种观点，关心的与其说是标准，不如说是语言使用的事实。这"
+        },
+        {
+          "chunkId": "2133426897288769541",
+          "seq": 25,
+          "score": 0.6333258152008057,
+          "bm25": null,
+          "source": "vector",
+          "content": "惧只是**并列出现**，且都\"难以应付\"——原文没说谁压倒谁。\"编关系\"型 NOT GIVEN。\n\n**37. Fear of public speaking is a psychological illness.（公开演讲恐惧是一种心理疾"
+        },
+        {
+          "chunkId": "2133426897439764489",
+          "seq": 61,
+          "score": 0.5418331027030945,
+          "bm25": null,
+          "source": "vector",
+          "content": "ot let inhibit their reactions.【Q35 / Q36 / Q37】\n\n> 中文：然而新奇事物有个问题：它往往会触发大脑的恐惧系统。恐惧是像反传统者那样思考的主要障碍，会让普通人半路止步。恐惧有很多种，但真正抑制"
+        },
+        {
+          "chunkId": "2133426897288769540",
+          "seq": 24,
+          "score": 0.5588657259941101,
+          "bm25": null,
+          "source": "vector",
+          "content": "。\n陷阱：判断题两大杀器之一：**因果/方向倒置 = NO**。程度词 easily 也在打架。\n\n**36. When concern about embarrassment matters less, other fears becom"
+        }
+      ],
+      "chat_ms": 517,
+      "refusal": false,
+      "answer": "公开演讲恐惧折磨着**三分之一**的人口 [1][2]。18 世纪学者**约瑟夫·普里斯特利（Joseph Priestley）** 写了《英语语法初阶》（The Rudiments of English Grammar）[3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-09",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.7347506880760193,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558153",
+          "seq": 9,
+          "score": 0.7347506880760193,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最"
+        },
+        {
+          "chunkId": "2133426857975558152",
+          "seq": 8,
+          "score": 0.5860007405281067,
+          "bm25": null,
+          "source": "vector",
+          "content": "学家的热情，后来他进入皇家化学学院学习，1853年、年仅15岁时成功入学。\n\n**【第3段】**\n\nAt the time of Perkin's enrolment, the Royal College of Chemistry was "
+        },
+        {
+          "chunkId": "2133426858122358786",
+          "seq": 35,
+          "score": 0.5490807890892029,
+          "bm25": null,
+          "source": "vector",
+          "content": "手（\"he became Hofmann's youngest assistant\"），主宾对调。\n4. **Perkin 成名致富时还年轻 → TRUE**。1838年出生、1856年发明，才18岁；同义替换：rich and famou"
+        },
+        {
+          "chunkId": "2133426858109775874",
+          "seq": 34,
+          "score": 0.583520770072937,
+          "bm25": null,
+          "source": "vector",
+          "content": "再看！）\n\n### Questions 1-7 TRUE / FALSE / NOT GIVEN\n\n1. **Faraday 是第一个赏识 Perkin 化学才能的人 → FALSE**。张冠李戴：最先赏识他的是老师 Thomas Hall"
+        },
+        {
+          "chunkId": "2133426857975558151",
+          "seq": 7,
+          "score": 0.5724391341209412,
+          "bm25": null,
+          "source": "vector",
+          "content": "succeeded in entering in 1853, at the age of 15.\n\n> 译文：在伦敦城市学校读书期间，珀金沉浸于化学研究。他的天赋和对这门学科的投入被老师托马斯·霍尔看在眼里，霍尔鼓励他去皇家研究院听著名科学"
+        }
+      ],
+      "chat_ms": 808,
+      "refusal": false,
+      "answer": "规定派最依赖**语法规则**来判断用法 [1][2]。珀金在霍夫曼手下**不到两年（within two years）** 就成为其最年轻的助手 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-10",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.6906207203865051,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426893375483916",
+          "seq": 42,
+          "score": 0.6906207203865051,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough he didn't survive to see either.【Q20 / Q22】\n\n> 中文：哈雷深知，AU 是所有天文测量中最基本的数据之一。17 世纪初，Johannes Kepler 就已证明，行星到太阳的距离决定了它"
+        },
+        {
+          "chunkId": "2133426893333540869",
+          "seq": 24,
+          "score": 0.5891095399856567,
+          "bm25": null,
+          "source": "vector",
+          "content": "序出题，定位不难；难点在 FALSE（与原文相反）和 NOT GIVEN（原文压根没提）的分界。\n\n**22. Halley observed one transit of the planet Venus. → FALSE**\n定位：B "
+        },
+        {
+          "chunkId": "2133426893375483907",
+          "seq": 33,
+          "score": 0.6177277565002441,
+          "bm25": null,
+          "source": "vector",
+          "content": "h the accuracy of their observations.【Q15 干扰项排除】\n\n> 中文：2004 年 6 月 8 日，全球一半以上的人都欣赏到了一场罕见的天文盛况。六个多小时里，金星缓缓爬过太阳表面。这次金星\"凌日\"是"
+        },
+        {
+          "chunkId": "2133426893375483914",
+          "seq": 40,
+          "score": 0.5883800387382507,
+          "bm25": null,
+          "source": "vector",
+          "content": ", unlike those of Mercury, are rare, occurring in pairs roughly eight years apart every hundred or so years. Nevertheles"
+        },
+        {
+          "chunkId": "2133426893375483917",
+          "seq": 43,
+          "score": 0.6051291823387146,
+          "bm25": null,
+          "source": "vector",
+          "content": "在 1761 年和 1769 年两度横越太阳，可惜他没能活到亲眼看见任何一次。\n\n### D 段\n\nInspired by Halley's suggestion of a way to pin down the scale of the "
+        }
+      ],
+      "chat_ms": 588,
+      "refusal": false,
+      "answer": "哈雷准确预言金星将在 **1761 年和 1769 年**两度横越太阳 [1][2]。勒让蒂在乘法国战舰横渡印度洋逃难途中看到了一场**漂亮的凌日（金星凌日）**，但船身剧烈颠簸使他无法做精确观测 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-11",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.6573812365531921,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426897225854980",
+          "seq": 7,
+          "score": 0.6573812365531921,
+          "bm25": null,
+          "source": "vector",
+          "content": "不难；难在四个选项里常有\"原文出现过但答非所问\"的陷阱项。**选项逐个回原文验**，别凭印象选。\n\n**27. Neuroeconomics is a field of study which seeks to（神经经济学这门学科试图）→ "
+        },
+        {
+          "chunkId": "2133426897376849924",
+          "seq": 41,
+          "score": 0.6082178354263306,
+          "bm25": null,
+          "source": "vector",
+          "content": "atter of personality than brain function. But the field of neuroeconomics was born out of the realization that the physi"
+        },
+        {
+          "chunkId": "2133426897376849922",
+          "seq": 39,
+          "score": 0.5845065116882324,
+          "bm25": null,
+          "source": "vector",
+          "content": "es something that others say can't be done.【Q27】\n\n> 中文：过去十年里，科学家看待大脑的方式发生了一场革命。我们现在已经知道，人做出的每一个决定，都可以追溯到大脑特定区域里神经元的放电模式。"
+        },
+        {
+          "chunkId": "2133426897158746116",
+          "seq": 3,
+          "score": 0.5459632277488708,
+          "bm25": null,
+          "source": "vector",
+          "content": "经科学家 Gregory Berns 的《Iconoclast》一书（背景信息，非原文内容）。\n>\n> ✅ 答案说明：Q27-40 全部经三个独立来源交叉核对（GitHub mdhira-ai 题库 correctAnswers、readi"
+        },
+        {
+          "chunkId": "2133426897334906888",
+          "seq": 36,
+          "score": 0.5790513753890991,
+          "bm25": null,
+          "source": "vector",
+          "content": " differently\n\n> 中文：一位神经科学家揭示：如何换个方式思考\n\n### 第 1 段\n\nIn the last decade a revolution has occurred in the way that scientist"
+        }
+      ],
+      "chat_ms": 521,
+      "refusal": false,
+      "answer": "神经经济学诞生于这样一个认识：**大脑的生理运作制约着我们做决定的方式**[1][2]。感知与**过往经验**相互交织 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-12",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.7434602975845337,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426897376849931",
+          "seq": 48,
+          "score": 0.7434602975845337,
+          "bm25": null,
+          "source": "vector",
+          "content": "perception is a product of the brain.【Q29 / Q30】\n\n> 中文：首先要明白，大脑的资源是有限的。它的能量预算固定，大约相当于一个 40 瓦的灯泡，因此进化出了尽可能高效的工作方式。也正是这一点，"
+        },
+        {
+          "chunkId": "2133426897225854987",
+          "seq": 14,
+          "score": 0.7167057991027832,
+          "bm25": null,
+          "source": "vector",
+          "content": "in processes = **a product of the brain**（大脑的产物）。\n陷阱：A \"a combination of photons and sound waves\" 正是原文 **More than**（远不止"
+        },
+        {
+          "chunkId": "2133426897376849932",
+          "seq": 49,
+          "score": 0.6606532335281372,
+          "bm25": null,
+          "source": "vector",
+          "content": "是眼睛或耳朵传给大脑的东西；比起光子或声波的物理现实，感知更是大脑的产物。\n\n### 第 4 段\n\nPerception is central to iconoclasm. Iconoclasts see things differentl"
+        },
+        {
+          "chunkId": "2133426897225854986",
+          "seq": 13,
+          "score": 0.7107083201408386,
+          "bm25": null,
+          "source": "vector",
+          "content": "\"interprets data logically\" 偷换——是\"最快方式\"，不是\"讲逻辑\"。\n\n**30. The writer says that perception is（作者说感知是）→ C**\n答案：C a result of"
+        },
+        {
+          "chunkId": "2133426897439764481",
+          "seq": 53,
+          "score": 0.6456665992736816,
+          "bm25": null,
+          "source": "vector",
+          "content": "tential iconoclasts, what other people say.【Q31】\n\n> 中文：感知是反传统的核心。反传统者看事情跟别人不一样，他们的大脑不像普通人那样容易掉进\"高效捷径\"的坑里。反传统者——不管是天生如此还是"
+        }
+      ],
+      "chat_ms": 584,
+      "refusal": false,
+      "answer": "文中认为感知是**大脑的产物（a product of the brain）**，而不只是眼睛或耳朵传给大脑的东西 [1][2]。大脑接收的每个刺激都有**多种解读**，最终被选中的那个只是大脑自认为的最佳理论 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-13",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.6862471103668213,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426897439764481",
+          "seq": 53,
+          "score": 0.6862471103668213,
+          "bm25": null,
+          "source": "vector",
+          "content": "tential iconoclasts, what other people say.【Q31】\n\n> 中文：感知是反传统的核心。反传统者看事情跟别人不一样，他们的大脑不像普通人那样容易掉进\"高效捷径\"的坑里。反传统者——不管是天生如此还是"
+        },
+        {
+          "chunkId": "2133426897439764493",
+          "seq": 65,
+          "score": 0.7334195971488953,
+          "bm25": null,
+          "source": "vector",
+          "content": "y successful iconoclasts are so rare.【Q38 / Q39】\n\n> 中文：最后，要想成为成功的反传统者，还必须把自己的想法\"卖\"给别人。这时社交智能就派上用场了。社交智能是在商业场景中理解和驾驭他人的能力"
+        },
+        {
+          "chunkId": "2133426897439764485",
+          "seq": 57,
+          "score": 0.659142255783081,
+          "bm25": null,
+          "source": "vector",
+          "content": "void things that are different.【Q32 / Q33 / Q34】\n\n> 中文：想看得跟别人不一样，最好的办法就是用大脑从未遇到过的东西去\"轰炸\"它。新鲜事物把感知过程从过往经验的枷锁中解放出来，迫使大脑做出新"
+        },
+        {
+          "chunkId": "2133426897439764494",
+          "seq": 66,
+          "score": 0.6274527907371521,
+          "bm25": null,
+          "source": "vector",
+          "content": "。看懂感知如何与社会决策纠缠在一起，就能明白为什么成功的反传统者如此稀少。\n\n### 第 8 段\n\nIconoclasts create new opportunities in every area from artistic expre"
+        },
+        {
+          "chunkId": "2133426897439764495",
+          "seq": 67,
+          "score": 0.7424460053443909,
+          "bm25": null,
+          "source": "vector",
+          "content": "understand how the iconoclastic mind works.【Q40】\n\n> 中文：反传统者在从艺术表达到技术再到商业的每一个领域都创造新机会。他们提供委员会难以轻易产出的创造力与创新。规则对他们不重要。反传统者面"
+        }
+      ],
+      "chat_ms": 692,
+      "refusal": false,
+      "answer": "成功的反传统思考者少见，是因为要想成功，还必须把自己的想法“卖”给别人，这需要**社交智能**（在商业场景中理解和驾驭他人的能力）；而感知在社会认知中同样重要，对一个人的热情或名声的感知能成就也能毁掉一笔交易 [1][2]。大脑面临的根本问题是**如何解读感官传来的物理刺激**[3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-14",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.7314382791519165,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426857975558159",
+          "seq": 15,
+          "score": 0.7314382791519165,
+          "bm25": null,
+          "source": "vector",
+          "content": "Perkin saw the potential of his unexpected find.\n\n> 译文：1856年假期期间，珀金把时间都花在了自家顶楼的实验室里。他试图用苯胺——一种廉价易得的煤焦油废料产品——来制造奎宁。然而尽管竭尽"
+        },
+        {
+          "chunkId": "2133426857975558156",
+          "seq": 12,
+          "score": 0.6177161931991577,
+          "bm25": null,
+          "source": "vector",
+          "content": "奎宁的人工替代品就好了\"时，他这位得意门生会动心接受挑战，也就毫不意外了。\n\n**【第5段】**\n\nDuring his vacation in 1856, Perkin spent his time in the laboratory o"
+        },
+        {
+          "chunkId": "2133426857975558153",
+          "seq": 9,
+          "score": 0.6867247223854065,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最"
+        },
+        {
+          "chunkId": "2133426857975558152",
+          "seq": 8,
+          "score": 0.592056155204773,
+          "bm25": null,
+          "source": "vector",
+          "content": "学家的热情，后来他进入皇家化学学院学习，1853年、年仅15岁时成功入学。\n\n**【第3段】**\n\nAt the time of Perkin's enrolment, the Royal College of Chemistry was "
+        },
+        {
+          "chunkId": "2133426857975558148",
+          "seq": 4,
+          "score": 0.5978891849517822,
+          "bm25": null,
+          "source": "vector",
+          "content": "的热情坚定下来的，是他在已故祖父家中偶然闯入的一间破旧却仍能使用的实验室。\n\n**【第2段】**\n\nAs a student at the City of London School, Perkin became immersed in t"
+        }
+      ],
+      "chat_ms": 591,
+      "refusal": false,
+      "answer": "珀金不久后取得的科学突破**既为他带来名望，也带来财富**[1][2]。1856 年假期期间，珀金在自家**顶楼（top floor）** 的实验室里工作 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-15",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.693434476852417,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858042667013",
+          "seq": 21,
+          "score": 0.693434476852417,
+          "bm25": null,
+          "source": "vector",
+          "content": "n that the new dye had commercial possibilities.\n\n> 译文：珀金迅速意识到，他的紫色溶液可以用来给布料着色，由此成为世界上第一种合成染料。他立刻意识到这一突破的重要性，马上申请了专利。但最令"
+        },
+        {
+          "chunkId": "2133426857975558159",
+          "seq": 15,
+          "score": 0.7801177501678467,
+          "bm25": null,
+          "source": "vector",
+          "content": "Perkin saw the potential of his unexpected find.\n\n> 译文：1856年假期期间，珀金把时间都花在了自家顶楼的实验室里。他试图用苯胺——一种廉价易得的煤焦油废料产品——来制造奎宁。然而尽管竭尽"
+        },
+        {
+          "chunkId": "2133426857975558157",
+          "seq": 13,
+          "score": 0.6645019054412842,
+          "bm25": null,
+          "source": "vector",
+          "content": "rompted him to investigate the substance further. Incorporating potassium dichromate and alcohol into the aniline at var"
+        },
+        {
+          "chunkId": "2133426858042667012",
+          "seq": 20,
+          "score": 0.6561792492866516,
+          "bm25": null,
+          "source": "vector",
+          "content": "此外，天然染料往往色泽浑浊、容易褪色。珀金的发现正是在这样的背景下诞生的。\n\n**【第7段】**\n\nPerkin quickly grasped that his purple solution could be used to colou"
+        },
+        {
+          "chunkId": "2133426857975558158",
+          "seq": 14,
+          "score": 0.6155935525894165,
+          "bm25": null,
+          "source": "vector",
+          "content": " Perkin saw the potential of his unexpected find.\n\n"
+        }
+      ],
+      "chat_ms": 740,
+      "refusal": false,
+      "answer": "实验失败后，珀金意外搞出了**一坨神秘的黑色污泥**（并由此进一步制出深紫色溶液）[1][2]。珀金意识到他的紫色溶液可以用来**给布料着色**，由此成为世界上第一种合成染料 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-16",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.6493582725524902,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858042667021",
+          "seq": 29,
+          "score": 0.6493582725524902,
+          "bm25": null,
+          "source": "vector",
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年"
+        },
+        {
+          "chunkId": "2133426858042667018",
+          "seq": 26,
+          "score": 0.5741377472877502,
+          "bm25": null,
+          "source": "vector",
+          "content": "可图。于是，尽管导师霍夫曼强烈反对，他还是离开了学院，去缔造现代化学工业。\n\n**【第9段】**\n\nWith the help of his father and brother, Perkin set up a factory not f"
+        },
+        {
+          "chunkId": "2133426858042667013",
+          "seq": 21,
+          "score": 0.5712131261825562,
+          "bm25": null,
+          "source": "vector",
+          "content": "n that the new dye had commercial possibilities.\n\n> 译文：珀金迅速意识到，他的紫色溶液可以用来给布料着色，由此成为世界上第一种合成染料。他立刻意识到这一突破的重要性，马上申请了专利。但最令"
+        },
+        {
+          "chunkId": "2133426858042667012",
+          "seq": 20,
+          "score": 0.5629538893699646,
+          "bm25": null,
+          "source": "vector",
+          "content": "此外，天然染料往往色泽浑浊、容易褪色。珀金的发现正是在这样的背景下诞生的。\n\n**【第7段】**\n\nPerkin quickly grasped that his purple solution could be used to colou"
+        },
+        {
+          "chunkId": "2133426857975558153",
+          "seq": 9,
+          "score": 0.6254746317863464,
+          "bm25": null,
+          "source": "vector",
+          "content": "ough that would bring him both fame and fortune.\n\n> 译文：珀金入学时，皇家化学学院由著名德国化学家奥古斯特·威廉·霍夫曼执掌。珀金的科学天赋很快引起霍夫曼的注意，不到两年，他就成了霍夫曼最"
+        }
+      ],
+      "chat_ms": 745,
+      "refusal": false,
+      "answer": "意识到突破的重要性后，珀金**马上申请了专利**[1][2]。在**父亲和兄弟**的帮助下，珀金在离伦敦不远的地方建起了工厂 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-17",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.6425487995147705,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858042667021",
+          "seq": 29,
+          "score": 0.6425487995147705,
+          "bm25": null,
+          "source": "vector",
+          "content": "for more. Perkin went back to the drawing board.\n\n> 译文：在父亲和兄弟的帮助下，珀金在离伦敦不远的地方建起工厂。利用伦敦煤气路灯照明产生的、几乎取之不尽的廉价副产品煤焦油，染厂于1857年"
+        },
+        {
+          "chunkId": "2133426858042667011",
+          "seq": 19,
+          "score": 0.6919738054275513,
+          "bm25": null,
+          "source": "vector",
+          "content": " this backdrop that Perkin's discovery was made.\n\n> 译文：历史上，纺织染料取自植物、动物排泄物等天然来源。其中一些——比如蜗牛的腺体黏液——极难获得，还贵得离谱。事实上，从蜗牛中提取的紫色"
+        },
+        {
+          "chunkId": "2133426857975558160",
+          "seq": 16,
+          "score": 0.6205999255180359,
+          "bm25": null,
+          "source": "vector",
+          "content": "德的名言\"机遇只偏爱有准备的头脑\"——珀金敏锐地看到了这个意外发现的潜力。\n\n**【第6段】**\n\nHistorically, textile dyes were made from such natural sources as plan"
+        },
+        {
+          "chunkId": "2133426858042667014",
+          "seq": 22,
+          "score": 0.6342198848724365,
+          "bm25": null,
+          "source": "vector",
+          "content": "这个发现的反应中那近乎本能的一点：他几乎立刻就看出这种新染料具有商业潜力。\n\n**【第8段】**\n\nPerkin originally named his dye Tyrian Purple, but it later became com"
+        },
+        {
+          "chunkId": "2133426858042667018",
+          "seq": 26,
+          "score": 0.5960372686386108,
+          "bm25": null,
+          "source": "vector",
+          "content": "可图。于是，尽管导师霍夫曼强烈反对，他还是离开了学院，去缔造现代化学工业。\n\n**【第9段】**\n\nWith the help of his father and brother, Perkin set up a factory not f"
+        }
+      ],
+      "chat_ms": 861,
+      "refusal": false,
+      "answer": "法国皇后**欧仁妮（Eugénie）** 认定这种新颜色很衬她，从而让 mauve 获得了商业助推 [1][2]。历史上，纺织染料取自**植物、动物排泄物等天然来源**[3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-18",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.545942485332489,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858214633474",
+          "seq": 11,
+          "score": 0.545942485332489,
+          "bm25": null,
+          "source": "vector",
+          "content": "nd other threats that we haven't yet discovered.\n\n> 译文：搜寻的首要原因是纯粹的好奇心——和驱动一切纯科学的、对自然世界的好奇一样。我们想知道我们在宇宙中是否孤独。我们想知道生命在合适条件"
+        },
+        {
+          "chunkId": "2133426858042667011",
+          "seq": 19,
+          "score": 0.5916734337806702,
+          "bm25": null,
+          "source": "vector",
+          "content": " this backdrop that Perkin's discovery was made.\n\n> 译文：历史上，纺织染料取自植物、动物排泄物等天然来源。其中一些——比如蜗牛的腺体黏液——极难获得，还贵得离谱。事实上，从蜗牛中提取的紫色"
+        },
+        {
+          "chunkId": "2133426858042667012",
+          "seq": 20,
+          "score": 0.5271080136299133,
+          "bm25": null,
+          "source": "vector",
+          "content": "此外，天然染料往往色泽浑浊、容易褪色。珀金的发现正是在这样的背景下诞生的。\n\n**【第7段】**\n\nPerkin quickly grasped that his purple solution could be used to colou"
+        },
+        {
+          "chunkId": "2133426857975558160",
+          "seq": 16,
+          "score": 0.5563610196113586,
+          "bm25": null,
+          "source": "vector",
+          "content": "德的名言\"机遇只偏爱有准备的头脑\"——珀金敏锐地看到了这个意外发现的潜力。\n\n**【第6段】**\n\nHistorically, textile dyes were made from such natural sources as plan"
+        },
+        {
+          "chunkId": "2133426858214633479",
+          "seq": 16,
+          "score": 0.5503307580947876,
+          "bm25": null,
+          "source": "vector",
+          "content": "a chemistry, like us, based on carbon and water.\n\n> 译文：讨论\"是否孤独\"时，大多数 SETI 科学家遵循两条基本规则。第一，UFO（不明飞行物）通常被忽略——多数科学家认为支持它的证据不"
+        }
+      ],
+      "chat_ms": 563,
+      "refusal": false,
+      "answer": "天然染料的缺点是往往**色泽浑浊、容易褪色**，而且有些极难获得、价格昂贵 [1][2]。文中把 SETI 比作纯科学机器里的**又一个齿轮**，不断把知识的边界往外推 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-19",
+      "difficulty": "multi_segment",
+      "hits": 3,
+      "hit1": 0.6137585043907166,
+      "bm25": [
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858189467652",
+          "seq": 8,
+          "score": 0.6137585043907166,
+          "bm25": null,
+          "source": "vector",
+          "content": "ution over the last few decades have told us that our survival may be tenuous. Will we last another two thousand years o"
+        },
+        {
+          "chunkId": "2133426858323685379",
+          "seq": 38,
+          "score": 0.5134937167167664,
+          "bm25": null,
+          "source": "vector",
+          "content": "rgest。\n\n### Questions 21-26 YES / NO / NOT GIVEN\n\n- **21. 外星文明可能帮助人类应对严重问题 → YES**。定位段A：\"the older civilisation may pass"
+        },
+        {
+          "chunkId": "2133426858260770830",
+          "seq": 31,
+          "score": 0.5019181966781616,
+          "bm25": null,
+          "source": "vector",
+          "content": "human race face the culture shock if faced with a superior and much older civilisation? Luckily, there is no urgency abo"
+        }
+      ],
+      "chat_ms": 704,
+      "refusal": false,
+      "answer": "如果其他文明能在银河系存活，其年龄可能落在**从零到几十亿年**的范围内 [1][2]。更古老的文明有可能把他们**应对生存威胁（核战争、全球污染及其他未知威胁）的经验**传授给人类 [3][4]。",
+      "citations": 3
+    },
+    {
+      "id": "MH-20",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.7027937769889832,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770827",
+          "seq": 28,
+          "score": 0.7027937769889832,
+          "bm25": null,
+          "source": "vector",
+          "content": "范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n"
+        },
+        {
+          "chunkId": "2133426858260770828",
+          "seq": 29,
+          "score": 0.6811796426773071,
+          "bm25": null,
+          "source": "vector",
+          "content": "围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n**【E】**\n\n"
+        },
+        {
+          "chunkId": "2133426858260770829",
+          "seq": 30,
+          "score": 0.5439372658729553,
+          "bm25": null,
+          "source": "vector",
+          "content": "分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n\n**【E】**\n\nThere is considerable debate over how we should react if we detect a s"
+        },
+        {
+          "chunkId": "2133426858260770826",
+          "seq": 27,
+          "score": 0.6137317419052124,
+          "bm25": null,
+          "source": "vector",
+          "content": "能的恒星，寻找 1000 到 3000 兆赫频率范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n"
+        },
+        {
+          "chunkId": "2133426858260770823",
+          "seq": 24,
+          "score": 0.5973742604255676,
+          "bm25": null,
+          "source": "vector",
+          "content": "searching the nearest 1000 likely stars with high sensitivity for signals in the frequency range 1000 to 3000 MHz. The o"
+        }
+      ],
+      "chat_ms": 569,
+      "refusal": false,
+      "answer": "搜寻项目分为**两部分**[1][2]。无定向搜寻使用 NASA 深空网络较小的天线，以**较低灵敏度**监测整个太空 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-21",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.6928791403770447,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426858260770825",
+          "seq": 26,
+          "score": 0.6928791403770447,
+          "bm25": null,
+          "source": "vector",
+          "content": "e smaller antennas of NASA's Deep Space Network.\n\n> 译文：外星文明可以选择许多不同的方式向银河系发送信息，但其中许多方式要么需要太多能量，要么在穿越浩瀚星系距离时信号严重衰减。结果表明，在"
+        },
+        {
+          "chunkId": "2133426858260770821",
+          "seq": 22,
+          "score": 0.6738698482513428,
+          "bm25": null,
+          "source": "vector",
+          "content": "date have concentrated on looking for radio waves in this frequency range. So far there have been a number of searches b"
+        },
+        {
+          "chunkId": "2133426858260770826",
+          "seq": 27,
+          "score": 0.6795320510864258,
+          "bm25": null,
+          "source": "vector",
+          "content": "能的恒星，寻找 1000 到 3000 兆赫频率范围内的信号；另一部分是无定向搜寻，使用 NASA 深空网络较小的天线，以较低灵敏度监测整个太空。\n"
+        },
+        {
+          "chunkId": "2133426858260770822",
+          "seq": 23,
+          "score": 0.6272308826446533,
+          "bm25": null,
+          "source": "vector",
+          "content": "lion per year for ten years to conduct a thorough search for extra-terrestrial life. Much of the money in this project i"
+        },
+        {
+          "chunkId": "2133426858323685377",
+          "seq": 36,
+          "score": 0.6358305215835571,
+          "bm25": null,
+          "source": "vector",
+          "content": "looking for radio waves in this frequency range\"。\n- **20. How many stars are the world's most powerful radio telescopes "
+        }
+      ],
+      "chat_ms": 786,
+      "refusal": false,
+      "answer": "定向搜寻使用的是**世界上最大的射电望远镜**——美国运营的波多黎各阿雷西博望远镜和法国南锡的望远镜，以高灵敏度搜寻最近的 1000 颗可能的恒星 [1][2]。早期搜寻集中在 **1000 到 3000 兆赫**的频率范围内寻找无线电波 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-22",
+      "difficulty": "multi_doc",
+      "hits": 5,
+      "hit1": 0.5505235195159912,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887293743109",
+          "seq": 5,
+          "score": 0.5505235195159912,
+          "bm25": null,
+          "source": "vector",
+          "content": "one of the other migrations could have happened.\n\n> 译文：如果回溯得足够久，所有生物都生活在海里。在进化史的不同时期，许多不同动物类群中一些勇于开拓的个体迁移到了陆地上——有时甚至跑到最干"
+        },
+        {
+          "chunkId": "2133426858260770833",
+          "seq": 34,
+          "score": 0.5660268664360046,
+          "bm25": null,
+          "source": "vector",
+          "content": "--\n\n## 二、答案解析（做完题后再看！）\n\n### Questions 14-17 段落匹配\n\n- **14. Paragraph B → iv**。段落主旨是\"SETI 科学家遵循两条基本规则\"，第二条规则是保守假设\"要找的生命跟我们"
+        },
+        {
+          "chunkId": "2133426858214633474",
+          "seq": 11,
+          "score": 0.5569917559623718,
+          "bm25": null,
+          "source": "vector",
+          "content": "nd other threats that we haven't yet discovered.\n\n> 译文：搜寻的首要原因是纯粹的好奇心——和驱动一切纯科学的、对自然世界的好奇一样。我们想知道我们在宇宙中是否孤独。我们想知道生命在合适条件"
+        },
+        {
+          "chunkId": "2133426858260770819",
+          "seq": 20,
+          "score": 0.588805615901947,
+          "bm25": null,
+          "source": "vector",
+          "content": "which is almost next door in astronomical terms.\n\n> 译文：即使做了这些假设，我们对其他生命形式的理解仍然极其有限。比如，我们甚至不知道有多少恒星拥有行星，也当然不知道在合适条件下生命自然产"
+        },
+        {
+          "chunkId": "2133426887293743106",
+          "seq": 2,
+          "score": 0.5003331899642944,
+          "bm25": null,
+          "source": "vector",
+          "content": ")\n- [三、复盘要点](#三复盘要点)\n\n---\n\n## 一、原文与译文\n\n**【第1段】**\n\nIf you go back far enough, everything lived in the sea. At various poi"
+        }
+      ],
+      "chat_ms": 597,
+      "refusal": false,
+      "answer": "文中用“**可能像我们一样，也可能像《星球大战》酒吧里的生物**”这样夸张的形象来描述可能的外星生命 [1][2]。很久以前，所有生物都生活在**水里（海里）**[3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-23",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.650729238986969,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887503458306",
+          "seq": 21,
+          "score": 0.650729238986969,
+          "bm25": null,
+          "source": "vector",
+          "content": "consisting of aquatic turtles. This suggests that modern land tortoises have not stayed on land continuously since the t"
+        },
+        {
+          "chunkId": "2133426887503458308",
+          "seq": 23,
+          "score": 0.728302538394928,
+          "bm25": null,
+          "source": "vector",
+          "content": "onto the land in (relatively) more recent times.\n\n> 译文：因此你可能会想，现代陆龟大概从那些早期陆地时代起就一直待在陆地上——就像大多数哺乳动物在少数同类重返海洋之后那样。但显然不是。如果"
+        },
+        {
+          "chunkId": "2133426887419572226",
+          "seq": 14,
+          "score": 0.7648907899856567,
+          "bm25": null,
+          "source": "vector",
+          "content": "ll is by measuring the bones of their forelimbs.\n\n> 译文：有证据表明，所有现代海龟都起源于一个生活在多数恐龙之前时代的陆生祖先。有两个关键化石——Proganochelys quenste"
+        },
+        {
+          "chunkId": "2133426887490875394",
+          "seq": 20,
+          "score": 0.7281040549278259,
+          "bm25": null,
+          "source": "vector",
+          "content": "干点簇的正中央。这两个化石都是陆生龟类，来自我们的海龟重返海洋之前的年代。\n\n**【第5段】**\n\nYou might think, therefore, that modern land tortoises have probably s"
+        },
+        {
+          "chunkId": "2133426887545401346",
+          "seq": 27,
+          "score": 0.6505886912345886,
+          "bm25": null,
+          "source": "vector",
+          "content": "some of which now live in the driest of deserts.\n\n> 译文：因此，龟类代表了一次非凡的\"双重回归\"。与所有哺乳动物、爬行动物和鸟类一样，它们的远祖是海洋鱼类，再往前是各种多少像虫子的生物，一"
+        }
+      ],
+      "chat_ms": 538,
+      "refusal": false,
+      "answer": "鱼龙与**恐龙**生活在同一时代 [1][2]。现代陆龟的祖先在**相对更近的年代（relatively more recent times）** 才再次回到陆地 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-24",
+      "difficulty": "multi_doc",
+      "hits": 4,
+      "hit1": 0.5957939624786377,
+      "bm25": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": false,
+      "hit_preview": [
+        {
+          "chunkId": "2133426887545401348",
+          "seq": 29,
+          "score": 0.5957939624786377,
+          "bm25": null,
+          "source": "vector",
+          "content": "eproduction\"。同义替换：big changes = a major redesign。\n- **29. 鲸类缺少祖先曾有的哪个身体特征？→ gills**。定位第2段：\"having never developed anythi"
+        },
+        {
+          "chunkId": "2133426887545401349",
+          "seq": 30,
+          "score": 0.6736206412315369,
+          "bm25": null,
+          "source": "vector",
+          "content": "s look like dolphins\"。同义替换：resemble = look like。\n\n### Questions 31-33 TRUE / FALSE / NOT GIVEN\n\n- **31. 海龟是最先回海的动物之一 → N"
+        },
+        {
+          "chunkId": "2133426887419572226",
+          "seq": 14,
+          "score": 0.5588166117668152,
+          "bm25": null,
+          "source": "vector",
+          "content": "ll is by measuring the bones of their forelimbs.\n\n> 译文：有证据表明，所有现代海龟都起源于一个生活在多数恐龙之前时代的陆生祖先。有两个关键化石——Proganochelys quenste"
+        },
+        {
+          "chunkId": "2133426887587344385",
+          "seq": 33,
+          "score": 0.5467255115509033,
+          "bm25": null,
+          "source": "vector",
+          "content": "and tortoises\"。同义替换：ancient creatures = fossils。\n\n### Question 40 多选\n\n- **40. 作者认为龟类最了不起的是？→ D（从海到陆的转变发生过不止一次）**。定位末段：\"T"
+        }
+      ],
+      "chat_ms": 611,
+      "refusal": false,
+      "answer": "鱼龙化石看起来像**海豚（dolphins）**，生活也像海豚——在水里 [1][2]。教室里的背景噪音会变成**巨大的干扰源**，削弱学生的专注能力 [3][4]。",
+      "citations": 4
+    },
+    {
+      "id": "MH-25",
+      "difficulty": "multi_segment",
+      "hits": 5,
+      "hit1": 0.6170217394828796,
+      "bm25": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "passed": true,
+      "hit_preview": [
+        {
+          "chunkId": "2133426888136798213",
+          "seq": 56,
+          "score": 0.6170217394828796,
+          "bm25": null,
+          "source": "vector",
+          "content": "因此任何改善学习环境的努力都可能惠及所有儿童，尤其是那些有听觉功能障碍的孩子。\n\n### I 段\n\nA number of countries are already in the process of formulating their "
+        },
+        {
+          "chunkId": "2133426888094855180",
+          "seq": 51,
+          "score": 0.5218943357467651,
+          "bm25": null,
+          "source": "vector",
+          "content": " than those of children with known disabilities.\n\n> 中文：当背景噪音水平较高时，听觉功能缺陷的儿童往往很难把语言和交流内容从噪音中分离出来并加以处理。这些噪音来自穿透教室结构的室外活动、教"
+        },
+        {
+          "chunkId": "2133426888094855178",
+          "seq": 49,
+          "score": 0.5498650074005127,
+          "bm25": null,
+          "source": "vector",
+          "content": " the optimum classroom construction and perhaps a change in classroom culture and methods of teaching. In particular, th"
+        },
+        {
+          "chunkId": "2133426888136798210",
+          "seq": 53,
+          "score": 0.6604493260383606,
+          "bm25": null,
+          "source": "vector",
+          "content": " Best Education for Disabled People' by improving education so that all children, youth learners and adult learners will"
+        },
+        {
+          "chunkId": "2133426888052912134",
+          "seq": 32,
+          "score": 0.5343427062034607,
+          "bm25": null,
+          "source": "vector",
+          "content": "ther children and instructions from the teacher.\n\n> 中文：新西兰的一项初步研究表明，教室噪音是师生共同担忧的一大问题。现代教学方式、教室里的课桌摆放、糟糕的教室声学环境，以及空调等机械通风"
+        }
+      ],
+      "chat_ms": 482,
+      "refusal": false,
+      "answer": "教育系统中可能存在许多**未被诊断、带着“隐形”残疾（'invisible' disabilities）** 的儿童 [1][2]。改善学习环境的努力可能**惠及所有儿童，尤其是那些有听觉功能障碍的孩子**[3][4]。",
+      "citations": 4
+    }
+  ]
+}

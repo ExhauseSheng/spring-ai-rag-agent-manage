@@ -29,7 +29,7 @@ spring:
         model: deepseek-chat
         temperature: 0.3   # 问答/摘要用低温度，降低编造倾向（技术报告 §3.10）
     ollama:
-      base-url: http://localhost:11434
+      base-url: http://127.0.0.1:11434
       chat:
         model: "qwen3:8b"
       # M3 向量化：embedding 始终走本机 Ollama qwen3-embedding:0.6b（1024 维），
@@ -84,7 +84,7 @@ app:
     # 失败/超时/空返回 → 原 query；编号类/过短/无指代词 → 规则短路不发 HTTP；缓存命中不计延迟
     query-rewrite:
       enabled: false
-      endpoint: http://localhost:11434
+      endpoint: http://127.0.0.1:11434
       model: qwen2.5:1.5b
       timeout-ms: 300
       max-variants: 1
@@ -98,7 +98,9 @@ app:
     # 失败/超时自动原序降级（绝不 500）；连续 3 次失败熔断 60s
     rerank:
       enabled: false
-      endpoint: http://localhost:8010
+      # Windows 上 localhost 会先试 ::1 再回退 IPv4，实测 sidecar 每次请求 +2.2s（服务端仅 50–200ms）；
+      # 固定 127.0.0.1 避免 IPv6 回退（P1.2-S42 实测）。
+      endpoint: http://127.0.0.1:8010
       timeout-ms: 2000
       max-candidates: 32
       circuit-failure-threshold: 3
