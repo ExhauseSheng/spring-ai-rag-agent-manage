@@ -7,6 +7,11 @@ server:
   port: 8089
 
 spring:
+  # S43：仅本地/E2E/test 允许应用启动自动建 Session 表（生产默认 never，由 DBA 管控）
+  session:
+    repository:
+      jdbc:
+        initialize-schema: always
   datasource:
     url: jdbc:mysql://localhost:3306/spring_ai_rag_agent_manage_e2e?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: root

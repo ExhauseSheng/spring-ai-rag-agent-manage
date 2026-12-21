@@ -55,8 +55,9 @@ spring:
       repository:
         jdbc:
           # 注意：该属性类型是 DatabaseInitializationMode（always/embedded/never），非布尔。
-          # always = 启动时建 Session 表（MySQL 方言自动识别）
-          initialize-schema: always
+          # S43：默认 never——生产由 DBA/迁移管控建表，应用启动不自动 DDL；
+          # local/e2e/test profile 各自覆盖为 always（本机/E2E 不受影响）。
+          initialize-schema: never
 
 # 文件存储（技术报告 §3.3）：接口抽象 + MinIO 主实现 + 本地磁盘兜底。
 # MinIO 部署前（当前阶段）local profile 用 type=local；MinIO 就绪后改 minio 即可，代码零改动。

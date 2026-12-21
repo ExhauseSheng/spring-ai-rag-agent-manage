@@ -52,8 +52,13 @@ public class ChunkService {
     public Page<ChunkView> list(Long docId, int page) {
         KbDocument doc = requireDoc(docId);
         requireVisible(doc.getKbId());
+        // S43：页码越界/极大值直接 400，不用 int 乘法溢出成 OFFSET 负数（那会落 500）
         if (page < 1) {
-            page = 1;
+            throw new BizException(400, "页码需从 1 开始");
+        }
+        long offset = ((long) page - 1L) * PAGE_SIZE;
+        if (offset > Integer.MAX_VALUE) {
+            throw new BizException(400, "页码过大");
         }
         Long total = chunkMapper.selectCount(
                 new LambdaQueryWrapper<DocumentChunk>().eq(DocumentChunk::getDocId, docId));
@@ -61,7 +66,7 @@ public class ChunkService {
                 new LambdaQueryWrapper<DocumentChunk>()
                         .eq(DocumentChunk::getDocId, docId)
                         .orderByAsc(DocumentChunk::getSeq)
-                        .last("LIMIT " + PAGE_SIZE + " OFFSET " + ((page - 1) * PAGE_SIZE)));
+                        .last("LIMIT " + PAGE_SIZE + " OFFSET " + offset));
         return new Page<>(total == null ? 0 : total.intValue(), PAGE_SIZE, page,
                 rows.stream().map(ChunkView::from).toList());
     }

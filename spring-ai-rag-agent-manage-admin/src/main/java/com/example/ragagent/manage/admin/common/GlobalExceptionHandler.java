@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 // Spring Framework 7 起该类位于 support 子包（M2-003：与 6.x 的 org.springframework.web.multipart 不同）
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 // 注意：报告日志写作 org.springframework.multipart（转录丢 .web），字节码实证为 web 子包
 import org.springframework.web.multipart.MultipartException;
@@ -111,6 +112,15 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Result<Void>> handleDataIntegrity(DataIntegrityViolationException e) {
         log.error("Data integrity violation", e);
         return ResponseEntity.internalServerError().body(Result.error(500, "数据操作失败"));
+    }
+
+    /**
+     * 客户端断开 SSE/异步请求（Tomcat 错误通知）不是服务端故障：降为 DEBUG，
+     * 直接返回 void，避免再走消息转换器产生 “No converter for Result … text/event-stream” 二次噪音。
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleClientDisconnected(AsyncRequestNotUsableException e) {
+        log.debug("客户端已断开（异步响应不可用）：{}", e.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

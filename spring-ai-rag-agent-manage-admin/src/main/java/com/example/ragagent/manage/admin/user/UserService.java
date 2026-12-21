@@ -105,10 +105,21 @@ public class UserService {
         boolean roleChanged = false;
         if (request.role() != null) {
             validateRole(request.role());
+            boolean targetAdmin = "ADMIN".equals(user.getRole());
+            boolean newAdmin = "ADMIN".equals(request.role());
+            boolean changed = !request.role().equals(user.getRole());
+            // S43：与 updateStatus/delete 同口径，禁止把管理员降级（避免最后一个管理员被锁死）
+            if (targetAdmin && !newAdmin) {
+                throw new BizException(400, "不能修改管理员的角色");
+            }
+            // S43：不能改自己的角色（非 ADMIN 目标时；ADMIN 自己已被上一条拦截）
+            if (changed && id.equals(currentUid())) {
+                throw new BizException(400, "不能修改自己的角色");
+            }
             // 安全审查修复（stale privilege）：角色变更立即吊销该用户全部已签发令牌——
             // 否则已登录会话沿用旧角色直到过期（降权场景下旧 ADMIN 令牌仍可越权）。
             // 与"停用踢下线"同一机制（Redis user_tokens:{uid} 清空）。
-            roleChanged = !request.role().equals(user.getRole());
+            roleChanged = changed;
             user.setRole(request.role());
         }
         if (request.nickname() != null) {
