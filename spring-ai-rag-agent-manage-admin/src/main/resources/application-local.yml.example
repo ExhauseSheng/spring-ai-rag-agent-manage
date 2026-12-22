@@ -1,11 +1,13 @@
 # 复制本文件为 application-local.yml（已被 gitignore，不会提交）
 # 启动时通过 --spring.profiles.active=local 或 SPRING_PROFILES_ACTIVE=local 加载
 spring:
-  # S43：仅本地/E2E/test 允许应用启动自动建 Session 表（生产默认 never，由 DBA 管控）
-  session:
-    repository:
-      jdbc:
-        initialize-schema: always
+  ai:
+    # S43：仅本地/E2E/test 允许应用启动自动建 Session 表（生产默认 never，由 DBA 管控）
+    # 前缀必须是 spring.ai.session.repository.jdbc（写成 spring.session.* 绑不上，S43 补验 P1）。
+    session:
+      repository:
+        jdbc:
+          initialize-schema: always
   datasource:
     url: jdbc:mysql://localhost:3306/spring_ai_rag_agent_manage?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: root
@@ -19,6 +21,9 @@ spring:
       password: root
 
 app:
+  # S47：默认 DeepSeek 官方；如需百度千帆设 LLM_PROVIDER=qianfan + QIANFAN_API_KEY
+  llm:
+    provider: ${LLM_PROVIDER:deepseek}
   auth:
     jwt-secret: change-me-to-a-random-32+-byte-secret-in-real-env
     token-ttl: 24h

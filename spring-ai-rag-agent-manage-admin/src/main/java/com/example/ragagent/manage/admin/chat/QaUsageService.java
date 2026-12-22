@@ -42,7 +42,7 @@ public class QaUsageService {
         this.provider = provider == null ? "deepseek" : provider.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
-    /** 元数据缺模型名时的兜底：本地 Ollama 记 qwen3:8b（不计价），DeepSeek 记配置的默认模型。 */
+    /** 元数据缺模型名时的兜底：本地 Ollama 记 qwen3:8b（不计价），其它（千帆/DeepSeek）记配置的默认模型。 */
     private String fallbackModel() {
         return "ollama".equals(provider) ? "qwen3:8b" : pricing.getDefaultModel();
     }

@@ -1,9 +1,13 @@
 spring:
-  # S43：仅本地/E2E/test 允许应用启动自动建 Session 表（生产默认 never，由 DBA 管控）
-  session:
-    repository:
-      jdbc:
-        initialize-schema: always
+  ai:
+    deepseek:
+      api-key: test-fake-key
+    # S43：仅本地/E2E/test 允许应用启动自动建 Session 表（生产默认 never，由 DBA 管控）
+    # 前缀必须是 spring.ai.session.repository.jdbc（写成 spring.session.* 绑不上，S43 补验 P1）。
+    session:
+      repository:
+        jdbc:
+          initialize-schema: always
   datasource:
     url: jdbc:mysql://localhost:3306/spring_ai_rag_agent_manage_test?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: root
@@ -18,6 +22,10 @@ spring:
       database: 1
 
 app:
+  # S47：单测不得依赖真实云端网络——测试固定走 deepseek + 假 Key（context 只构造客户端）；
+  # 千帆的真实连通性由 S47 真机验收覆盖。
+  llm:
+    provider: deepseek
   auth:
     jwt-secret: test-only-secret-key-0123456789abcdef0123456789abcdef
     token-ttl: 24h

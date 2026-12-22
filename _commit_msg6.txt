@@ -1,0 +1,32 @@
+S47 对话模型多厂商开关（默认回退 DeepSeek 官方）+ S43 补验 P1 修复
+
+一、S47 对话模型多厂商化
+- 新增依赖 spring-ai-starter-model-openai（版本随 spring-ai BOM）。
+- 新增 ChatProviderEnvironmentPostProcessor：由 LLM_PROVIDER（qianfan|deepseek|ollama，默认 deepseek）
+  派生 spring.ai.model.chat，只激活对应厂商的自动配置，避免 OpenAI 与 DeepSeek/Ollama 争 bean。
+- ChatModelConfig 增加 qianfan 一档（走 OpenAI 兼容客户端）；启动校验只校验「当前激活的厂商」，
+  默认 deepseek 启动不再依赖 QIANFAN_API_KEY（回退成败点）。
+- 流式用量：spring.ai.openai.chat.stream-options.include-usage=true；单测断言 toOptions() 真绑定
+  （不是只读 yml 文本，避免假绿）。
+- 计价默认回退 DeepSeek 官方口径 0.15 / 0.003 / 0.6 / peak 2.0 / deepseek-chat；
+  千帆口径 0.1389 / 0.1389 / 0.5556 / peak 1.0 / deepseek-v4.1-flash-1214 写进注释，切换时覆盖 5 项。
+- 千帆真实问答当前不可用：账号欠费停服，且手上 key 均为 Token-Plan 个人版类型
+  （/v2/models 200，/v2/chat/completions 401 token_plan_person_api_key_not_allowed），通路保留待可用 key。
+
+二、S43 补验 P1 修复（测试独立复核发现，组长复核确认）
+- application-e2e.yml / application-local.yml.example / application-test.yml 的 session 建表前缀
+  写成 spring.session.repository.jdbc，缺 .ai → 永远绑不上（starter 常量为 spring.ai.session.repository.jdbc）。
+- S43 把默认值从 always 改为 never 后，这条死配置暴露成回归：全新库 + e2e profile 不再建会话表，
+  GET /chat-session 直接 500（Table 'ai_session' doesn't exist）。
+- 三处改为 spring.ai.session.repository.jdbc 嵌套写法，并加注释说明前缀不可省。
+
+三、验证
+- mvn test：344 运行 / 0 失败 / 0 错误 / 0 跳过，BUILD SUCCESS（原 331，新增 13 个用例）。
+- 默认（不设 LLM_PROVIDER）冷启动 → 「对话模型已装配：DeepSeek（默认，deepseek-chat）」，
+  3 个真问题 qa_usage 的 prompt/completion token 非零，费用按 DeepSeek 官方价计算
+  （含缓存命中折扣与谷时判定）。
+- 全新空库 + e2e profile：ai_session / ai_session_event / ai_session_index 三表自动建出（修复前 0 张）。
+- LLM_PROVIDER=qianfan 且无可用 key → 启动即给中文错误并退出（预期行为）。
+- LLM_PROVIDER=qianfan + 现有 token-plan key：拿到 401 而非 404，反证 base-url /v2 路径拼接正确。
+- 线上库快照前后一致：flyway V7 / 12 张表 / 645 片段。
+- docs/s43-verify.md：S43 四项独立复核报告（含变异验证红绿原文）+ 组长复核意见。

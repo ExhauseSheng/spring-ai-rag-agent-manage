@@ -7,11 +7,6 @@ server:
   port: 8089
 
 spring:
-  # S43：仅本地/E2E/test 允许应用启动自动建 Session 表（生产默认 never，由 DBA 管控）
-  session:
-    repository:
-      jdbc:
-        initialize-schema: always
   datasource:
     url: jdbc:mysql://localhost:3306/spring_ai_rag_agent_manage_e2e?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: root
@@ -25,12 +20,21 @@ spring:
       password: root
       database: 2
   ai:
+    # S43：仅本地/E2E/test 允许应用启动自动建 Session 表（生产默认 never，由 DBA 管控）
+    # 前缀必须是 spring.ai.session.repository.jdbc（starter 的 @ConfigurationProperties 常量），
+    # 写成 spring.session.* 会绑不上，新库上 /chat-session 直接 500（S43 补验 P1，2026-12-22 修）。
+    session:
+      repository:
+        jdbc:
+          initialize-schema: always
     vectorstore:
       milvus:
         # 与 8088 实例的 kb_chunks 隔离，避免 e2e 删除动作污染真实向量
         collection-name: kb_chunks_e2e
 
 app:
+  llm:
+    provider: ${LLM_PROVIDER:deepseek}
   # G1 混合检索 v2 集合隔离：e2e 使用独立 collection，绝不污染生产 kb_chunks_v2
   retrieval:
     collection-name: kb_chunks_v2_e2e

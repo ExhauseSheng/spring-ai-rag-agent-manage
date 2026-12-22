@@ -37,6 +37,12 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-deepseek</artifactId>
         </dependency>
+        <!-- S47：百度千帆 v2（OpenAI 兼容协议）——默认对话方，Key 走 QIANFAN_API_KEY；
+             版本由 spring-ai-bom 托管。DeepSeek 保留为可切换回退 -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-openai</artifactId>
+        </dependency>
         <!-- 会话与上下文压缩：Session JDBC 持久化（MySQL 方言）+ ChatModelSummarizer
              压缩套件（技术报告 §3.7.1；V8 冒烟验证项） -->
         <dependency>

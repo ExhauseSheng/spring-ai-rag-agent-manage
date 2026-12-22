@@ -16,11 +16,13 @@ spring:
       max-request-size: 550MB   # 10 × 50MB + 余量，避免请求级先于文件级报错
   ai:
     # M4 对话/摘要模型开关（技术报告 §3.11 / 附录 A.2-C2）：
-    # 官方 chat 选择器与 app.llm.provider 同源（LLM_PROVIDER），只激活对应厂商的
-    # ChatModel 自动配置——消除双 Bean 歧义，且 LLM_PROVIDER=ollama 时不需要
-    # DeepSeek Key（A.2 环境前置要求）。向量 embedding 不受此开关影响（始终 Ollama）。
+    # 官方 chat 选择器由 ChatProviderEnvironmentPostProcessor 从 LLM_PROVIDER 派生
+    # （qianfan→openai / deepseek→deepseek / ollama→ollama），只激活对应厂商的
+    # ChatModel 自动配置——消除双 Bean 歧义，切换 provider 不需要改此处。
+    # 向量 embedding 不受此开关影响（始终 Ollama）；显式选择 ollama 以关闭 OpenAI starter
+    # 顺带引入的 openAiEmbeddingModel（否则会与 Ollama 争 EmbeddingModel 单例）。
     model:
-      chat: ${LLM_PROVIDER:deepseek}
+      embedding: ollama
     # 对话方 A：DeepSeek（默认）；Key 走环境变量，不入库（application-local.yml 可覆盖）
     deepseek:
       api-key: ${DEEPSEEK_API_KEY:}
@@ -28,6 +30,21 @@ spring:
       chat:
         model: deepseek-chat
         temperature: 0.3   # 问答/摘要用低温度，降低编造倾向（技术报告 §3.10）
+    # S47 对话方 B：百度千帆 v2（OpenAI 兼容协议，可选；默认仍走 DeepSeek 官方）。
+    # Key 只读环境变量，绝不入库/日志；基址必须带 /v2 前缀（SDK 路径为 {base}/chat/completions）
+    openai:
+      base-url: ${LLM_BASE_URL:https://qianfan.baidubce.com/v2}
+      api-key: ${QIANFAN_API_KEY:}
+      chat:
+        # stream-options.include-usage：流式末帧必须回 usage（POC 已实测千帆支持），
+        # 否则 qa_usage 的 token/花费恒为 0（S47 验收项）。
+        # 必须写**顶层** spring.ai.openai.chat.stream-options（properties 一等字段，
+        # 不会被 options.* 嵌套 bag 遮蔽；autoconfig 最终用 toOptions() 交给模型）。
+        stream-options:
+          include-usage: true
+        options:
+          model: ${LLM_MODEL:deepseek-v4.1-flash-1214}
+          temperature: 0.3
     ollama:
       base-url: http://127.0.0.1:11434
       chat:
@@ -119,10 +136,12 @@ app:
   # M4 对话模型开关（与 spring.ai.model.chat 共用 LLM_PROVIDER 环境变量；
   # ChatModelConfig 的 @Primary Bean 读此项做二选一与启动校验）
   llm:
-    provider: ${LLM_PROVIDER:deepseek}      # deepseek（默认）| ollama
-  # P1.1 G11b：问答 token 用量计价（DeepSeek deepseek-flash 官方价，2026-12-17）
+    provider: ${LLM_PROVIDER:deepseek}      # deepseek（默认）| qianfan | ollama
+  # P1.1 G11b：问答 token 用量计价（默认 DeepSeek 官方口径）。
   # 谷时单价 per 1M tokens；峰时 = 谷时 × peak-multiplier
   # 峰时定义：UTC 周一至周五 01:00–04:00 与 06:00–10:00（其余含周末为谷时）
+  # 切到千帆时需同步覆盖这 5 项（千帆口径：0.1389/0.1389/0.5556/1.0/deepseek-v4.1-flash-1214；
+  # 即输入 1 元/百万、输出 4 元/百万人民币，按 7.2 折算 USD；千帆无缓存价、无峰谷价）。
   qa:
     pricing:
       input-miss-usd-per-million: 0.15

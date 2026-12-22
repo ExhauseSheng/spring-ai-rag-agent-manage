@@ -206,6 +206,32 @@ class ChatStreamServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void streamDoneCarriesUsageFromModelMetadata() {
+        // S47：流式末帧 usage 必须透传到 done 事件（千帆 include_usage=true 才会回）
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        QaUsageService.UsageSnapshot usage = new QaUsageService.UsageSnapshot(
+                1200, 80, 1280, 0, 0, "deepseek-v4.1-flash-1214");
+        when(qaUsageService.extract(any())).thenReturn(usage);
+        when(qaUsageService.recordWithId(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(0, 1200, new BigDecimal("0.00090000"), "OFFPEAK"), 9L));
+        doReturn(Flux.just(response("结论 [1]", 1200, 80, 0L)))
+                .when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "制度问题", sink);
+
+        java.util.Map<String, Object> done = (java.util.Map<String, Object>) sink.payload("done");
+        java.util.Map<String, Object> usagePayload = (java.util.Map<String, Object>) done.get("usage");
+        assertThat(usagePayload).as("流式 done 必须带 usage").isNotNull();
+        assertThat(usagePayload.get("model")).isEqualTo("deepseek-v4.1-flash-1214");
+        assertThat(usagePayload.get("promptTokens")).isEqualTo(1200);
+        assertThat(usagePayload.get("completionTokens")).isEqualTo(80);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void streamGenerationRefusalTokenBecomesStandardRefusal() {
         when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
         stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));

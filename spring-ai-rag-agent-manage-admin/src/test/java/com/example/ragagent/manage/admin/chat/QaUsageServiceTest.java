@@ -27,13 +27,34 @@ import com.example.ragagent.manage.admin.chat.entity.QaUsage;
 class QaUsageServiceTest {
 
     private QaUsageService newService(QaUsageMapper mapper) {
+        return new QaUsageService(mapper, new QaPricingProperties(), "deepseek");
+    }
+
+    /** 显式 DeepSeek 目录价（与默认值一致，保留以便口径自明）。 */
+    private QaUsageService newDeepSeekService(QaUsageMapper mapper) {
         QaPricingProperties props = new QaPricingProperties();
+        props.setInputMissUsdPerMillion(0.15);
+        props.setInputHitUsdPerMillion(0.003);
+        props.setOutputUsdPerMillion(0.6);
+        props.setPeakMultiplier(2.0);
+        props.setDefaultModel("deepseek-chat");
         return new QaUsageService(mapper, props, "deepseek");
+    }
+
+    /** 千帆口径（切 provider 时需覆盖的 5 项）：输入 1 元/输出 4 元每百万，按 7.2 折 USD。 */
+    private QaUsageService newQianfanService(QaUsageMapper mapper) {
+        QaPricingProperties props = new QaPricingProperties();
+        props.setInputMissUsdPerMillion(0.1389);
+        props.setInputHitUsdPerMillion(0.1389);
+        props.setOutputUsdPerMillion(0.5556);
+        props.setPeakMultiplier(1.0);
+        props.setDefaultModel("deepseek-v4.1-flash-1214");
+        return new QaUsageService(mapper, props, "qianfan");
     }
 
     @Test
     void offpeakCostSplitsHitAndMiss() {
-        QaUsageService svc = newService(mock(QaUsageMapper.class));
+        QaUsageService svc = newDeepSeekService(mock(QaUsageMapper.class));
         // 2026-12-17 是周四；UTC 12:00 为谷时
         QaUsageService.Cost cost = svc.computeCost("deepseek-flash",
                 1000, 100, 700, LocalDateTime.of(2026, 12, 17, 12, 0));
@@ -46,7 +67,7 @@ class QaUsageServiceTest {
 
     @Test
     void peakCostIsDoubled() {
-        QaUsageService svc = newService(mock(QaUsageMapper.class));
+        QaUsageService svc = newDeepSeekService(mock(QaUsageMapper.class));
         // 周四 UTC 07:00 属峰时
         QaUsageService.Cost cost = svc.computeCost("deepseek-chat",
                 1000, 100, 700, LocalDateTime.of(2026, 12, 17, 7, 0));
@@ -97,10 +118,32 @@ class QaUsageServiceTest {
     }
 
     @Test
+    void defaultPricingIsDeepSeekOfficial() {
+        // S47：默认厂商回退 DeepSeek 官方，默认计价必须是 0.15/0.003/0.6/2.0/deepseek-chat
+        QaPricingProperties props = new QaPricingProperties();
+        assertThat(props.getInputMissUsdPerMillion()).isEqualTo(0.15);
+        assertThat(props.getInputHitUsdPerMillion()).isEqualTo(0.003);
+        assertThat(props.getOutputUsdPerMillion()).isEqualTo(0.6);
+        assertThat(props.getPeakMultiplier()).isEqualTo(2.0);
+        assertThat(props.getDefaultModel()).isEqualTo("deepseek-chat");
+    }
+
+    @Test
+    void qianfanOverridePricingChargesPromptAndCompletionWithoutPeak() {
+        // 千帆口径（覆盖 5 项后）：prompt 0.1389 / output 0.5556 USD per 1M，无峰谷翻倍
+        QaUsageService svc = newQianfanService(mock(QaUsageMapper.class));
+        QaUsageService.Cost cost = svc.computeCost("deepseek-v4.1-flash-1214",
+                1000, 100, 0, LocalDateTime.of(2026, 12, 17, 7, 0)); // 周四 07:00
+        assertThat(cost.phase()).isEqualTo("PEAK");
+        // 1000*0.1389 + 100*0.5556 = 138.9 + 55.56 = 194.46 per 1M = 0.00019446；×1.0
+        assertThat(cost.costUsd()).isEqualByComparingTo(new BigDecimal("0.00019446"));
+    }
+
+    @Test
     void recordInsertsRowWithCostAndPartialFlag() {
         QaUsageMapper mapper = mock(QaUsageMapper.class);
         when(mapper.insert(any(QaUsage.class))).thenReturn(1);
-        QaUsageService svc = newService(mapper);
+        QaUsageService svc = newDeepSeekService(mapper);
         QaUsageService.UsageSnapshot snap = new QaUsageService.UsageSnapshot(
                 1000, 100, 1100, 700, 0, "deepseek-flash");
 
