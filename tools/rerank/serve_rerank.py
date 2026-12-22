@@ -102,9 +102,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
+            # P1.2-S41：free_mib 供 Spring 侧显存仲裁/看门狗使用（torch.cuda.mem_get_info 的真实余量，
+            # 包含 CUDA context；WDDM 下不能靠“没抛 OOM”判断显存是否够）。
+            free_mib = None
+            if torch.cuda.is_available() and _device == "cuda":
+                try:
+                    free_bytes, _total = torch.cuda.mem_get_info()
+                    free_mib = int(free_bytes // (1024 * 1024))
+                except Exception:
+                    free_mib = None
             self._json(200, {"status": "ok", "model": "bge-reranker-base", "threads": _threads,
                              "device": _device, "dtype": _dtype,
-                             "cuda_available": torch.cuda.is_available()})
+                             "cuda_available": torch.cuda.is_available(),
+                             # S41-P1：模型启动即常驻；装载后显存判断必须换口径（安全下限），
+                             # 否则会因「装载后 free 永远低于装载前阈值」把 GPU rerank 永久拒绝。
+                             "model_loaded": _model is not None,
+                             "free_mib": free_mib})
         else:
             self._json(404, {"error": "not found"})
 

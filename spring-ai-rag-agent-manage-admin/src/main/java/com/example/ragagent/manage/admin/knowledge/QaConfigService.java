@@ -10,6 +10,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import com.example.ragagent.manage.admin.common.BizException;
+import com.example.ragagent.manage.admin.gpu.GpuBudgetGuard;
 import com.example.ragagent.manage.admin.knowledge.dto.QaConfigUpdateRequest;
 import com.example.ragagent.manage.admin.knowledge.dto.QaConfigView;
 import com.example.ragagent.manage.admin.knowledge.entity.KbQaConfig;
@@ -51,15 +52,17 @@ public class QaConfigService {
     private final UserMapper userMapper;
     private final JdbcTemplate jdbc;
     private final RetrievalPolicyResolver policyResolver;
+    private final GpuBudgetGuard gpuGuard;
 
     public QaConfigService(KbQaConfigMapper configMapper, KnowledgeBaseMapper kbMapper,
                            UserMapper userMapper, JdbcTemplate jdbc,
-                           RetrievalPolicyResolver policyResolver) {
+                           RetrievalPolicyResolver policyResolver, GpuBudgetGuard gpuGuard) {
         this.configMapper = configMapper;
         this.kbMapper = kbMapper;
         this.userMapper = userMapper;
         this.jdbc = jdbc;
         this.policyResolver = policyResolver;
+        this.gpuGuard = gpuGuard;
     }
 
     /** 生效参数快照（召回测试/问答共用；无配置行回落内置默认）。 */
@@ -274,11 +277,20 @@ public class QaConfigService {
                     ? "该知识库仅 " + chunks + " 个片段，混合检索需要至少 " + min + " 个，建议用文档型"
                     : "片段较少（" + chunks + " 个），混合检索效果可能不稳定";
         }
+        // S41：配置了 rerank 但当前无可用显卡 → 生效值必须回落 false 并明确告知，
+        // 不能让库配置页显示“已开启”却静默不做事（app.gpu.enabled=false 时 allows 恒 true，不提示）
+        boolean effectiveRerank = eff.rerankEnabled();
+        if (effectiveRerank && !gpuGuard.allows(GpuBudgetGuard.RERANK_REQUIRED_MIB)) {
+            effectiveRerank = false;
+            warning = warning == null
+                    ? GpuBudgetGuard.RERANK_DISABLED_NO_GPU
+                    : warning + "；" + GpuBudgetGuard.RERANK_DISABLED_NO_GPU;
+        }
         if (row == null) {
             return new QaConfigView(DEFAULT_SYSTEM_PROMPT, DEFAULT_TOP_N, DEFAULT_THRESHOLD,
                     true, true, DEFAULT_SYSTEM_PROMPT,
                     null, null, preset, eff.mode().name().toLowerCase(java.util.Locale.ROOT),
-                    eff.rerankEnabled(), chunks, min, warn, warning);
+                    effectiveRerank, chunks, min, warn, warning);
         }
         return new QaConfigView(
                 row.getSystemPrompt(),
@@ -288,7 +300,7 @@ public class QaConfigService {
                 row.getRefusalEnabled() == null || row.getRefusalEnabled() == 1,
                 DEFAULT_SYSTEM_PROMPT,
                 explicitMode, explicitRerank, preset,
-                eff.mode().name().toLowerCase(java.util.Locale.ROOT), eff.rerankEnabled(),
+                eff.mode().name().toLowerCase(java.util.Locale.ROOT), effectiveRerank,
                 chunks, min, warn, warning);
     }
 

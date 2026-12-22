@@ -133,6 +133,27 @@ app:
       max-rerank-candidates: 32
       # S10：160→512 且按句边界截断（160 字会把答案 span 切出送检文本：-0.227 vs +2.176）
       max-doc-chars: 512
+  # P1.2-S41 显卡自动开关化（默认开 = 探测与准入默认开；在线 rerank 仍默认关）。
+  # 6144 MiB 卡实测：可用 4858；embedding 3108 + rerank 3108 = 6216 → 在线链路不能共存，
+  # GPU rerank 仅用于离线评测/批处理；详见 docs/s41-gpu-switch.md。
+  # 一键回滚：GPU_ENABLED=false（仲裁/探测/告警全关，行为与 S41 之前一致）。
+  gpu:
+    enabled: ${GPU_ENABLED:true}
+    host-probe-timeout-ms: 1000     # nvidia-smi 超时；探测只在后台线程，不占请求路径
+    health-timeout-ms: 800          # sidecar /health 超时（本机往返实测 47–53 ms）
+    probe-cache-ms: 30000           # 后台刷新节流；请求只读内存快照
+    # 【装载前】阈值：只用于模型尚未常驻时的准入（3400 = 3108 + 约 9.4% 余量）。
+    # embedding 常驻后仅剩 1750 → 必然拒绝。模型装载后**不再使用本值**（否则会永久拒绝）。
+    min-free-vram-mib: 3400
+    # 【装载后】安全下限：模型已常驻时只防系统/其它进程 OOM；不含性能余量语义。
+    post-load-min-free-vram-mib: 800
+    require-sidecar-device: cuda    # sidecar 必须自报 cuda；CPU 下 rerank 拒绝生效
+    evict-embedding-on-pressure: false   # 不默认驱逐 embedding（会让所有在线问答冷启）
+    embedding-rewarm-ms: 5000       # 仅驱逐开关打开时使用（实测重预热 3.51–3.99s，取 4s + 25% 余量）
+    # 语义：「首次必检（gpuAdmitted 初值 false）+ 之后每 N 次抽样」，不是「每 N 次才判一次」。
+    # 请求路径每次仍读内存快照（微秒级）；抽样只决定是否补限流 WARN + requestRefresh()，
+    # 真探测由 GpuProbe 30s 后台线程兜底（受 probe-cache-ms 去重，实际 ≤2 次/分钟）。
+    watchdog-sample-every: 20
   # M4 对话模型开关（与 spring.ai.model.chat 共用 LLM_PROVIDER 环境变量；
   # ChatModelConfig 的 @Primary Bean 读此项做二选一与启动校验）
   llm:

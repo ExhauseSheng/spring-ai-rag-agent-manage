@@ -112,7 +112,7 @@ public class RetrievalProperties {
      */
     public static class Rerank {
         private boolean enabled = false;
-        private String endpoint = "http://localhost:8010";
+        private String endpoint = "http://127.0.0.1:8010";
         /** 端到端超时；S10 由 900→2000：S5 实测 M01 单题 1017ms 会被 900ms 误判降级。 */
         private int timeoutMs = 2000;
         /** 送 rerank 的最大候选数（≤32）。 */

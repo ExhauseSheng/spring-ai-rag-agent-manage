@@ -15,6 +15,12 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.example.ragagent.manage.admin.gpu.EmbeddingEvictor;
+import com.example.ragagent.manage.admin.gpu.GpuBudgetGuard;
+import com.example.ragagent.manage.admin.gpu.GpuProbeSource;
+import com.example.ragagent.manage.admin.gpu.GpuProperties;
+import com.example.ragagent.manage.admin.gpu.GpuSnapshot;
+
 /**
  * P1.1 G2 单测：rerank 重排正确性、超时/非 200 降级原序、熔断计数、enabled=false 与空候选不发请求。
  */
@@ -30,7 +36,21 @@ class RerankServiceTest {
         props = new RetrievalProperties();
         // 产品默认 rerank.enabled=false（experimental）；本类用例显式开启验证重排/降级/熔断
         props.getRerank().setEnabled(true);
-        service = new RerankService(props, client);
+        // 本类聚焦 rerank 编排本身：gpu.enabled=false 旁路 S41 显卡门禁（该门禁见 RerankServiceGpuGateTest）
+        GpuProperties gpuProps = new GpuProperties();
+        gpuProps.setEnabled(false);
+        GpuProbeSource probe = new GpuProbeSource() {
+            @Override
+            public GpuSnapshot snapshot() {
+                return GpuSnapshot.unknown();
+            }
+
+            @Override
+            public void refreshAsync() {
+            }
+        };
+        GpuBudgetGuard guard = new GpuBudgetGuard(gpuProps, probe, mock(EmbeddingEvictor.class));
+        service = new RerankService(props, client, guard, gpuProps);
     }
 
     @Test

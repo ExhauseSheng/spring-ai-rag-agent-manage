@@ -22,6 +22,11 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.example.ragagent.manage.admin.common.BizException;
+import com.example.ragagent.manage.admin.gpu.EmbeddingEvictor;
+import com.example.ragagent.manage.admin.gpu.GpuBudgetGuard;
+import com.example.ragagent.manage.admin.gpu.GpuProbeSource;
+import com.example.ragagent.manage.admin.gpu.GpuProperties;
+import com.example.ragagent.manage.admin.gpu.GpuSnapshot;
 import com.example.ragagent.manage.admin.knowledge.dto.QaConfigUpdateRequest;
 import com.example.ragagent.manage.admin.knowledge.dto.QaConfigView;
 import com.example.ragagent.manage.admin.knowledge.entity.KbQaConfig;
@@ -37,14 +42,16 @@ class QaConfigServiceTest {
     private static final Long KB_ID = 1L;
 
     private KbQaConfigMapper configMapper;
+    private KnowledgeBaseMapper kbMapper;
+    private UserMapper userMapper;
     private JdbcTemplate jdbc;
     private QaConfigService service;
 
     @BeforeEach
     void setUp() {
         configMapper = mock(KbQaConfigMapper.class);
-        KnowledgeBaseMapper kbMapper = mock(KnowledgeBaseMapper.class);
-        UserMapper userMapper = mock(UserMapper.class);
+        kbMapper = mock(KnowledgeBaseMapper.class);
+        userMapper = mock(UserMapper.class);
         jdbc = mock(JdbcTemplate.class);
         when(jdbc.queryForObject(anyString(), eq(Integer.class), any())).thenReturn(120);
 
@@ -57,7 +64,25 @@ class QaConfigServiceTest {
                 new com.example.ragagent.manage.admin.retrieval.RetrievalProperties();
         com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver resolver =
                 new com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver(configMapper, policyProps);
-        service = new QaConfigService(configMapper, kbMapper, userMapper, jdbc, resolver);
+        // 本类既有用例不关心显卡：默认 gpu.enabled=false（回滚语义，不产生新 warning）
+        GpuProperties gpuProps = new GpuProperties();
+        gpuProps.setEnabled(false);
+        service = new QaConfigService(configMapper, kbMapper, userMapper, jdbc, resolver,
+                guard(gpuProps, GpuSnapshot.unknown()));
+    }
+
+    private static GpuBudgetGuard guard(GpuProperties gpuProps, GpuSnapshot snapshot) {
+        GpuProbeSource probe = new GpuProbeSource() {
+            @Override
+            public GpuSnapshot snapshot() {
+                return snapshot;
+            }
+
+            @Override
+            public void refreshAsync() {
+            }
+        };
+        return new GpuBudgetGuard(gpuProps, probe, mock(EmbeddingEvictor.class));
     }
 
     @AfterEach
@@ -242,6 +267,24 @@ class QaConfigServiceTest {
         QaConfigView view = service.get(KB_ID);
         assertThat(view.preset()).isEqualTo("custom");
         assertThat(view.retrievalMode()).isNull();
+    }
+
+    @Test
+    void rerankEnabledButNoGpuShowsWarningAndEffectiveFalse() {
+        // 用户/库配了 rerank=true，但 sidecar 实际跑在 CPU 上 → 拒绝生效，配置视图必须明说
+        com.example.ragagent.manage.admin.retrieval.RetrievalProperties policyProps =
+                new com.example.ragagent.manage.admin.retrieval.RetrievalProperties();
+        policyProps.getRerank().setEnabled(true);
+        com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver resolver =
+                new com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver(configMapper, policyProps);
+        GpuProperties gpuProps = new GpuProperties();
+        QaConfigService svc = new QaConfigService(configMapper, kbMapper, userMapper, jdbc, resolver,
+                guard(gpuProps, new GpuSnapshot(true, 1L, true, "cpu", "fp32", true, 4858, null, false, "ok")));
+
+        QaConfigView view = svc.get(KB_ID);
+
+        assertThat(view.effectiveRerankEnabled()).isFalse();
+        assertThat(view.retrievalWarning()).contains("当前无可用显卡，精排不生效");
     }
 
     @Test
