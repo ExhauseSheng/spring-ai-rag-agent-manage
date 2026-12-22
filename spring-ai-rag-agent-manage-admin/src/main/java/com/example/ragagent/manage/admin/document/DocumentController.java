@@ -52,8 +52,17 @@ public class DocumentController {
             @RequestParam(value = "strategy", required = false) String strategy,
             @RequestParam(value = "targetLength", required = false) Integer targetLength,
             @RequestParam(value = "overlap", required = false) Integer overlap,
-            @RequestParam(value = "headingLevel", required = false) Integer headingLevel) {
-        return Result.ok(documentService.upload(kbId, files, strategy, targetLength, overlap, headingLevel));
+            @RequestParam(value = "headingLevel", required = false) Integer headingLevel,
+            @RequestParam(value = "ocrMode", required = false) String ocrMode) {
+        return Result.ok(documentService.upload(kbId, files, strategy, targetLength, overlap,
+                headingLevel, ocrMode));
+    }
+
+    /** OCR 手动重识别（S39；管理员）：force，同引擎也允许真重跑。 */
+    @PostMapping("/documents/{docId}/ocr")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Result<DocView> retryOcr(@PathVariable Long docId) {
+        return Result.ok(documentService.retryOcr(docId));
     }
 
     /** 文档详情（分段页头部展示用）。 */

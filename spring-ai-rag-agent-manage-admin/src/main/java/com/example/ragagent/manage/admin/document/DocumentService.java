@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -26,12 +27,18 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.example.ragagent.manage.admin.chunk.SplitParams;
 import com.example.ragagent.manage.admin.chunk.VectorSyncService;
 import com.example.ragagent.manage.admin.common.BizException;
+import com.example.ragagent.manage.admin.common.ContentHash;
 import com.example.ragagent.manage.admin.document.dto.DocView;
 import com.example.ragagent.manage.admin.document.entity.DocumentChunk;
 import com.example.ragagent.manage.admin.document.entity.KbDocument;
 import com.example.ragagent.manage.admin.document.parse.ParseTaskService;
 import com.example.ragagent.manage.admin.knowledge.KnowledgeBaseMapper;
 import com.example.ragagent.manage.admin.knowledge.entity.KnowledgeBase;
+import com.example.ragagent.manage.admin.ocr.OcrDecision;
+import com.example.ragagent.manage.admin.ocr.OcrDecisionService;
+import com.example.ragagent.manage.admin.ocr.OcrEngineVersion;
+import com.example.ragagent.manage.admin.ocr.OcrProperties;
+import com.example.ragagent.manage.admin.ocr.OcrTaskService;
 import com.example.ragagent.manage.admin.storage.StorageService;
 import com.example.ragagent.manage.admin.user.entity.SysUser;
 import com.example.ragagent.manage.admin.user.UserMapper;
@@ -55,7 +62,8 @@ public class DocumentService {
 
     /** 支持格式白名单（功能设计 4.2；老格式 .doc/.pptx 走 Tika 兜底提取）。 */
     private static final Set<String> ALLOWED_EXT =
-            Set.of("pdf", "docx", "doc", "txt", "md", "xlsx", "pptx");
+            Set.of("pdf", "docx", "doc", "txt", "md", "xlsx", "pptx",
+                    "png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp");
 
     private static final long MAX_FILE_SIZE = 50L * 1024 * 1024; // 50MB
     private static final int MAX_FILES_PER_UPLOAD = 10;
@@ -68,11 +76,16 @@ public class DocumentService {
     private final StorageService storageService;
     private final ParseTaskService parseTaskService;
     private final VectorSyncService vectorSyncService;
+    private final OcrDecisionService ocrDecisionService;
+    private final OcrTaskService ocrTaskService;
+    private final OcrProperties ocrProperties;
 
     public DocumentService(DocumentMapper documentMapper, DocumentChunkMapper chunkMapper,
                            KnowledgeBaseMapper kbMapper, UserMapper userMapper, JdbcTemplate jdbc,
                            StorageService storageService, ParseTaskService parseTaskService,
-                           VectorSyncService vectorSyncService) {
+                           VectorSyncService vectorSyncService,
+                           OcrDecisionService ocrDecisionService, OcrTaskService ocrTaskService,
+                           OcrProperties ocrProperties) {
         this.documentMapper = documentMapper;
         this.chunkMapper = chunkMapper;
         this.kbMapper = kbMapper;
@@ -81,6 +94,9 @@ public class DocumentService {
         this.storageService = storageService;
         this.parseTaskService = parseTaskService;
         this.vectorSyncService = vectorSyncService;
+        this.ocrDecisionService = ocrDecisionService;
+        this.ocrTaskService = ocrTaskService;
+        this.ocrProperties = ocrProperties;
     }
 
     // ===== 上传 =====
@@ -101,7 +117,8 @@ public class DocumentService {
      * @param strategy 上传弹窗选定策略（null → 用库默认）
      */
     public List<DocView> upload(Long kbId, List<MultipartFile> files,
-                                String strategy, Integer targetLength, Integer overlap, Integer headingLevel) {
+                                String strategy, Integer targetLength, Integer overlap,
+                                Integer headingLevel, String ocrMode) {
         requireKbExists(kbId);
         if (files == null || files.isEmpty()) {
             throw new BizException(400, "请选择要上传的文件");
@@ -109,14 +126,18 @@ public class DocumentService {
         if (files.size() > MAX_FILES_PER_UPLOAD) {
             throw new BizException(400, "单次最多上传 " + MAX_FILES_PER_UPLOAD + " 个文件");
         }
+        String mode = ocrMode == null || ocrMode.isBlank() ? "auto" : ocrMode.trim().toLowerCase();
+        if (!Set.of("auto", "force", "off").contains(mode)) {
+            throw new BizException(400, "ocrMode 仅支持 auto / force / off");
+        }
+        boolean force = "force".equals(mode);
+        boolean off = "off".equals(mode);
+
         // 策略参数：弹窗未带 → 回落库默认（库默认也经 SplitParams 断言，双保险）
         KnowledgeBase kb = kbMapper.selectById(kbId);
         SplitParams params = resolveParams(kb, strategy, targetLength, overlap, headingLevel);
 
-        // 预检全部文件：任一不合格整批拒绝（"上传前拦截"语义），
-        // 避免先落盘/入库一半再因后续文件非法而产生半成品。
-        // M2-010：放行 0 字节空文件——其语义 = 解析成功 0 分段 → 空态文案
-        // （指引 2.4-8 字面要求此路径，与扫描件 0 分段同源），仅拦截缺失文件引用
+        // 预检全部文件：任一不合格整批拒绝（"上传前拦截"语义）
         for (MultipartFile file : files) {
             if (file == null) {
                 throw new BizException(400, "文件参数无效");
@@ -136,25 +157,50 @@ public class DocumentService {
         for (MultipartFile file : files) {
             String filename = file.getOriginalFilename() == null ? "未命名" : file.getOriginalFilename();
             String ext = extensionOf(filename);
+            byte[] bytes;
+            try {
+                bytes = file.getBytes();
+            } catch (IOException e) {
+                throw new BizException(500, "读取文件失败：" + filename);
+            }
+            // S39：原始字节 SHA-256 + 同库去重（NULL 老文档不参与）
+            String hash = ContentHash.sha256(bytes);
+            List<Long> duplicates = jdbc.query(
+                    "SELECT id FROM document WHERE kb_id=? AND content_hash IS NOT NULL "
+                            + "AND content_hash=? AND status IN ('PARSING','SUCCESS') LIMIT 1",
+                    (rs, rowNum) -> rs.getLong(1), kbId, hash);
+            if (!duplicates.isEmpty()) {
+                throw new BizException(409, "该文件已存在（文档 ID " + duplicates.get(0) + "）：" + filename);
+            }
+
+            long newDocId = IdWorker.getId();
+            OcrDecision decision = ocrDecisionService.decide(ext, bytes, mode);
+            log.info("OCR 决策 docId={} file={} ext={} mode={} needOcr={} pages={} reason={}",
+                    newDocId, filename, ext, mode, decision.needOcr(), decision.pages(),
+                    decision.reason());
+            if (decision.needOcr() && off) {
+                throw new BizException(400, "未检测到可提取文本（扫描件/图片）；已关闭 OCR，"
+                        + "请改用自动或强制识别：" + filename);
+            }
+            if (decision.needOcr() && !ocrProperties.isEnabled()) {
+                throw new BizException(400, "OCR 未启用，暂不支持扫描件/图片上传：" + filename);
+            }
 
             KbDocument doc = new KbDocument();
-            // M2-002 修复：预生成雪花 id（ASSIGN_ID 仅在 id 为空时赋值，预置不被覆盖），
-            // 先存文件拿到 objectKey，再单次 INSERT——stored_path 列 NOT NULL 无默认值，
-            // 原"先插后更"的首插缺该列直接触发 DataIntegrityViolationException 500
-            doc.setId(IdWorker.getId());
+            doc.setId(newDocId);
             doc.setKbId(kbId);
             doc.setFilename(filename);
             doc.setExt(ext);
             doc.setSizeBytes(file.getSize());
             doc.setStatus(ParseStatus.PARSING.name());
+            doc.setContentHash(hash);
             doc.setSplitStrategy(params0orName(strategy, kb));
             doc.setSplitTargetLength(params.targetLength());
             doc.setSplitOverlap(params.overlap());
             doc.setSplitHeadingLevel(params.headingLevel());
             doc.setUploadedBy(uid);
 
-            // 先存储后落库：存储失败不产生任何库记录（比原方案少一次清理写）
-            try (InputStream in = file.getInputStream()) {
+            try (InputStream in = new ByteArrayInputStream(bytes)) {
                 doc.setStoredPath(storageService.store(
                         String.valueOf(kbId), String.valueOf(doc.getId()), filename, in, file.getSize()));
             } catch (IOException e) {
@@ -163,19 +209,61 @@ public class DocumentService {
             try {
                 documentMapper.insert(doc);
             } catch (DataAccessException e) {
-                // 存储成功但入库失败：清理孤儿对象，避免存储泄漏（记录与文件同生共死）
-                try {
-                    storageService.delete(doc.getStoredPath());
-                } catch (IOException ignored) {
-                    // 清理失败仅遗留孤儿文件，不阻断错误上抛
-                }
+                deleteStoredQuietly(doc.getStoredPath());
                 log.error("文档记录入库失败 filename={}", filename, e);
                 throw new BizException(500, "文档记录保存失败：" + filename);
             }
-            parseTaskService.submit(doc.getId()); // @Async：立即返回，前端轮询状态
+
+            if (decision.needOcr()) {
+                try {
+                    boolean queued = ocrTaskService.enqueue(doc.getId(), force);
+                    if (!queued) {
+                        rollbackUpload(doc, "OCR 任务入队失败");
+                        throw new BizException(500, "OCR 任务入队失败：" + filename);
+                    }
+                    doc.setOcrStatus("PENDING");
+                    doc.setOcrEngine(OcrEngineVersion.CURRENT);
+                } catch (org.springframework.core.task.TaskRejectedException e) {
+                    // 队列满：删行 + 删对象，同批已完成文件不回收
+                    rollbackUpload(doc, "OCR 队列已满");
+                    throw new BizException(429, "识别队列已满，请稍后重试：" + filename);
+                }
+            } else {
+                parseTaskService.submit(doc.getId());
+            }
             created.add(DocView.from(doc, 0, currentUsername()));
         }
         return created;
+    }
+
+    /** 429/入队失败：删除刚插入的行与已存对象；删除对象失败只留孤儿文件，不留半截行。 */
+    private void rollbackUpload(KbDocument doc, String reason) {
+        try {
+            documentMapper.deleteById(doc.getId());
+        } catch (Exception e) {
+            // 删行失败兜底：明确置 FAILED，绝不留一条永不前进的 PARSING 半截行
+            log.warn("上传回滚删除 document 行失败 docId={} reason={}", doc.getId(), e.getMessage());
+            try {
+                jdbc.update("UPDATE document SET status='FAILED', ocr_status='FAILED', "
+                        + "ocr_fail_reason=?, fail_reason=?, updated_at=NOW() WHERE id=?",
+                        reason, reason, doc.getId());
+            } catch (Exception updateError) {
+                log.error("上传回滚兜底置 FAILED 失败 docId={} reason={}",
+                        doc.getId(), updateError.getMessage());
+            }
+        }
+        deleteStoredQuietly(doc.getStoredPath());
+    }
+
+    private void deleteStoredQuietly(String storedPath) {
+        if (storedPath == null) {
+            return;
+        }
+        try {
+            storageService.delete(storedPath);
+        } catch (IOException ignored) {
+            log.warn("上传回滚清理存储对象失败 path={}（遗留孤儿文件）", storedPath);
+        }
     }
 
     // ===== 列表 =====
@@ -222,6 +310,29 @@ public class DocumentService {
         doc.setFailReason(null);
         documentMapper.updateById(doc);
         parseTaskService.submit(docId);
+        return detail(docId);
+    }
+
+    // ===== OCR 手动重识别 =====
+
+    /** force 重识别：同引擎也允许真重跑；SUCCESS/FAILED 均可（P1.2-S39）。 */
+    public DocView retryOcr(Long docId) {
+        KbDocument doc = requireDoc(docId);
+        if (!ocrProperties.isEnabled()) {
+            throw new BizException(400, "OCR 未启用");
+        }
+        boolean ocrCapable = OcrDecisionService.isImage(doc.getExt())
+                || "pdf".equalsIgnoreCase(doc.getExt()) || doc.getOcrStatus() != null;
+        if (!ocrCapable) {
+            throw new BizException(400, "该文档类型不支持 OCR：" + doc.getExt());
+        }
+        try {
+            ocrTaskService.retry(docId);
+        } catch (org.springframework.core.task.TaskRejectedException e) {
+            throw new BizException(429, "识别队列已满，请稍后重试");
+        } catch (IllegalStateException e) {
+            throw new BizException(409, e.getMessage());
+        }
         return detail(docId);
     }
 

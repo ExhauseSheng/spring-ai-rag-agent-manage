@@ -37,11 +37,11 @@ _model = None
 _model_error = None
 _loaded = False
 _device = "cuda"
-_actual_device = "cuda"
+_actual_device = "unknown"
 _device_checked = False
 _cudnn_dir = None
 
-MAX_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
 
 def nvidia_free_mib():
@@ -288,6 +288,10 @@ def main():
     args = ap.parse_args()
     _device = args.device
     _cudnn_dir = args.cudnn_dir
+    if _device == "cpu":
+        # CPU 是负向路径：第一个 /health 就报 cpu，进程管理器立即 kill
+        _actual_device = "cpu"
+        _device_checked = True
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"[ocr] listening on :{args.port} device={_device} (model loading in background)", flush=True)

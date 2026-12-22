@@ -114,25 +114,9 @@ public class ParseTaskService {
                     parsed = structureParser.parse(doc.getExt(), in);
                 }
             }
-            // ③ 策略切分（文档记住自己的策略与参数——重解析沿用，改库默认不影响）
-            SplitStrategyType type = SplitStrategyType.from(doc.getSplitStrategy());
-            SplitParams params = SplitParams.of(
-                    doc.getSplitTargetLength() == null ? 500 : doc.getSplitTargetLength(),
-                    doc.getSplitOverlap() == null ? 50 : doc.getSplitOverlap(),
-                    doc.getSplitHeadingLevel() == null ? 2 : doc.getSplitHeadingLevel());
-            List<SplitChunk> chunks = strategyFactory.split(type, parsed, params);
-            // ④ 事务内替换旧分段 + 状态落 SUCCESS（重新解析旧分段被完全替换，无残留）。
-            // 用 TransactionTemplate 而非 @Transactional：同类自调用不走代理，注解会静默失效
-            // 分段写入串行化，消除并发 INSERT/DELETE 的 gap-lock 死锁（M2-004）
-            synchronized (chunkWriteLock) {
-                txTemplate.executeWithoutResult(status -> replaceChunksAndComplete(docId, parsed, chunks));
-            }
-            // ⑤ (M3) 分段向量化：事务提交后写 Milvus——放在锁外（Ollama 网络耗时
-            // 不占用分段写入串行锁）。失败仅记日志、分段保持 embedded=0，
-            // 由启动补刷自愈；绝不回抛（否则顶层 catch 会把已 SUCCESS 的文档误置 FAILED）
-            vectorSyncService.syncAfterParse(doc.getKbId(), docId);
-            log.info("解析完成 docId={} strategy={} chunks={} costMs={}",
-                    docId, type, chunks.size(), System.currentTimeMillis() - begin);
+            indexInternal(docId, doc, parsed, null, null);
+            log.info("解析完成 docId={} strategy={} costMs={}",
+                    docId, doc.getSplitStrategy(), System.currentTimeMillis() - begin);
         } catch (Exception e) {
             log.warn("解析失败 docId={} reason={}", docId, e.getMessage());
             markFailed(docId, truncate(e.getMessage()));
@@ -140,17 +124,61 @@ public class ParseTaskService {
     }
 
     /**
+     * OCR 管线复用入口（S39）：把已合并的 {@link ParsedDocument} 走同一套切分/替换/向量化。
+     *
+     * <p>终态在同一个事务 UPDATE 里同时写 {@code status=SUCCESS} 与 {@code ocr_status=SUCCESS/PARTIAL}，
+     * 杜绝“SUCCESS + RUNNING”被外部看到。异常向上抛，由 OCR 任务落 {@code INDEX_FAILED}。</p>
+     */
+    public void indexParsed(Long docId, ParsedDocument parsed, String ocrStatus,
+                            String ocrFailReason) throws Exception {
+        KbDocument doc = documentMapper.selectById(docId);
+        if (doc == null) {
+            throw new IllegalStateException("文档不存在 docId=" + docId);
+        }
+        indexInternal(docId, doc, parsed, ocrStatus, ocrFailReason);
+    }
+
+    private void indexInternal(Long docId, KbDocument doc, ParsedDocument parsed,
+                               String ocrStatus, String ocrFailReason) {
+        // ③ 策略切分（文档记住自己的策略与参数——重解析沿用，改库默认不影响）
+        SplitStrategyType type = SplitStrategyType.from(doc.getSplitStrategy());
+        SplitParams params = SplitParams.of(
+                doc.getSplitTargetLength() == null ? 500 : doc.getSplitTargetLength(),
+                doc.getSplitOverlap() == null ? 50 : doc.getSplitOverlap(),
+                doc.getSplitHeadingLevel() == null ? 2 : doc.getSplitHeadingLevel());
+        List<SplitChunk> chunks = strategyFactory.split(type, parsed, params);
+        // ④ 事务内替换旧分段 + 状态落 SUCCESS（重新解析旧分段被完全替换，无残留）。
+        // 用 TransactionTemplate 而非 @Transactional：同类自调用不走代理，注解会静默失效
+        // 分段写入串行化，消除并发 INSERT/DELETE 的 gap-lock 死锁（M2-004）
+        synchronized (chunkWriteLock) {
+            txTemplate.executeWithoutResult(status ->
+                    replaceChunksAndComplete(docId, parsed, chunks, ocrStatus, ocrFailReason));
+        }
+        // ⑤ (M3) 分段向量化：事务提交后写 Milvus——放在锁外（Ollama 网络耗时
+        // 不占用分段写入串行锁）。失败仅记日志、分段保持 embedded=0，
+        // 由启动补刷自愈；绝不回抛（否则顶层 catch 会把已 SUCCESS 的文档误置 FAILED）
+        vectorSyncService.syncAfterParse(doc.getKbId(), docId);
+        log.info("解析完成 docId={} strategy={} chunks={}", docId, type, chunks.size());
+    }
+
+    /**
      * 替换分段并置 SUCCESS（须在 txTemplate 事务内调用）。
      * "删旧 + 插新 + 改状态"原子——中途失败回滚后仍保持原状态与原分段（不出现半替换）。
      */
-    private void replaceChunksAndComplete(Long docId, ParsedDocument parsed, List<SplitChunk> chunks) {
+    private void replaceChunksAndComplete(Long docId, ParsedDocument parsed, List<SplitChunk> chunks,
+                                          String ocrStatus, String ocrFailReason) {
         // 守卫：仅 PARSING 状态可完成（防重复任务并发覆盖）
-        int updated = documentMapper.update(null,
-                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<KbDocument>()
-                        .eq(KbDocument::getId, docId)
-                        .eq(KbDocument::getStatus, ParseStatus.PARSING.name())
-                        .set(KbDocument::getStatus, ParseStatus.SUCCESS.name())
-                        .set(KbDocument::getFailReason, null));
+        var wrapper = new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<KbDocument>()
+                .eq(KbDocument::getId, docId)
+                .eq(KbDocument::getStatus, ParseStatus.PARSING.name())
+                .set(KbDocument::getStatus, ParseStatus.SUCCESS.name())
+                .set(KbDocument::getFailReason, null);
+        if (ocrStatus != null) {
+            // S39：终态同一条 UPDATE 写 document.status 与 ocr_status，杜绝 SUCCESS+RUNNING
+            wrapper.set(KbDocument::getOcrStatus, ocrStatus)
+                    .set(KbDocument::getOcrFailReason, ocrFailReason);
+        }
+        int updated = documentMapper.update(null, wrapper);
         if (updated == 0) {
             log.warn("解析完成被丢弃（状态已非解析中）docId={}", docId);
             return;

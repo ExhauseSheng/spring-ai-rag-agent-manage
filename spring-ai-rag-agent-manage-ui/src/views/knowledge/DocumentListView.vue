@@ -274,8 +274,43 @@ const STATUS_MAP: Record<DocView['status'], { label: string; type: 'warning' | '
   FAILED: { label: '解析失败', type: 'danger' },
 }
 
-function statusInfo(s: DocView['status']) {
-  return STATUS_MAP[s]
+interface RowStatusInfo {
+  label: string
+  type: 'warning' | 'success' | 'danger'
+  tooltip: string | null
+  detail: string | null
+}
+
+/** 列表必须直接显示 OCR 的 PENDING/RUNNING/PARTIAL，不能只显示“解析成功”。 */
+function statusInfo(row: DocView): RowStatusInfo {
+  const done = row.ocrPagesDone ?? 0
+  const total = row.ocrPagesTotal ?? 0
+  if (row.ocrStatus === 'PARTIAL') {
+    return {
+      label: `部分成功 (${done}/${total} 页)`,
+      type: 'warning',
+      tooltip: row.ocrFailReason || '部分页面识别失败',
+      detail: row.ocrFailReason,
+    }
+  }
+  if (row.ocrStatus === 'RUNNING') {
+    return { label: `识别中 ${done}/${total} 页`, type: 'warning', tooltip: null, detail: null }
+  }
+  if (row.ocrStatus === 'PENDING') {
+    return {
+      label: '等待 OCR',
+      type: 'warning',
+      tooltip: row.ocrFailReason || '排队或等待显卡空闲',
+      detail: null,
+    }
+  }
+  const base = STATUS_MAP[row.status]
+  return {
+    label: base.label,
+    type: base.type,
+    tooltip: row.status === 'FAILED' ? row.failReason : null,
+    detail: row.status === 'FAILED' ? row.failReason : null,
+  }
 }
 
 onMounted(async () => {
@@ -316,14 +351,14 @@ onUnmounted(stopPolling)
         <el-table-column label="状态" width="160" align="center">
           <template #default="{ row }">
             <el-tooltip
-              :disabled="row.status !== 'FAILED' || !row.failReason"
-              :content="row.failReason || ''"
+              :disabled="!statusInfo(row).tooltip"
+              :content="statusInfo(row).tooltip || ''"
               placement="top"
             >
-              <el-tag :type="statusInfo(row.status).type">{{ statusInfo(row.status).label }}</el-tag>
+              <el-tag :type="statusInfo(row).type">{{ statusInfo(row).label }}</el-tag>
             </el-tooltip>
-            <div v-if="row.status === 'FAILED' && row.failReason" class="fail-reason">
-              {{ row.failReason }}
+            <div v-if="statusInfo(row).detail" class="fail-reason">
+              {{ statusInfo(row).detail }}
             </div>
           </template>
         </el-table-column>

@@ -98,7 +98,9 @@ public class OcrSidecarLauncher {
                 }
                 // A5：每次 /health 都校验实际设备（侧车可能在 import paddle 后才得知真实 device；
                 // 一旦发现 Paddle 回退 CPU 立即 kill，绝不等 model_loaded=true）。
-                if (!"cuda".equalsIgnoreCase(dev) || !cuda) {
+                // device=unknown 表示侧车已起但 Paddle 还没 import 完（首个 /health 的初值），
+                // 允许等待；一旦实际设备非 cuda 或 cuda_available=false，立即 kill。
+                if (!cuda || (!"cuda".equalsIgnoreCase(dev) && !"unknown".equalsIgnoreCase(dev))) {
                     stopProcess();
                     log.warn("OCR 侧车设备校验失败 device={} cudaAvailable={}（不退回 CPU）",
                             dev, cuda);

@@ -8,6 +8,9 @@ import { clearToken, getToken, request } from '@/api/http'
 /** 解析状态机状态（后端 ParseStatus 枚举名） */
 export type DocStatus = 'PARSING' | 'SUCCESS' | 'FAILED'
 
+/** OCR 状态（后端 ocr_status；null=无需 OCR） */
+export type OcrStatus = 'PENDING' | 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'FAILED'
+
 /** 分段策略类型（后端 SplitStrategyType 枚举名） */
 export type SplitStrategy = 'RECURSIVE_SEPARATOR' | 'FIXED_LENGTH' | 'PARAGRAPH' | 'HEADING'
 
@@ -18,6 +21,11 @@ export interface DocView {
   sizeBytes: number
   status: DocStatus
   failReason: string | null
+  ocrStatus: OcrStatus | null
+  ocrPagesDone: number | null
+  ocrPagesTotal: number | null
+  ocrEngine: string | null
+  ocrFailReason: string | null
   chunkCount: number
   splitStrategy: SplitStrategy
   splitTargetLength: number

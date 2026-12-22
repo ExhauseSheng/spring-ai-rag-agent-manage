@@ -52,7 +52,25 @@ public class AsyncConfig {
     }
 
     /**
-     * qa_trace 专用线程池（P1.1-S15 F1）：<b>单线程</b> + 队列 500 + AbortPolicy。
+     * OCR 专用线程池（P1.2-S39）：单 worker + 队列 32 + AbortPolicy。
+     *
+     * <p>单 worker 天然保证 OCR 侧车串行/独占；队列满直接抛 {@code TaskRejectedException}，
+     * 上传层据此回滚 document 行与已存对象并返回 429（绝不 CallerRuns 把 OCR 压回 HTTP 线程）。</p>
+     */
+    @Bean("ocrExecutor")
+    public ThreadPoolTaskExecutor ocrExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(32);
+        executor.setThreadNamePrefix("ocr-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.initialize();
+        return executor;
+    }
+
+    /**
+     * qa_trace 专用线程池（P1.1-S15  F1）：<b>单线程</b> + 队列 500 + AbortPolicy。
      *
      * <p>为什么要单线程：{@code record()} 的 insert 与问答收尾的 {@code attachUsage()} update
      * 必须<b>同队列 FIFO</b> 执行——原先共用 core=2 的 parseExecutor，update 可能在 insert
