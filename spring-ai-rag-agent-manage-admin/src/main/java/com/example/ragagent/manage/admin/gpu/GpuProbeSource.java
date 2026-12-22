@@ -14,4 +14,14 @@ public interface GpuProbeSource {
 
     /** 异步刷新（受 probe-cache-ms 节流、去重）；绝不阻塞调用方。 */
     void refreshAsync();
+
+    /**
+     * 同步刷新并返回新快照（仅供后台 worker / 单测；请求路径禁止调用）。
+     *
+     * <p>S39：驱逐 embedding 后必须立刻重探 free 再判，不能吃 30s 旧缓存。
+     * 默认实现返回当前快照，兼容既有测试桩。</p>
+     */
+    default GpuSnapshot refreshNow() {
+        return snapshot();
+    }
 }

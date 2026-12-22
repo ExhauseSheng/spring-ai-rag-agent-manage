@@ -136,6 +136,11 @@ public class GpuProbe implements GpuProbeSource {
         }
     }
 
+    @Override
+    public GpuSnapshot refreshNow() {
+        return probeNow();
+    }
+
     /** 同步探测一次（仅供后台线程/单测）；请求路径禁止调用。 */
     GpuSnapshot probeNow() {
         long now = clock.getAsLong();

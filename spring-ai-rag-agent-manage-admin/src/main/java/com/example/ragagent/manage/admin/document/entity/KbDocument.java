@@ -24,6 +24,15 @@ public class KbDocument {
     /** {@link com.example.ragagent.manage.admin.document.ParseStatus} 枚举名 */
     private String status;
     private String failReason;
+    /** 原始文件字节 SHA-256（V14；存量 NULL，仅新上传写入）。 */
+    private String contentHash;
+    /** OCR 状态（V14）：PENDING/RUNNING/SUCCESS/PARTIAL/FAILED；NULL = 无需 OCR。 */
+    private String ocrStatus;
+    private Integer ocrPagesTotal;
+    private Integer ocrPagesDone;
+    /** OCR 引擎版本常量（代码常量，不查库/不查文件）。 */
+    private String ocrEngine;
+    private String ocrFailReason;
     private String splitStrategy;
     private Integer splitTargetLength;
     private Integer splitOverlap;
@@ -48,6 +57,18 @@ public class KbDocument {
     public void setStatus(String status) { this.status = status; }
     public String getFailReason() { return failReason; }
     public void setFailReason(String failReason) { this.failReason = failReason; }
+    public String getContentHash() { return contentHash; }
+    public void setContentHash(String contentHash) { this.contentHash = contentHash; }
+    public String getOcrStatus() { return ocrStatus; }
+    public void setOcrStatus(String ocrStatus) { this.ocrStatus = ocrStatus; }
+    public Integer getOcrPagesTotal() { return ocrPagesTotal; }
+    public void setOcrPagesTotal(Integer ocrPagesTotal) { this.ocrPagesTotal = ocrPagesTotal; }
+    public Integer getOcrPagesDone() { return ocrPagesDone; }
+    public void setOcrPagesDone(Integer ocrPagesDone) { this.ocrPagesDone = ocrPagesDone; }
+    public String getOcrEngine() { return ocrEngine; }
+    public void setOcrEngine(String ocrEngine) { this.ocrEngine = ocrEngine; }
+    public String getOcrFailReason() { return ocrFailReason; }
+    public void setOcrFailReason(String ocrFailReason) { this.ocrFailReason = ocrFailReason; }
     public String getSplitStrategy() { return splitStrategy; }
     public void setSplitStrategy(String splitStrategy) { this.splitStrategy = splitStrategy; }
     public Integer getSplitTargetLength() { return splitTargetLength; }

@@ -154,6 +154,30 @@ app:
     # 请求路径每次仍读内存快照（微秒级）；抽样只决定是否补限流 WARN + requestRefresh()，
     # 真探测由 GpuProbe 30s 后台线程兜底（受 probe-cache-ms 去重，实际 ≤2 次/分钟）。
     watchdog-sample-every: 20
+  # P1.2-S39/S40 OCR 接入（默认关闭：开启前必须先准备 tools/ocr/serve_ocr.py 与 Paddle GPU venv）。
+  # 启用时 app.ocr.evict-embedding 必须为 true（否则启动直接失败，不能静默永不生效）。
+  # 显存口径：准入 requiredMib=3214（used 侧取大）+ 300 经验余量 = 3514；
+  # embedding 归还轮询用 3400（3108 + 约 9.4%）——两者用途不同，禁止“统一”。
+  ocr:
+    enabled: ${OCR_ENABLED:false}
+    endpoint: http://127.0.0.1:8020
+    port: 8020
+    python-path: ${OCR_PYTHON_PATH:}
+    script-path: tools/ocr/serve_ocr.py
+    required-mib: 3214
+    margin-mib: 300
+    evict-embedding: true
+    idle-ms: 15000
+    starvation-ms: 600000
+    lease-max-ms: 10000
+    lease-max-pages: 12
+    pending-timeout-ms: 300000
+    page-retries: 3
+    page-timeout-ms: 30000
+    health-timeout-ms: 2000
+    startup-timeout-ms: 30000
+    embedding-floor-mib: 3400
+    free-restore-timeout-ms: 5000
   # M4 对话模型开关（与 spring.ai.model.chat 共用 LLM_PROVIDER 环境变量；
   # ChatModelConfig 的 @Primary Bean 读此项做二选一与启动校验）
   llm:

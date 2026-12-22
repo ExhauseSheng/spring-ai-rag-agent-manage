@@ -30,7 +30,8 @@ public class GpuProperties {
 
     /**
      * <b>装载前</b>准入阈值（MiB）：模型尚未常驻时要求的最小空闲显存。
-     * 3400 = 实测 rerank 3108 + 约 9.4% 余量；embedding 常驻后仅剩 1750，必然被拒。
+     * 3400 = 装载前 rerank 需求 3108 + 约 9.4% 余量；embedding 常驻时整卡 used 约 3108
+     * （增量实测 ~1278，见 docs/s41-baseline.md 与 S39 三采样），故在线 rerank 必然被拒。
      *
      * <p>模型装载后<b>不再使用该值</b>（否则装载后 free 恒低于它，会永久拒绝），
      * 改用 {@link #postLoadMinFreeVramMib}。</p>

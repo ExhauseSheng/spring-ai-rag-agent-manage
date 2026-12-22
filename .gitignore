@@ -18,6 +18,8 @@ dist/
 
 # M2 本地文件存储运行时目录（LocalDiskStorageService baseDir，禁止入库）
 spring-ai-rag-agent-manage-admin/data/
+# 根目录 data/ 同上（用户上传文件，一次 git add . 就会入库，禁止）
+/data/
 
 # Python 缓存（tools/eval 脚本运行产物，禁止入库）
 __pycache__/

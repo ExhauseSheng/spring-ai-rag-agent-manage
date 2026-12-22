@@ -15,6 +15,11 @@ public record DocView(
         Long sizeBytes,
         String status,
         String failReason,
+        String ocrStatus,
+        Integer ocrPagesDone,
+        Integer ocrPagesTotal,
+        String ocrEngine,
+        String ocrFailReason,
         int chunkCount,
         String splitStrategy,
         int splitTargetLength,
@@ -26,7 +31,9 @@ public record DocView(
     public static DocView from(KbDocument d, int chunkCount, String uploadedByName) {
         return new DocView(
                 d.getId(), d.getFilename(), d.getExt(), d.getSizeBytes(),
-                d.getStatus(), d.getFailReason(), chunkCount,
+                d.getStatus(), d.getFailReason(),
+                d.getOcrStatus(), d.getOcrPagesDone(), d.getOcrPagesTotal(),
+                d.getOcrEngine(), d.getOcrFailReason(), chunkCount,
                 d.getSplitStrategy(),
                 d.getSplitTargetLength() == null ? 500 : d.getSplitTargetLength(),
                 d.getSplitOverlap() == null ? 50 : d.getSplitOverlap(),
