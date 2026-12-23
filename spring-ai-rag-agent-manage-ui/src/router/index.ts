@@ -87,6 +87,13 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/report/FeedbackListView.vue'),
         meta: { title: '反馈列表', requiresAdmin: true },
       },
+      {
+        // A1：用量与成本报表（ADMIN；按天/按库/按用户聚合 qa_usage）
+        path: 'admin/usage',
+        name: 'usage-report',
+        component: () => import('@/views/report/UsageReportView.vue'),
+        meta: { title: '用量与成本', requiresAdmin: true },
+      },
     ],
   },
   {
