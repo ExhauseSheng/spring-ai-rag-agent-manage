@@ -66,7 +66,11 @@ public class QaConfigService {
     }
 
     /** 生效参数快照（召回测试/问答共用；无配置行回落内置默认）。 */
-    public record Effective(int topN, double threshold) {
+    public record Effective(int topN, double threshold, KbQaConfig row) {
+        /** 兼容构造（旧调用/测试）：无 row，调用方不得依赖 KB 级策略。 */
+        public Effective(int topN, double threshold) {
+            this(topN, threshold, null);
+        }
     }
 
     /**
@@ -88,13 +92,16 @@ public class QaConfigService {
     /**
      * 召回/问答取生效参数（<b>不做权限校验</b>——调用方已校验，避免重复查授权表）。
      * 保存即生效：每次直查库，无缓存。
+     *
+     * <p>S44：一次主键查询同时返回 topN/threshold 与原始 row，供 RecallService
+     * 用 row 解析检索策略，不再 effective()+resolve() 两次 select；kbId=null 与旧语义一致（row=null）。</p>
      */
     public Effective effective(Long kbId) {
-        KbQaConfig row = configMapper.selectById(kbId);
+        KbQaConfig row = kbId == null ? null : configMapper.selectById(kbId);
         if (row == null) {
-            return new Effective(DEFAULT_TOP_N, DEFAULT_THRESHOLD);
+            return new Effective(DEFAULT_TOP_N, DEFAULT_THRESHOLD, null);
         }
-        return new Effective(row.getTopN(), row.getSimilarityThreshold().doubleValue());
+        return new Effective(row.getTopN(), row.getSimilarityThreshold().doubleValue(), row);
     }
 
     /** 问答编排用全量生效快照（无配置行回落默认；拒答开关恒定 true——P0 强制开）。 */

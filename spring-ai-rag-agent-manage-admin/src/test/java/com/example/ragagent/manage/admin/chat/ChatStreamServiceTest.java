@@ -445,12 +445,95 @@ class ChatStreamServiceTest {
 
         sink.cancel();
         assertThat(cancelled.get()).as("取消时应 dispose 上游订阅并触发 doOnCancel").isTrue();
+        ArgumentCaptor<QaUsageService.UsageSnapshot> snapCaptor =
+                ArgumentCaptor.forClass(QaUsageService.UsageSnapshot.class);
         ArgumentCaptor<Boolean> partial = ArgumentCaptor.forClass(Boolean.class);
-        verify(qaUsageService, times(1)).recordWithId(eq(KB_ID), eq(SESSION), eq(UID), any(),
-                anyLong(), partial.capture(), any(LocalDateTime.class));
+        verify(qaUsageService, times(1)).recordWithId(eq(KB_ID), eq(SESSION), eq(UID),
+                snapCaptor.capture(), anyLong(), partial.capture(), any(LocalDateTime.class));
         assertThat(partial.getValue()).isTrue();
-        // 取消后不再发 done
+        // 已上报的非零 completion 必须原样落库，不能被估算顶掉
+        assertThat(snapCaptor.getValue().completionTokens()).isEqualTo(50);
+        assertThat(snapCaptor.getValue().totalTokens()).isEqualTo(1050);
+        // S44：取消落“已停止”半条消息，且只 append 一次
+        ArgumentCaptor<org.springframework.ai.chat.messages.Message> msg =
+                ArgumentCaptor.forClass(org.springframework.ai.chat.messages.Message.class);
+        verify(sessionService, times(1)).appendMessage(eq(SESSION), msg.capture());
+        assertThat(String.valueOf(msg.getValue())).contains("部分").contains("已停止");
+        // 取消后不再发 done（客户端 abort 连接已断，物理不可写）
         assertThat(sink.events).doesNotContain("done");
+    }
+
+    @Test
+    void cancelWithZeroUsageSnapshotEstimatesPartialTokens() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        when(qaUsageService.extract(any())).thenReturn(
+                new QaUsageService.UsageSnapshot(0, 0, 0, 0, 0, null));
+        when(qaUsageService.recordWithId(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(0, 0, new BigDecimal("0.00000000"), "OFFPEAK"), 4L));
+        Flux<ChatClientResponse> infinite = Flux.just(response("部分回答", 0, 0, 0L))
+                .concatWith(Flux.never());
+        doReturn(infinite).when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "制度问题", sink);
+        sink.cancel();
+
+        ArgumentCaptor<QaUsageService.UsageSnapshot> snapCaptor =
+                ArgumentCaptor.forClass(QaUsageService.UsageSnapshot.class);
+        ArgumentCaptor<Boolean> partial = ArgumentCaptor.forClass(Boolean.class);
+        verify(qaUsageService, times(1)).recordWithId(eq(KB_ID), eq(SESSION), eq(UID),
+                snapCaptor.capture(), anyLong(), partial.capture(), any(LocalDateTime.class));
+        assertThat(partial.getValue()).isTrue();
+        // 前置证据：确实收到过正文（否则 estimateTokens 对空串也返回 1，会假绿）
+        assertThat(sink.events).contains("delta");
+        // "部分回答" 4 字 → ceil(4/1.5)=3
+        assertThat(snapCaptor.getValue().completionTokens()).isEqualTo(3);
+        assertThat(snapCaptor.getValue().totalTokens())
+                .isEqualTo(snapCaptor.getValue().promptTokens() + snapCaptor.getValue().completionTokens());
+    }
+
+    @Test
+    void cancelInUndecidedModePersistsOnlyStoppedMarker() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        when(qaUsageService.extract(any())).thenReturn(null);
+        String partialToken = RefusalSignal.TOKEN.substring(0, 6);
+        Flux<ChatClientResponse> infinite = Flux.just(response(partialToken, 0, 0, 0L))
+                .concatWith(Flux.never());
+        doReturn(infinite).when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "制度问题", sink);
+        sink.cancel();
+
+        ArgumentCaptor<org.springframework.ai.chat.messages.Message> msg =
+                ArgumentCaptor.forClass(org.springframework.ai.chat.messages.Message.class);
+        verify(sessionService, times(1)).appendMessage(eq(SESSION), msg.capture());
+        String persisted = String.valueOf(msg.getValue());
+        assertThat(persisted).contains("已停止").doesNotContain(partialToken);
+    }
+
+    @Test
+    void normalCompletionDoesNotAppendStoppedMessage() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        stubRecall(List.of(hit(1, 11L, "制度.pdf", 3, "第一段原文")));
+        when(qaUsageService.extract(any())).thenReturn(
+                new QaUsageService.UsageSnapshot(1000, 10, 1010, 0, 0, "deepseek-flash"));
+        when(qaUsageService.recordWithId(anyLong(), anyString(), anyLong(), any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(0, 1000, new BigDecimal("0.00005000"), "OFFPEAK"), 3L));
+        doReturn(Flux.just(response("正常回答", 1000, 10, 0L)))
+                .when(service).callModelStream(eq(SESSION), anyString(), anyString());
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "制度问题", sink);
+
+        assertThat(sink.completed).isTrue();
+        ArgumentCaptor<org.springframework.ai.chat.messages.Message> msg =
+                ArgumentCaptor.forClass(org.springframework.ai.chat.messages.Message.class);
+        verify(sessionService, never()).appendMessage(eq(SESSION), msg.capture());
     }
 
     @Test

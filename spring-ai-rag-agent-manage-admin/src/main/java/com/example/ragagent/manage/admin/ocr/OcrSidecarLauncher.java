@@ -79,6 +79,14 @@ public class OcrSidecarLauncher {
             return LaunchResult.failed("OCR 侧车启动失败：" + e.getMessage());
         }
         current.set(process);
+        // v2：startEpochMillis 用真实 startInstant（不能用 currentTimeMillis，否则校验自卡）
+        long startEpoch = process.toHandle().info().startInstant()
+                .map(java.time.Instant::toEpochMilli).orElse(-1L);
+        if (startEpoch > 0) {
+            OcrPidFile.write(props.getPort(), process.pid(), startEpoch, props.getScriptPath());
+        } else {
+            log.warn("OCR 侧车 startInstant 不可读，未写 PID 文件（孤儿将只能人工清理）");
+        }
         long deadline = System.currentTimeMillis() + props.getStartupTimeoutMs();
         String lastLoadError = null;
         while (System.currentTimeMillis() < deadline) {
@@ -140,6 +148,8 @@ public class OcrSidecarLauncher {
                 Thread.currentThread().interrupt();
             }
         }
+        // 正常释放路径也删 PID 文件（@PreDestroy 走 stopProcess 同样会删）
+        OcrPidFile.delete(props.getPort());
         long deadline = System.currentTimeMillis() + props.getFreeRestoreTimeoutMs();
         while (System.currentTimeMillis() < deadline) {
             Integer free = hostVramProbe.freeMib();
@@ -206,6 +216,7 @@ public class OcrSidecarLauncher {
         if (process != null && process.isAlive()) {
             process.destroyForcibly();
         }
+        OcrPidFile.delete(props.getPort());
     }
 
     private static String truncate(String s) {

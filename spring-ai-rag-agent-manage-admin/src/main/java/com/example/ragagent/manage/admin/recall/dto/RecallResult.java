@@ -11,9 +11,22 @@ import java.util.List;
  * @param effectiveQuery 实际用于检索的 query（P1.1 G3 新增；改写关闭/失败/短路时等于原问题）
  * @param traceId  本次检索的 qa_trace id（P1.1 G11a 新增；问答路径用它回填 usage_id，可能为 null）
  * @param tailTruncated rerank 硬上限截断的尾部候选数（P1.2-S37；0 = 全池参与打分）
+ * @param rerankedCount 实际打分候选数（rerank 未生效=0）
+ * @param rerankApplied rerank 是否真正生效
+ * @param retrievalMode **实际执行路径**（与 qa_retrieval_trace.retrieval_mode 同表达式）：
+ *                      HYBRID / VECTOR；不是配置值
+ * @param modeDegraded 配置为 hybrid 但因 v2 未就绪/失败降级为纯向量（仅此时 true）
  */
 public record RecallResult(int topN, double threshold, List<Hit> hits, String effectiveQuery,
-                           Long traceId, int tailTruncated) {
+                           Long traceId, int tailTruncated,
+                           int rerankedCount, boolean rerankApplied, String retrievalMode,
+                           boolean modeDegraded) {
+
+    /** 兼容构造（S44 前形态）：新增字段默认 0/false/null。 */
+    public RecallResult(int topN, double threshold, List<Hit> hits, String effectiveQuery,
+                        Long traceId, int tailTruncated) {
+        this(topN, threshold, hits, effectiveQuery, traceId, tailTruncated, 0, false, null, false);
+    }
 
     /** 兼容构造（P1.1 形态）：tailTruncated=0。 */
     public RecallResult(int topN, double threshold, List<Hit> hits, String effectiveQuery, Long traceId) {

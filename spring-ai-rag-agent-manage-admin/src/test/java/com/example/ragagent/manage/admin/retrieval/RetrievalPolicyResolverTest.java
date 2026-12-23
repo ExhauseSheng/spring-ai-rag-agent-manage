@@ -2,7 +2,6 @@ package com.example.ragagent.manage.admin.retrieval;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,9 +35,8 @@ class RetrievalPolicyResolverTest {
 
     @Test
     void nullRowFallsBackToGlobalDefaults() {
-        when(mapper.selectById(KB_ID)).thenReturn(null);
-
-        RetrievalPolicyResolver.Policy p = resolver.resolve(KB_ID);
+        // S44：resolve(Long) 已删除，kbId 概念随重载合并消失；null row = 全局默认
+        RetrievalPolicyResolver.Policy p = resolver.resolve((KbQaConfig) null);
 
         assertThat(p.mode()).isEqualTo(RetrievalProperties.Mode.VECTOR);
         assertThat(p.rerankEnabled()).isFalse();
@@ -47,9 +45,7 @@ class RetrievalPolicyResolverTest {
     @Test
     void kbValuesOverrideGlobal() {
         props.setMode(RetrievalProperties.Mode.VECTOR);
-        when(mapper.selectById(KB_ID)).thenReturn(row("hybrid", 0));
-
-        RetrievalPolicyResolver.Policy p = resolver.resolve(KB_ID);
+        RetrievalPolicyResolver.Policy p = resolver.resolve(row("hybrid", 0));
 
         assertThat(p.mode()).isEqualTo(RetrievalProperties.Mode.HYBRID);
         assertThat(p.rerankEnabled()).isFalse();
@@ -59,9 +55,7 @@ class RetrievalPolicyResolverTest {
     void eachFieldFallsBackIndependently() {
         props.setMode(RetrievalProperties.Mode.HYBRID);
         props.getRerank().setEnabled(false);
-        when(mapper.selectById(KB_ID)).thenReturn(row(null, 1));
-
-        RetrievalPolicyResolver.Policy p = resolver.resolve(KB_ID);
+        RetrievalPolicyResolver.Policy p = resolver.resolve(row(null, 1));
 
         // mode 回落全局 hybrid；rerank 用 KB 显式 1
         assertThat(p.mode()).isEqualTo(RetrievalProperties.Mode.HYBRID);
@@ -71,18 +65,10 @@ class RetrievalPolicyResolverTest {
     @Test
     void invalidStoredModeFallsBackToGlobalWithoutThrowing() {
         props.setMode(RetrievalProperties.Mode.VECTOR);
-        when(mapper.selectById(KB_ID)).thenReturn(row("bogus", 1));
-
-        RetrievalPolicyResolver.Policy p = resolver.resolve(KB_ID);
+        RetrievalPolicyResolver.Policy p = resolver.resolve(row("bogus", 1));
 
         assertThat(p.mode()).isEqualTo(RetrievalProperties.Mode.VECTOR);
         assertThat(p.rerankEnabled()).isTrue();
     }
 
-    @Test
-    void nullKbIdUsesGlobal() {
-        RetrievalPolicyResolver.Policy p = resolver.resolve(null);
-        assertThat(p.mode()).isEqualTo(RetrievalProperties.Mode.VECTOR);
-        assertThat(p.rerankEnabled()).isFalse();
-    }
 }

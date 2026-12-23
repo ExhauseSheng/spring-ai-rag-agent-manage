@@ -62,7 +62,7 @@ public class RecallService {
     private final QueryRewriteService queryRewriteService;
     private final QaTraceService qaTraceService;
     private final RetrievalPolicyResolver retrievalPolicyResolver;
-
+    
     public RecallService(VectorStore vectorStore, JdbcTemplate jdbc, KnowledgeBaseMapper kbMapper,
                          QaConfigService qaConfigService, HybridRetrievalService hybridRetrievalService,
                          RetrievalProperties retrievalProperties, RerankService rerankService,
@@ -103,9 +103,9 @@ public class RecallService {
         if (question == null || question.isBlank()) {
             throw new BizException(400, "请输入问题");
         }
+        // S44：effective(kbId) 一次查询同时带回 row，策略从 row 解析——不再两次 select
         QaConfigService.Effective cfg = qaConfigService.effective(kbId);
-        // S45：按知识库解析检索策略（KB 非 NULL 覆盖 > 全局默认；全 NULL 与 S42 等价）
-        RetrievalPolicyResolver.Policy policy = retrievalPolicyResolver.resolve(kbId);
+        RetrievalPolicyResolver.Policy policy = retrievalPolicyResolver.resolve(cfg.row());
         int effectiveTopN = topN != null ? topN : cfg.topN();
         double effectiveThreshold = threshold != null ? threshold : cfg.threshold();
         // 临时参数越界拒绝（与问答配置同源口径，curl 直调同样被拒）
@@ -167,7 +167,8 @@ public class RecallService {
             if (raw == null || raw.isEmpty()) {
                 return new RecallResult(effectiveTopN, effectiveThreshold, List.of(), effectiveQuery,
                         recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, false,
-                                sessionId));
+                                sessionId), 0, 0, false,
+                        actualMode(false), policy.mode() == RetrievalProperties.Mode.HYBRID);
             }
             candidates = new ArrayList<>(raw.size());
             for (Document d : raw) {
@@ -187,7 +188,9 @@ public class RecallService {
             // 否则按 mode=hybrid 过滤会漏掉「hybrid 真跑了但没命中」的样本。
             return new RecallResult(effectiveTopN, effectiveThreshold, List.of(), effectiveQuery,
                         recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, usedHybrid,
-                                sessionId));
+                                sessionId), 0, 0, false,
+                        actualMode(usedHybrid),
+                        policy.mode() == RetrievalProperties.Mode.HYBRID && !usedHybrid);
         }
 
         // ② DB 联查：权威展示数据 + 过滤已删分段残留（向量删除失败的兜底防线）
@@ -277,7 +280,17 @@ public class RecallService {
         boolean rerankApplied = rerankScores.stream().anyMatch(java.util.Objects::nonNull);
         Long traceId = recordTrace(kbId, question, effectiveQuery, hits, traceStart,
                 rerankMs, rerankApplied, usedHybrid, sessionId);
-        return new RecallResult(effectiveTopN, effectiveThreshold, hits, effectiveQuery, traceId, tailTruncated);
+        int rerankedCount = (int) rerankScores.stream().filter(java.util.Objects::nonNull).count();
+        return new RecallResult(effectiveTopN, effectiveThreshold, hits, effectiveQuery, traceId,
+                tailTruncated, rerankedCount, rerankApplied,
+                actualMode(usedHybrid),
+                policy.mode() == RetrievalProperties.Mode.HYBRID && !usedHybrid);
+    }
+
+    /** 实际执行模式（API 与 trace 共用同一表达式）：hybrid 真跑=HYBRID，降级/纯向量=VECTOR。 */
+    private static String actualMode(boolean usedHybrid) {
+        return usedHybrid ? RetrievalProperties.Mode.HYBRID.name()
+                : RetrievalProperties.Mode.VECTOR.name();
     }
 
     /**
@@ -293,7 +306,7 @@ public class RecallService {
         try {
             return qaTraceService.record(new QaTraceService.TraceEntry(
                     kbId, currentUid(), sessionId, question == null ? "" : question.strip(), effectiveQuery,
-                    usedHybrid ? RetrievalProperties.Mode.HYBRID.name() : RetrievalProperties.Mode.VECTOR.name(),
+                    actualMode(usedHybrid),
                     rerankApplied, TraceHits.compact(hits, TraceHits.TRACE_CONTENT_MAX_CHARS),
                     (int) Math.max(0, System.currentTimeMillis() - traceStart - rerankMs),
                     rerankMs));

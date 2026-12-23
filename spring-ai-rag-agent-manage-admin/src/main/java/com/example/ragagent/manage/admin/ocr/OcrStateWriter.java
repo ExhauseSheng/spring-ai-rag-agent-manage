@@ -8,8 +8,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * OCR 状态落库（S39）：所有裸 SQL 显式 {@code updated_at=NOW()}（MyBatis-Plus 自动填充不生效，
- * 漏了会让长时间 RUNNING 的任务被自己的 5 分钟停滞清扫杀掉）；所有终态/迁移都带
+ * OCR 状态落库（S39）：所有裸 SQL 显式 {@code updated_at=NOW()}。这是**防御性写法**：
+ * 当前 DDL 带 {@code on update CURRENT_TIMESTAMP}，任何业务列更新都会自动刷新，
+ * 因此在本 schema 下“删掉 NOW() 必须转红”的变异**物理不可观测**（S44 已实证）。
+ * 保留显式写法是为了不依赖隐式行为；不要误以为有测试在守它。
+ * 另：MyBatis-Plus 自动填充对裸 SQL 不生效，漏了会让长时间 RUNNING 的任务被自己的
+ * 5 分钟停滞清扫杀掉。所有终态/迁移都带
  * {@code status='PARSING'} 守卫，禁止写出 SUCCESS+PENDING/RUNNING 矛盾态。
  */
 @Component

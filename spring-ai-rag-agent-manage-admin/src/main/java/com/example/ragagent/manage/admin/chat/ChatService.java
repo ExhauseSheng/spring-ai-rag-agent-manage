@@ -224,6 +224,18 @@ public class ChatService {
                 if ("normal".equals(answerMode.get())) {
                     flushRest(answer.toString(), sentRaw, sink);
                 }
+                // S44：只落“实际发出去”的前缀；未发的缓冲（拒答门 undecided/refusal）
+                // 一律不入库——取消动作不能绕过生成层拒答门。
+                int sent = Math.min(sentRaw.get(), answer.length());
+                String shown = answer.substring(0, sent);
+                String stoppedContent = shown.isBlank()
+                        ? "（已停止）" : shown + "\n\n（已停止）";
+                try {
+                    sessionService.appendMessage(sessionId, new AssistantMessage(stoppedContent));
+                } catch (Exception e) {
+                    log.warn("取消时落已停止消息失败 kbId={} sessionId={} reason={}",
+                            kbId, sessionId, e.getMessage());
+                }
                 attachUsage(recall, recordUsage(uid, kbId, sessionId, usageRef.get(),
                         answer.toString(), System.currentTimeMillis() - startMs, true, recorded));
             }
@@ -396,7 +408,9 @@ public class ChatService {
             return null;
         }
         QaUsageService.UsageSnapshot effective = snap;
-        if (effective == null && partial) {
+        // 为什么不是 `snap == null`：流中会先到 usage=0/0/0 的非 null 帧；
+        // 取消时该帧正是 usageRef 的值，必须按“无有效 completion”估算，否则取消流恒记 0。
+        if (partial && (effective == null || effective.completionTokens() == 0)) {
             int est = estimateTokens(answer);
             effective = new QaUsageService.UsageSnapshot(0, est, est, 0, 0, null);
         }

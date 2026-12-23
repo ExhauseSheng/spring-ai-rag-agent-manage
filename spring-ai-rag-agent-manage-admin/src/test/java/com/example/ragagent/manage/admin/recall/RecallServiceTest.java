@@ -260,6 +260,8 @@ class RecallServiceTest {
         assertThat(result.hits()).hasSize(1);
         assertThat(result.hits().get(0).source()).isEqualTo("vector");
         assertThat(result.hits().get(0).fusionScore()).isNull();
+        assertThat(result.retrievalMode()).isEqualTo("VECTOR");
+        assertThat(result.modeDegraded()).isFalse();
         org.mockito.Mockito.verifyNoInteractions(hybridRetrievalService);
     }
 
@@ -322,6 +324,10 @@ class RecallServiceTest {
         assertThat(result.hits()).hasSize(1);
         assertThat(result.hits().get(0).chunkId()).isEqualTo(11L);
         assertThat(result.hits().get(0).source()).isEqualTo("vector");
+        // 实际执行=vector，配置为 hybrid 但降级
+        assertThat(result.retrievalMode()).isEqualTo("VECTOR");
+        assertThat(result.modeDegraded()).isTrue();
+        assertThat(capturedTrace().retrievalMode()).isEqualTo("VECTOR");
     }
 
     @Test
@@ -588,7 +594,9 @@ class RecallServiceTest {
         RecallResult result = service.recall(KB_ID, "无命中问题", null, null);
 
         assertThat(result.hits()).isEmpty();
-        assertThat(capturedTrace().retrievalMode()).isEqualTo("HYBRID");
+        assertThat(result.retrievalMode()).isEqualTo("HYBRID");
+        assertThat(result.modeDegraded()).isFalse();
+        assertThat(capturedTrace().retrievalMode()).isEqualTo(result.retrievalMode());
     }
 
     @Test

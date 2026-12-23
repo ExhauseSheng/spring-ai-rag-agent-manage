@@ -288,6 +288,33 @@ class QaConfigServiceTest {
     }
 
     @Test
+    void effectiveCarriesRawRowForPolicyResolution() {
+        KbQaConfig row = new KbQaConfig();
+        row.setKbId(KB_ID);
+        row.setTopN(7);
+        row.setSimilarityThreshold(new BigDecimal("0.60"));
+        row.setRetrievalMode("hybrid");
+        row.setRerankEnabled(1);
+        when(configMapper.selectById(KB_ID)).thenReturn(row);
+
+        QaConfigService.Effective e = service.effective(KB_ID);
+
+        assertThat(e.topN()).isEqualTo(7);
+        assertThat(e.row()).isNotNull();
+        assertThat(e.row().getRetrievalMode()).isEqualTo("hybrid");
+        assertThat(e.row().getRerankEnabled()).isEqualTo(1);
+    }
+
+    @Test
+    void effectiveWithNullKbIdIsNullSafe() {
+        QaConfigService.Effective e = service.effective((Long) null);
+
+        assertThat(e.topN()).isEqualTo(5);
+        assertThat(e.threshold()).isEqualTo(0.50);
+        assertThat(e.row()).isNull();
+    }
+
+    @Test
     void effectiveFallsBackToDefaultsWithoutRow() {
         QaConfigService.Effective e = service.effective(KB_ID);
         assertThat(e.topN()).isEqualTo(5);

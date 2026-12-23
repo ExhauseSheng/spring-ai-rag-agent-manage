@@ -42,11 +42,10 @@ public class RetrievalPolicyResolver {
     /**
      * 解析某知识库的生效策略：KB 非 NULL 字段 > 全局默认。
      *
-     * <p>P1.3 待办（可接受现状）：`RecallService` 里 `qaConfigService.effective(kbId)` 与
-     * 本方法对同一主键各 select 一次（≈0.1ms）；后续可合并为一次查行后复用，勿为此改架构。</p>
+     * <p>S44 已完成：主链路由 {@code QaConfigService.effective(kbId)} 一次查行后调用
+     * {@link #resolve(KbQaConfig)}，不再对同一主键重复 select。</p>
      */
-    public Policy resolve(Long kbId) {
-        KbQaConfig row = kbId == null ? null : configMapper.selectById(kbId);
+    public Policy resolve(KbQaConfig row) {
         return from(row, props);
     }
 
