@@ -230,6 +230,10 @@ public class ChatService {
                 String shown = answer.substring(0, sent);
                 String stoppedContent = shown.isBlank()
                         ? "（已停止）" : shown + "\n\n（已停止）";
+                // P3 #3 职责边界：这里刻意不发 sink.send("done")——SseChatStreamSink.send 在
+                // finished||cancelled 时直接 return，而 cancelIfUnfinished() 先置 cancelled=true
+                // 再回调本 handler，此处发 done 是 no-op；收尾由前端 AbortError 分支 +
+                // 已落库的“（已停止）”承担。
                 try {
                     sessionService.appendMessage(sessionId, new AssistantMessage(stoppedContent));
                 } catch (Exception e) {

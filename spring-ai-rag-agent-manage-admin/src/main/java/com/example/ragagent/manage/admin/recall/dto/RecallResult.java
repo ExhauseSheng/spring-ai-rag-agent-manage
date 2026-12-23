@@ -22,7 +22,12 @@ public record RecallResult(int topN, double threshold, List<Hit> hits, String ef
                            int rerankedCount, boolean rerankApplied, String retrievalMode,
                            boolean modeDegraded) {
 
-    /** 兼容构造（S44 前形态）：新增字段默认 0/false/null。 */
+    /**
+     * 兼容构造（S44 前形态）：新增字段默认 0/false/null。仅为旧调用方编译兼容保留，
+     * {@code retrievalMode} 置 null；<b>主链路禁用</b>，新代码用带
+     * {@code rerankedCount/rerankApplied/retrievalMode/modeDegraded} 的构造。
+     */
+    @Deprecated
     public RecallResult(int topN, double threshold, List<Hit> hits, String effectiveQuery,
                         Long traceId, int tailTruncated) {
         this(topN, threshold, hits, effectiveQuery, traceId, tailTruncated, 0, false, null, false);
