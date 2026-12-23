@@ -1,7 +1,7 @@
 # P1.2 收口报告（S44 工程债 + S46 回归）
 
-> 2026-12-23 ｜ 分支 `feature/p1.2` ｜ HEAD `5cf6361`（S44 第 1 批已提交并推送 feature/p1.2）
-> 本文件随每批更新，数字一律写绝对数并标树（v2/v4）；v2 评测与浏览器 E2E 由独立测试在后续批次补跑。
+> 2026-12-23 ｜ 分支 `feature/p1.2` ｜ HEAD `b4832ca`（S44 第 1 批 `5cf6361` + 第 2 批 `b4832ca`，均已提交并推送）
+> 本文件随每批更新，数字一律写绝对数并标树（v2/v4）；§2 的 99 题与浏览器 E2E 是**独立测试层**在最终 code 态（`5cf6361`）的实测，不是自证。
 
 ## 1. 工程债处置（S44）
 
@@ -28,10 +28,39 @@
 | 19 | VramWaitTracker/plans 内存态 | 已知限制，重启清零；不加表 |
 | 20 | updated_at=NOW() | 保留防御性写法；当前 DDL `on update CURRENT_TIMESTAMP` 下该变异物理不可观测，已在 `OcrStateWriter` 注释写明 |
 
-## 2. S46 回归（本批已跑）
-- 后端：`mvn -o -pl spring-ai-rag-agent-manage-admin -am clean test` = **441 / 0 / 0 / 0**（起点 426；中间态 439 是 v3 树，不引用、不背书）。
-- 前端：`npm run build` EXIT 0（仅既有 chunk 体积 warning）。
-- v2 评测 / 浏览器 E2E：待独立测试按最终 code 态补跑；本报告不写自证结论。
+## 2. S46 回归（含独立验证层）
+
+### 2.1 自动化闸门
+| 项 | 数字 | 来源 |
+|---|---|---|
+| 后端 `clean test` | **441 / 0 / 0 / 0** BUILD SUCCESS（106s） | 组长（`_leader\logs\gate_s44_batch2_d.log`）+ 开发独立跑（441 / 01:36）+ 测试方独立 clean 跑（02:05）三方一致 |
+| 前端 `npm run build` | rc=0，built 9.96s（仅既有 chunk 体积 warning） | 独立验证层复跑 |
+
+441 与中间态 439 的差已逐类闭合：只有 `OcrStartupValidatorTest` 12 vs 10（v4 树多 `ownScriptProcessThatDoesNotAnswerHealthIsNotKilled`、`reclaimKillsOrphanDescendantsHoldingPort`）。**439 是 v3 树，不引用、不背书。**
+
+### 2.2 v2 评测（99 题，tree `5cf6361`）
+| 指标 | 值 | 门槛 | 余量 |
+|---|---|---|---|
+| passed | 45 | 45 | **0** |
+| recall@5 | 0.569620253164557 | 0.5696 | **0** |
+| mrr@5 | 0.484810126582278 | 0.4848 | **0** |
+
+**三条都正好压线、没有余量** → S46 之后任何召回侧改动都必须重跑这三项。
+
+逐题对照（同树同库同 dump 跑两遍 + 与 S44 的 base_run1/base_run2 比）：
+- `LOSE=0 REGRESS=0 WIN=0 orderDiff=0`，395 个 hit score 位 `maxdiff=0.0`，四个 summary 指标逐位相等。
+- 失败 **54** 题（9 普通 + 20 应拒答 + 3 SYN + 22 MH），在两树两遍都失败、题号与名次逐项相同 → **无一道本批新变差**。
+- 与 v2-A 有两处差异：`D04` rank 4→5（passed 仍 True）、`MH-15` rank 5→None（两遍都 False），分差 ≈1e-3、`expected_spans` 相同 → 浮点排序抖动，不是回退。
+
+### 2.3 真浏览器 E2E（五条）
+上传 / 问答 / 拒答 / 表格 / 停止生成 全真 Chrome，截图 11 张。停止生成实测：SSE 74 个 delta **无 done 帧**、客户端 `AbortError` 收尾、尾部逐字「（已停止）」、ASSISTANT 里带该尾巴**恰好 1 条**、`qa_usage` `partial=1 (prompt=0, completion=74)`。
+反向对照（不取消的完整流）：`partial=0`、`p=689 / c=84 / t=773`，`total == prompt+completion` 严格成立，且 `answer_chars/1.5 = 120.7 ≠ 84` → 证明不是估算值、没走 partial 分支。
+
+### 2.4 数据与红线
+- **线上库**（组长独立查 + 测试方独立查，两次数字一致）：`flyway` 末条 **V13 / success=1 / 13 条历史**、**18 表**、`document` **26**、`document_chunk` **647**、`document` 上 `ocr*` 列 **0**、知识库 **6**。本批**零 DDL/零写入**。
+- **临时库**：删前实测 `spring_ai_rag_agent_manage%` = **21 个**（原清单 18 + 本批自建 `s46_e2e`/`s46_eval` + 历次遗留），逐个说明去留后 **DROP 19 / 留 2**（线上库 + `s44v_ab`），逐个 DROP 逐个确认。`spring_ai`(6 表)、`spring_ai_agent`(3 表) 不属本项目，未碰。
+- **Milvus**（`query_iterator` 按主键实查，采样 2026-12-23）：`kb_chunks` **837**（主键 `doc_id`；MySQL 647 → 孤儿 **190**）、`kb_chunks_v2` **1302**（主键 `id`；孤儿 **655**）。**本批增量 0**；相对 S44 的 836/1301 各 +1 已查实为测试方 S44 阶段 08:25 的探针（docId `2135532282019676161` = `m3_01.pdf`，落在 `s44v_ab`，该文档不在线上库）。
+- **不在本项目名下的**：MySQL `spring_ai` / `spring_ai_agent`，Milvus `movies`(3) / `vector_rag_docs`(11) —— 一律未动。
 
 ## 3. 部署须知（生产）
 1. **升级顺序**：先执行 Flyway（V14 新增 6 个可空列 + 普通索引），再替换 jar；不要先换 jar。
@@ -51,9 +80,26 @@
 - 取消路径**不发 done 帧**（不是协议限制，是设计短路）：`SseChatStreamSink.send` 在 `finished||cancelled` 直接 return，而 `cancelIfUnfinished()` 先置 `cancelled=true` 再回调；此刻客户端也已 abort、连接断开。刷新靠“（已停止）”半条消息恢复。
 - 回收判据不含命令行（Windows JVM 读不到非 Java 进程 commandLine）；改为 v2 PID 文件 + 启动时刻 + 脚本路径 + `GET /health` 四键身份校验。代价：端口被非常规进程占用、或服务不应答该 schema 时，一律 `PORT_OCCUPIED` 交人工清理（fail-closed）。
 - **启动校验在服务之后（既有债 + 本批放大）**：`OcrStartupValidator implements ApplicationRunner` → Tomcat 已 bind 并 serving 后才校验，拒绝路径实测窗口 **86 / 96 / 99 / 92 / 2618 / 5121 / 5118 ms**（V1/V6/V7/V7b/V3/V4/V5）。基线同为 `ApplicationRunner`+`@Order(0)` = 既有；其中 ≈5.1s 那两例是本批 `2×2.5s` health 探测放大。修法：`SmartLifecycle` + `getPhase()` 取 `Integer.MAX_VALUE - 100`（早于 Tomcat 的 `WebServerStartStopLifecycle`），**下一代批次**。
-- **Milvus 历史孤儿**：`kb_chunks` 实查 836（`row_count` 含已删实体，不可用）vs MySQL 647 → 189 条；`kb_chunks_v2` 1301 vs 654 → 含已删 kb=1 的实体。**S46 清理候选**，未动。
+- **Milvus 历史孤儿**：`kb_chunks` 实查 837（`num_entities`/`row_count` 含已删实体，不可用）vs MySQL 647 → **190**；`kb_chunks_v2` 1302 vs 647 → **655**（孤儿集中在 kb `…125825` +402、`…424833` +205、`1` +48；活跃 3 个 kb 差 0）。数字是**状态量**（同一批集合被所有实验共用），引用必须带采样时刻并重测。**本批不清理**，决策见 §7。
+- **数据集差导致"顺序稳定"不能做全局强断言**：`kb_chunks_s31`(645) 与本库(646) 差 1 条，若将来要把 top5 顺序当契约，先消这个差。
 - **`RecallController` 注释与实写不符（本批已修）**：原 `:18` 写“不产生任何持久化数据”，实际检索链路会**异步**写一条 `qa_trace`（`traceId` 随响应返回）；本批已改为“会异步写一条 `qa_trace` 埋点，不写文档/知识库类数据”。
 
 ## 5. 下一阶段建议
-- S46 独立测试补 v2 四臂/浏览器 E2E 与逐题 lose 对照；
-- 2 列表格/合并单元格表格引擎（PP-Structure 可切换）作为后续能力项。
+- **召回侧无余量**：passed/recall@5/mrr@5 三条都压线，任何召回、分块、rerank、embedding 改动必须先重跑 99 题三项，否则等于悄悄破线。
+- **孤儿治理做成代码级能力**：不要在控制台手工删集合；按 `kb_id` 定向清理（回收已删知识库的向量），并把"每个隔离库对应独立向量集合"写进测试规范 —— 根因是隔离库不隔离向量库。
+- **fail-open 修法**：`OcrStartupValidator` 从 `ApplicationRunner` 改 `SmartLifecycle` + `getPhase()=Integer.MAX_VALUE-100`，把 86ms–5.1s 的拒绝窗口收到 0。
+- **2 列表格/合并单元格表格引擎**（PP-Structure 可切换）作为后续能力项。
+- **测试基建小债**（第 3 批候选）：`PortSleeper` 改进程内 `ServerSocket` 占端口（外部助手进程是唯一能锁死 `target` 的东西）、`OcrPidFile` 挪出 `target/`、`OcrTaskService.start` 外层 try 拆开清扫放 finally。
+
+## 6. 本批独立验证的自我披露（不藏在脚注）
+1. **HOLD 后测试方重新起过两次环境**：清理令把 `s46_e2e` 删了，而当时 `stopcheck.py` 输出未落盘 → 「库里落（已停止）」与「拒答不写 qa_usage」两条手上零证据。它没有用记忆顶，改用同配置新隔离库重取，跑完即 drop、端口/进程全收。这属超出「HOLD 后不动」的动作，一并记录。
+2. **库数是 21 不是 18**：多出来的是本批自建的 `s46_e2e` / `s46_eval` 与历次遗留，不是漏、也不是另开了库。
+3. `per_question_table.md` 末行有历史 GBK 乱码；未采信脚本自报，改用 JSON 重算差异 = 0/99。
+4. **控制台那条 404 是 harness 自伤，不是产品缺陷**：`e2e_stage2.cjs:93` 打了 `GET /api/admin/usage/summary`，全仓 `usage/summary` 命中 **0**（组长独立 grep 复核）→ 该接口根本不存在。
+
+## 7. Milvus 清理决策（组长改口，写清理由）
+我先前的指令是「删掉 13 个遗留集合」，独立复核后**本批不删**：
+1. `kb_chunks_s31` / `_s41_base` / `_s11` 系列是 S37 / S41 / S11 指标复算的对照集合，删了历史数字就彻底无法复核；
+2. 孤儿 190 / 655 的根因是「隔离库不隔离向量库」（所有实验共用生产集合），手工删集合只掩盖现象、不解决根因；
+3. 删除不可逆，收益只有磁盘。
+→ 降级为 P2 债，方案见 §5。当前 18 个集合的清单与实体数已随本轮证据存档（含 2 个非本项目集合，未动）。
