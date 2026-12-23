@@ -19,6 +19,7 @@ import argparse
 import json
 import math
 import os
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -150,8 +151,11 @@ def main() -> None:
     parser.add_argument("--base-url", default="http://localhost:8089")
     parser.add_argument("--golden", default="docs/eval/golden-set-v1.json")
     parser.add_argument("--out", default="docs/eval/baseline-vector-v1.json")
-    parser.add_argument("--username", default="admin")
-    parser.add_argument("--password", default="admin123")
+    parser.add_argument("--username", default=None,
+                        help="管理员用户名；默认取 RAG_ADMIN_USER，兜底 admin")
+    parser.add_argument("--password", default=None,
+                        help="管理员密码；必须用 --password 或环境变量 RAG_ADMIN_PASSWORD 传入，"
+                             "脚本不内置默认口令")
     parser.add_argument("--system", default="P0 vector-only",
                         help="system label recorded in the summary (e.g. 'P0 vector-only', 'G1 hybrid')")
     parser.add_argument("--mode", choices=["vector", "hybrid"], default=None,
@@ -174,9 +178,15 @@ def main() -> None:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     questions = golden["questions"]
 
+    username = args.username or os.environ.get("RAG_ADMIN_USER") or "admin"
+    password = args.password or os.environ.get("RAG_ADMIN_PASSWORD")
+    if not password:
+        print("错误：缺少管理员密码：请用 --password 或环境变量 RAG_ADMIN_PASSWORD 传入",
+              file=sys.stderr)
+        raise SystemExit(2)
     login_status, login_body = post_json(args.base_url.rstrip("/") + "/api/auth/login", {
-        "username": args.username,
-        "password": args.password,
+        "username": username,
+        "password": password,
         "captchaId": "eval",
         "captchaCode": "eval",
     }, "")

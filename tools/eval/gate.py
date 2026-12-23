@@ -668,7 +668,8 @@ def run(args: argparse.Namespace) -> int:
                 f"与 --dataset 非 no_answer 题数 {expected_answers} 不符（疑似改分母），"
                 "请重新生成基线")
         baseline_file = Path(baseline_path)
-        baseline_sha256 = hashlib.sha256(baseline_file.read_bytes()).hexdigest()
+        baseline_raw = baseline_file.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        baseline_sha256 = hashlib.sha256(baseline_raw).hexdigest()
         baseline_mtime = datetime.fromtimestamp(
             baseline_file.stat().st_mtime).astimezone().isoformat(timespec="seconds")
         source_run_id = baseline_summary.get("source_run_id")

@@ -10,10 +10,12 @@
 
 ## 生成基线（全量只落 target，瘦身版入库）
 ```powershell
+$env:RAG_ADMIN_PASSWORD="<密码>"
 python tools/eval/run_baseline.py --base-url http://127.0.0.1:8090 --golden docs/eval/golden-set-v2.json --out target/gate-baseline-full.json --mode vector --db-label s44v_ab
 python tools/eval/slim_baseline.py --in target/gate-baseline-full.json --out docs/eval/gate-baseline-v2.json
 ```
 ```bash
+export RAG_ADMIN_PASSWORD="<密码>"
 python tools/eval/run_baseline.py --base-url http://127.0.0.1:8090 \
   --golden docs/eval/golden-set-v2.json --out target/gate-baseline-full.json \
   --mode vector --db-label s44v_ab
@@ -42,4 +44,6 @@ Linux/macOS 等价：`RAG_ADMIN_PASSWORD=... python tools/eval/gate.py ...`。
 - 内部恒等式（recall/mrr/ndcg/逐题校验和）+ dataset 分母校验，能拦住单点改数和无意识错。
 - “整份伪造且把所有内部关系都算对”数学上拦不住（任何内部自洽体系都这样，不是实现问题）。
 - 因此任何基线改动必须 `git diff docs/eval/gate-baseline-v2.json` 人工审；gate 每次报告头打印基线 SHA-256 + mtime（有 `source_run_id` 就附带展示，不校验）。
+- 报告头打印的 `baseline sha256` 按**行尾归一**计算：先把 `\r\n` 换成 `\n`，再把孤立 `\r` 换成 `\n`；同一份 git 提交在 Windows / Linux / 老 Mac 检出得到同一个值；基线文件本身不做任何改写。
+- `58a1a043…`（原始字节口径）与 `420040df…`（行尾归一后口径）是同一份文件的两个口径；历史日志里打印的 `58a1a043…` 不可与新日志横向比对。
 - 更强做法（绑服务端 runId 作外部锚）记 B 批候选：我们频繁建/删副本库，绑 DB 会天天误报。
