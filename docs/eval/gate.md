@@ -1,0 +1,45 @@
+# 评测门禁（A2）
+
+一条命令跑 golden-set → 产品内置 Eval API 逐题结果 → 对比基线 → PASS/FAIL/ERROR 退出码。
+
+## 前置
+- 脚本**不负责起停服务**：先手动起 809x 服务并指向独立评测库（禁止线上库），Milvus/Ollama 可用、captcha 关闭。
+- **实验参数由服务端/知识库配置决定**：`top_n / threshold / mode / rerank` 都在服务或 `kb_qa_config` 里；门禁不覆盖它们，只做声明与探针校验。
+- 换库 / 换集合 / 换模式 / 换 embedding / 改 top_n/threshold → **必须重新生成基线**；旧基线比对无意义。
+- 基线**禁止手改**，只能由 `run_baseline.py` 生成后 `slim_baseline.py` 瘦身。
+
+## 生成基线（全量只落 target，瘦身版入库）
+```powershell
+python tools/eval/run_baseline.py --base-url http://127.0.0.1:8090 --golden docs/eval/golden-set-v2.json --out target/gate-baseline-full.json --mode vector --db-label s44v_ab
+python tools/eval/slim_baseline.py --in target/gate-baseline-full.json --out docs/eval/gate-baseline-v2.json
+```
+```bash
+python tools/eval/run_baseline.py --base-url http://127.0.0.1:8090 \
+  --golden docs/eval/golden-set-v2.json --out target/gate-baseline-full.json \
+  --mode vector --db-label s44v_ab
+python tools/eval/slim_baseline.py --in target/gate-baseline-full.json \
+  --out docs/eval/gate-baseline-v2.json
+```
+
+## 跑门禁（Windows PowerShell）
+```powershell
+$env:RAG_ADMIN_PASSWORD="<密码>"
+python tools/eval/gate.py --base-url http://127.0.0.1:8090 --dataset docs/eval/golden-set-v2.json --baseline docs/eval/gate-baseline-v2.json
+```
+Linux/macOS 等价：`RAG_ADMIN_PASSWORD=... python tools/eval/gate.py ...`。
+`--mode` / `--rerank` 仅作**声明**（不覆盖服务配置），默认取基线 `effective`。
+
+## 判定
+- **ERROR（退出码 2）**：实验设置/基线/连接/探针失败——本次不是基线那套实验（声明/实测 mode、rerank、top_n、threshold 不一致）。
+- **FAIL（退出码 1）**：同一实验下质量退化——`LOSE`（基线通过→本次不通过）、`REGRESS`（单题 nDCG@5 下降 >1e-9）、或 passed/recall@5/mrr@5 低于基线。
+- **PASS（退出码 0）**：三条全过。报告 `docs/eval/gate-last.json`（gitignore）。
+
+## 口径
+- 门禁测的是**检索层**（recall-test：期望原文是否在前 5 条），**不生成答案**；PASS 只代表检索没退化。
+- 评测结果里的 `correct_refusal_rate` 是检索侧无答案识别率（基线不保留该字段），与生成层拒答不是一回事。
+
+## 基线的信任边界
+- 内部恒等式（recall/mrr/ndcg/逐题校验和）+ dataset 分母校验，能拦住单点改数和无意识错。
+- “整份伪造且把所有内部关系都算对”数学上拦不住（任何内部自洽体系都这样，不是实现问题）。
+- 因此任何基线改动必须 `git diff docs/eval/gate-baseline-v2.json` 人工审；gate 每次报告头打印基线 SHA-256 + mtime（有 `source_run_id` 就附带展示，不校验）。
+- 更强做法（绑服务端 runId 作外部锚）记 B 批候选：我们频繁建/删副本库，绑 DB 会天天误报。

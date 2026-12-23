@@ -1,0 +1,548 @@
+{
+  "summary": {
+    "dataset": "golden-set-v2",
+    "system": "P0 vector-only",
+    "retrieval_mode": "vector",
+    "effective": {
+      "probe_kb_id": "2133425897031151618",
+      "retrieval_mode": "vector",
+      "rerank_applied_ratio": 0.0,
+      "mode_degraded_ratio": 0.0,
+      "effective_top_n": 5,
+      "effective_threshold": 0.5,
+      "by_kb": {
+        "2133425897031151618": {
+          "question_count": 97,
+          "top_n": 5,
+          "threshold": 0.5,
+          "retrieval_mode": "vector",
+          "rerank_applied_ratio": 0.0,
+          "mode_degraded_ratio": 0.0
+        },
+        "2129044697994842114": {
+          "question_count": 1,
+          "top_n": 8,
+          "threshold": 0.5,
+          "retrieval_mode": "vector",
+          "rerank_applied_ratio": 0.0,
+          "mode_degraded_ratio": 0.0
+        },
+        "2130599512159920130": {
+          "question_count": 1,
+          "top_n": 6,
+          "threshold": 0.6,
+          "retrieval_mode": "vector",
+          "rerank_applied_ratio": 0.0,
+          "mode_degraded_ratio": 0.0
+        }
+      }
+    },
+    "question_count": 99,
+    "answer_question_count": 79,
+    "no_answer_question_count": 20,
+    "passed_count": 45,
+    "recall_at_5": 0.569620253164557,
+    "mrr_at_5": 0.48481012658227846,
+    "ndcg_at_5": 0.5046334359875385,
+    "ndcg_sum": 39.86604144301554,
+    "mrr_sum": 38.30000000000001,
+    "results_sha256": "05ce554ffdc18882b9b2b43692de29a1b2996733ea3df03464f10dcaa7c560f0"
+  },
+  "results": [
+    {
+      "id": "D01",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "D02",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "D03",
+      "passed": true,
+      "ndcg_at_5": 0.43067655807339306
+    },
+    {
+      "id": "D04",
+      "passed": true,
+      "ndcg_at_5": 0.38685280723454163
+    },
+    {
+      "id": "D05",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "D06",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "D07",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "D08",
+      "passed": true,
+      "ndcg_at_5": 0.43067655807339306
+    },
+    {
+      "id": "P01",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "P02",
+      "passed": true,
+      "ndcg_at_5": 0.38685280723454163
+    },
+    {
+      "id": "P03",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "P04",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "P05",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "P06",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "P07",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "P08",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "P09",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "T01",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "T02",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "T03",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "T04",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "M01",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "M02",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "MKB-02",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "NA-01",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "NA-02",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "NA-03",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "NA-04",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "NA-05",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "SYN-01",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-02",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "SYN-03",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-04",
+      "passed": true,
+      "ndcg_at_5": 0.5
+    },
+    {
+      "id": "SYN-05",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-06",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-07",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-08",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "SYN-09",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "SYN-10",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-11",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-12",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-13",
+      "passed": true,
+      "ndcg_at_5": 0.5
+    },
+    {
+      "id": "SYN-14",
+      "passed": true,
+      "ndcg_at_5": 0.43067655807339306
+    },
+    {
+      "id": "SYN-15",
+      "passed": true,
+      "ndcg_at_5": 0.5
+    },
+    {
+      "id": "SYN-16",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "SYN-17",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "SYN-18",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "SYN-19",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "SYN-20",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "SYN-21",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-22",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "SYN-23",
+      "passed": true,
+      "ndcg_at_5": 0.5
+    },
+    {
+      "id": "SYN-24",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "SYN-25",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-26",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "SYN-27",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-28",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "SYN-29",
+      "passed": true,
+      "ndcg_at_5": 0.6309297535714575
+    },
+    {
+      "id": "SYN-30",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "N06",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N07",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N08",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N09",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N10",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N11",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N12",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N13",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N14",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N15",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N16",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N17",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N18",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N19",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "N20",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "MH-01",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "MH-02",
+      "passed": false,
+      "ndcg_at_5": 0.38685280723454163
+    },
+    {
+      "id": "MH-03",
+      "passed": false,
+      "ndcg_at_5": 0.6131471927654584
+    },
+    {
+      "id": "MH-04",
+      "passed": false,
+      "ndcg_at_5": 0.38685280723454163
+    },
+    {
+      "id": "MH-05",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "MH-06",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "MH-07",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "MH-08",
+      "passed": false,
+      "ndcg_at_5": 0.6131471927654584
+    },
+    {
+      "id": "MH-09",
+      "passed": false,
+      "ndcg_at_5": 0.38685280723454163
+    },
+    {
+      "id": "MH-10",
+      "passed": false,
+      "ndcg_at_5": 0.2640681225725909
+    },
+    {
+      "id": "MH-11",
+      "passed": false,
+      "ndcg_at_5": 0.3065735963827292
+    },
+    {
+      "id": "MH-12",
+      "passed": false,
+      "ndcg_at_5": 0.6131471927654584
+    },
+    {
+      "id": "MH-13",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "MH-14",
+      "passed": false,
+      "ndcg_at_5": 0.23719771276929622
+    },
+    {
+      "id": "MH-15",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "MH-16",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "MH-17",
+      "passed": false,
+      "ndcg_at_5": 0.23719771276929622
+    },
+    {
+      "id": "MH-18",
+      "passed": false,
+      "ndcg_at_5": 0.38685280723454163
+    },
+    {
+      "id": "MH-19",
+      "passed": true,
+      "ndcg_at_5": 1.0
+    },
+    {
+      "id": "MH-20",
+      "passed": true,
+      "ndcg_at_5": 0.5437713091520254
+    },
+    {
+      "id": "MH-21",
+      "passed": false,
+      "ndcg_at_5": 0.2640681225725909
+    },
+    {
+      "id": "MH-22",
+      "passed": false,
+      "ndcg_at_5": 0.2640681225725909
+    },
+    {
+      "id": "MH-23",
+      "passed": false,
+      "ndcg_at_5": 0.0
+    },
+    {
+      "id": "MH-24",
+      "passed": false,
+      "ndcg_at_5": 0.6131471927654584
+    },
+    {
+      "id": "MH-25",
+      "passed": true,
+      "ndcg_at_5": 0.8503449055347546
+    }
+  ]
+}

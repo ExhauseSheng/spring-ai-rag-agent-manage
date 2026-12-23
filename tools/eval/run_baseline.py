@@ -154,10 +154,13 @@ def main() -> None:
     parser.add_argument("--password", default="admin123")
     parser.add_argument("--system", default="P0 vector-only",
                         help="system label recorded in the summary (e.g. 'P0 vector-only', 'G1 hybrid')")
-    parser.add_argument("--mode", default="vector",
-                        help="retrieval mode actually served (vector|hybrid); recorded in the summary")
+    parser.add_argument("--mode", choices=["vector", "hybrid"], default=None,
+                        help="声明本次实际检索模式；与响应实测 retrievalMode 不一致则报错退出"
+                             "（A2-b：不再只当标签写）")
+    parser.add_argument("--rerank", choices=["true", "false"], default=None,
+                        help="声明本次 rerank 是否实际生效；与响应 rerankApplied 不一致则报错退出")
     parser.add_argument("--collection", default=None,
-                        help="index collection name, when different from the default")
+                        help="索引集合名标签（仅记录，不参与探针校验）")
     parser.add_argument("--db-label", default=None,
                         help="physical database label recorded in summary.profile; "
                              "defaults to env EVAL_DB_LABEL, else a clear unknown marker")
@@ -185,6 +188,7 @@ def main() -> None:
     answer_rows: list[dict[str, Any]] = []
     no_answer_rows: list[dict[str, Any]] = []
     latencies: list[int] = []
+    effective_rows: list[dict[str, Any]] = []
 
     for question in questions:
         url = args.base_url.rstrip("/") + f"/api/knowledge-bases/{question['kb_id']}/recall-test"
@@ -195,20 +199,43 @@ def main() -> None:
         latencies.append(latency_ms)
 
         if status != 200 or body.get("code") != 0:
-            row = {
-                "id": question["id"],
-                "difficulty": question["difficulty"],
-                "kb_id": str(question["kb_id"]),
-                "kb_name": question.get("kb_name"),
-                "question": question["question"],
-                "http_status": status,
-                "api_code": body.get("code"),
-                "error": body.get("message") or body.get("raw"),
-                "latency_ms": latency_ms,
-                "hits": [],
-            }
+            raise SystemExit(
+                f"错误：题 {question['id']} 检索失败 HTTP {status} "
+                f"code={body.get('code')} message={body.get('message') or body.get('raw')}；"
+                "基线必须由全部成功的结果生成")
         else:
             data = body.get("data") or {}
+            actual_mode = data.get("retrievalMode")
+            top_n = data.get("topN")
+            threshold = data.get("threshold")
+            rerank_applied = data.get("rerankApplied")
+            if actual_mode is None or top_n is None or threshold is None or rerank_applied is None:
+                raise SystemExit(
+                    f"错误：题 {question['id']} 响应缺少实测参数"
+                    "（retrievalMode/topN/threshold/rerankApplied），无法保证实验真实性")
+            actual_mode = str(actual_mode).strip().lower()
+            if actual_mode not in ("vector", "hybrid"):
+                raise SystemExit(
+                    f"错误：题 {question['id']} 实测 retrievalMode={actual_mode} 非法"
+                    "（只接受 vector/hybrid）")
+            if args.mode and actual_mode != args.mode:
+                raise SystemExit(
+                    f"错误：题 {question['id']} 实测 retrievalMode={actual_mode}，"
+                    f"但声明 --mode={args.mode}（可能 v2 未就绪/降级；请先修正环境再生成基线）")
+            declared_rerank = None if args.rerank is None else args.rerank == "true"
+            if declared_rerank is not None and bool(rerank_applied) != declared_rerank:
+                raise SystemExit(
+                    f"错误：题 {question['id']} 实测 rerankApplied={bool(rerank_applied)}，"
+                    f"但声明 --rerank={args.rerank}（侧车不可用/熔断？）")
+            effective_rows.append({
+                "id": question["id"],
+                "kb_id": str(question["kb_id"]),
+                "retrieval_mode": actual_mode,
+                "mode_degraded": bool(data.get("modeDegraded")),
+                "top_n": int(top_n),
+                "threshold": float(threshold),
+                "rerank_applied": bool(rerank_applied),
+            })
             hits = data.get("hits") or []
             evaluation = evaluate_answer(question, hits)
             row = {
@@ -218,8 +245,12 @@ def main() -> None:
                 "kb_name": question.get("kb_name"),
                 "question": question["question"],
                 "http_status": status,
-                "effective_top_n": data.get("topN"),
-                "effective_threshold": data.get("threshold"),
+                "effective_top_n": int(top_n),
+                "effective_threshold": float(threshold),
+                "retrieval_mode": actual_mode,
+                "mode_degraded": bool(data.get("modeDegraded")),
+                "rerank_applied": bool(rerank_applied),
+                "reranked_count": int(data.get("rerankedCount") or 0),
                 "tail_truncated": data.get("tailTruncated", 0),
                 "latency_ms": latency_ms,
                 "hits": compact_hits(hits),
@@ -232,6 +263,59 @@ def main() -> None:
             no_answer_rows.append(row)
         else:
             answer_rows.append(row)
+
+    if not effective_rows:
+        raise SystemExit("错误：没有任何有效的实测参数，无法生成基线")
+    modes = {row["retrieval_mode"] for row in effective_rows}
+    if len(modes) != 1:
+        raise SystemExit(
+            f"错误：实测 retrievalMode 出现多值 {sorted(modes)}；单次基线必须是同一实验")
+    resolved_mode = next(iter(modes))
+    rerank_values = {row["rerank_applied"] for row in effective_rows}
+    if len(rerank_values) != 1:
+        raise SystemExit(
+            f"错误：实测 rerankApplied 出现多值 {sorted(rerank_values)}；"
+            "单次基线必须 rerank 全开或全关，否则会产出 0.8 这类无法判定的比例")
+    rerank_ratio = 1.0 if rerank_values == {True} else 0.0
+    degraded_ratio = sum(1 for row in effective_rows if row["mode_degraded"]) / len(effective_rows)
+    by_kb_eff: dict[str, dict[str, Any]] = {}
+    for row in effective_rows:
+        bucket = by_kb_eff.setdefault(row["kb_id"], {
+            "question_count": 0, "_top_n": set(), "_threshold": set(),
+            "_modes": set(), "_rerank": 0, "_degraded": 0,
+        })
+        bucket["question_count"] += 1
+        bucket["_top_n"].add(row["top_n"])
+        bucket["_threshold"].add(round(row["threshold"], 9))
+        bucket["_modes"].add(row["retrieval_mode"])
+        bucket["_rerank"] += 1 if row["rerank_applied"] else 0
+        bucket["_degraded"] += 1 if row["mode_degraded"] else 0
+    for kb, bucket in by_kb_eff.items():
+        if len(bucket["_top_n"]) != 1 or len(bucket["_threshold"]) != 1 or len(bucket["_modes"]) != 1:
+            raise SystemExit(
+                f"错误：kb={kb} 内实测 top_n/threshold/mode 不唯一："
+                f"top_n={sorted(bucket['_top_n'])} threshold={sorted(bucket['_threshold'])} "
+                f"mode={sorted(bucket['_modes'])}；同一库必须是同一配置")
+        bucket["top_n"] = next(iter(bucket["_top_n"]))
+        bucket["threshold"] = next(iter(bucket["_threshold"]))
+        bucket["retrieval_mode"] = next(iter(bucket["_modes"]))
+        bucket["rerank_applied_ratio"] = bucket["_rerank"] / bucket["question_count"]
+        bucket["mode_degraded_ratio"] = bucket["_degraded"] / bucket["question_count"]
+        for key in ("_top_n", "_threshold", "_modes", "_rerank", "_degraded"):
+            del bucket[key]
+    probe_kb = str(questions[0]["kb_id"])
+    if probe_kb not in by_kb_eff:
+        raise SystemExit(f"错误：题库第一题所属 kb={probe_kb} 没有实测参数")
+    probe = by_kb_eff[probe_kb]
+    effective = {
+        "probe_kb_id": probe_kb,
+        "retrieval_mode": resolved_mode,
+        "rerank_applied_ratio": round(rerank_ratio, 9),
+        "mode_degraded_ratio": round(degraded_ratio, 9),
+        "effective_top_n": probe["top_n"],
+        "effective_threshold": probe["threshold"],
+        "by_kb": by_kb_eff,
+    }
 
     answer_count = len(answer_rows)
     no_answer_count = len(no_answer_rows)
@@ -269,8 +353,9 @@ def main() -> None:
     summary = {
         "dataset": dataset_label,
         "system": args.system,
-        "retrieval_mode": args.mode,
+        "retrieval_mode": resolved_mode,
         "collection": args.collection,
+        "collection_note": "label only; not probe-verified",
         "recall_api": "POST /api/knowledge-bases/{kbId}/recall-test",
         "profile": f"local (database={db_label})",
         "base_url": args.base_url,
@@ -281,6 +366,8 @@ def main() -> None:
         "mrr_at_5": mrr,
         "ndcg_at_5": ndcg,
         "correct_refusal_rate": correct_refusal,
+        "passed_count": sum(1 for r in results if r.get("passed")),
+        "effective": effective,
         "tail_truncated_total": sum(int(r.get("tail_truncated") or 0) for r in results),
         "tail_truncated_max": max([int(r.get("tail_truncated") or 0) for r in results] or [0]),
         "latency_ms": {

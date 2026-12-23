@@ -24,6 +24,7 @@ spring-ai-rag-agent-manage-admin/data/
 # Python 缓存（tools/eval 脚本运行产物，禁止入库）
 __pycache__/
 *.pyc
+docs/eval/gate-last.json
 
 # 提交信息临时文件
 _commit_msg*.txt
