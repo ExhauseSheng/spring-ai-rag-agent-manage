@@ -16,11 +16,14 @@ import java.util.List;
  * @param retrievalMode **实际执行路径**（与 qa_retrieval_trace.retrieval_mode 同表达式）：
  *                      HYBRID / VECTOR；不是配置值
  * @param modeDegraded 配置为 hybrid 但因 v2 未就绪/失败降级为纯向量（仅此时 true）
+ * @param effectiveQueryRewriteEnabled 本人查询改写的**实际生效开关**（KB 三态 > 全局；B1 新增）
+ * @param queryRewriteApplied 本次是否真的发生了改写（effectiveQuery != 原问题；短路/失败/关闭时 false）
  */
 public record RecallResult(int topN, double threshold, List<Hit> hits, String effectiveQuery,
                            Long traceId, int tailTruncated,
                            int rerankedCount, boolean rerankApplied, String retrievalMode,
-                           boolean modeDegraded) {
+                           boolean modeDegraded, boolean effectiveQueryRewriteEnabled,
+                           boolean queryRewriteApplied) {
 
     /**
      * 兼容构造（S44 前形态）：新增字段默认 0/false/null。仅为旧调用方编译兼容保留，
@@ -30,7 +33,8 @@ public record RecallResult(int topN, double threshold, List<Hit> hits, String ef
     @Deprecated
     public RecallResult(int topN, double threshold, List<Hit> hits, String effectiveQuery,
                         Long traceId, int tailTruncated) {
-        this(topN, threshold, hits, effectiveQuery, traceId, tailTruncated, 0, false, null, false);
+        this(topN, threshold, hits, effectiveQuery, traceId, tailTruncated, 0, false, null,
+                false, false, false);
     }
 
     /** 兼容构造（P1.1 形态）：tailTruncated=0。 */

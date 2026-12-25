@@ -35,6 +35,9 @@ const retrievalMode = ref<'vector' | 'hybrid'>('vector')
 const rerankEnabled = ref(false)
 const effectiveMode = ref('vector')
 const effectiveRerank = ref(false)
+// B1 查询改写三态（inherit=跟随全局 / on / off）
+const queryRewriteMode = ref<'inherit' | 'on' | 'off'>('inherit')
+const effectiveQueryRewrite = ref(false)
 const chunkCount = ref(0)
 const hybridMinChunks = ref(50)
 const hybridWarnChunks = ref(200)
@@ -75,6 +78,10 @@ function applyConfig(cfg: QaConfigView) {
   rerankEnabled.value = cfg.rerankEnabled ?? cfg.effectiveRerankEnabled
   effectiveMode.value = cfg.effectiveRetrievalMode
   effectiveRerank.value = cfg.effectiveRerankEnabled
+  queryRewriteMode.value = cfg.queryRewriteEnabled === null
+    ? 'inherit'
+    : (cfg.queryRewriteEnabled ? 'on' : 'off')
+  effectiveQueryRewrite.value = cfg.effectiveQueryRewriteEnabled
   chunkCount.value = cfg.chunkCount
   hybridMinChunks.value = cfg.hybridMinChunks
   hybridWarnChunks.value = cfg.hybridWarnChunks
@@ -93,6 +100,9 @@ function selectPreset(value: 'inherit' | 'doc' | 'table' | 'custom') {
   if (value === 'custom') {
     retrievalMode.value = (effectiveMode.value as 'vector' | 'hybrid') || 'vector'
     rerankEnabled.value = effectiveRerank.value
+  }
+  if (value === 'inherit') {
+    queryRewriteMode.value = 'inherit'
   }
 }
 
@@ -137,6 +147,9 @@ async function save() {
       preset: preset.value,
       retrievalMode: preset.value === 'custom' ? retrievalMode.value : null,
       rerankEnabled: preset.value === 'custom' ? rerankEnabled.value : null,
+      queryRewriteMode: preset.value === 'custom'
+        ? queryRewriteMode.value
+        : (preset.value === 'inherit' ? 'inherit' : null),
     })
     applyConfig(cfg)
     ElMessage.success('保存成功，已即时生效')
@@ -207,7 +220,8 @@ onMounted(load)
             </div>
           </div>
           <div class="hint">
-            当前生效：{{ effectiveMode }}{{ effectiveRerank ? ' + 精排开' : ' + 精排关' }}
+            当前生效：{{ effectiveMode }}{{ effectiveRerank ? ' + 精排开' : ' + 精排关' }} ·
+            查询改写{{ effectiveQueryRewrite ? '开' : '关' }}
             · 本库片段数 {{ chunkCount }}（混合检索最低 {{ hybridMinChunks }}，少于
             {{ hybridWarnChunks }} 会提示效果可能不稳定）
           </div>
@@ -236,6 +250,13 @@ onMounted(load)
             <span class="param-label param-gap">精排</span>
             <el-switch v-model="rerankEnabled" @change="onCustomEdited" />
             <span class="hint-inline">精排依赖本地 sidecar（8010）；不可用时自动原序降级</span>
+            <span class="param-label param-gap">查询改写</span>
+            <el-select v-model="queryRewriteMode" style="width: 130px" @change="onCustomEdited">
+              <el-option label="跟随全局" value="inherit" />
+              <el-option label="开" value="on" />
+              <el-option label="关" value="off" />
+            </el-select>
+            <span class="hint-inline">仅改写检索 query；失败/超时自动回退原问题</span>
           </div>
         </el-form-item>
 

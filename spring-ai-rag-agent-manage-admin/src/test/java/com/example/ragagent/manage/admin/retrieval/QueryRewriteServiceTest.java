@@ -135,4 +135,21 @@ class QueryRewriteServiceTest {
         assertThat(small.rewrite(q2)).isEqualTo("改写结果");
         verify(client, times(4)).rewrite(anyString());
     }
+
+    @Test
+    void perKbEnabledOverridesGlobalOff() throws Exception {
+        props.getQueryRewrite().setEnabled(false);
+        when(client.rewrite(QUESTION)).thenReturn("配置 数据库 连接");
+
+        assertThat(service.rewrite(QUESTION, true)).isEqualTo("配置 数据库 连接");
+        verify(client).rewrite(QUESTION);
+    }
+
+    @Test
+    void perKbDisabledOverridesGlobalOn() throws Exception {
+        props.getQueryRewrite().setEnabled(true);
+
+        assertThat(service.rewrite(QUESTION, false)).isEqualTo(QUESTION);
+        verify(client, never()).rewrite(anyString());
+    }
 }

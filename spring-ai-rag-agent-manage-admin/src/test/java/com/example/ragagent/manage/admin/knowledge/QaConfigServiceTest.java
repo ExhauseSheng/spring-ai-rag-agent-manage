@@ -20,7 +20,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.mockito.ArgumentCaptor;
 
+import com.example.ragagent.manage.admin.audit.AuditLogService;
+import com.example.ragagent.manage.admin.audit.entity.AuditLog;
 import com.example.ragagent.manage.admin.common.BizException;
 import com.example.ragagent.manage.admin.gpu.EmbeddingEvictor;
 import com.example.ragagent.manage.admin.gpu.GpuBudgetGuard;
@@ -45,6 +48,7 @@ class QaConfigServiceTest {
     private KnowledgeBaseMapper kbMapper;
     private UserMapper userMapper;
     private JdbcTemplate jdbc;
+    private AuditLogService auditLogService;
     private QaConfigService service;
 
     @BeforeEach
@@ -53,6 +57,7 @@ class QaConfigServiceTest {
         kbMapper = mock(KnowledgeBaseMapper.class);
         userMapper = mock(UserMapper.class);
         jdbc = mock(JdbcTemplate.class);
+        auditLogService = mock(AuditLogService.class);
         when(jdbc.queryForObject(anyString(), eq(Integer.class), any())).thenReturn(120);
 
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
@@ -68,7 +73,7 @@ class QaConfigServiceTest {
         GpuProperties gpuProps = new GpuProperties();
         gpuProps.setEnabled(false);
         service = new QaConfigService(configMapper, kbMapper, userMapper, jdbc, resolver,
-                guard(gpuProps, GpuSnapshot.unknown()));
+                guard(gpuProps, GpuSnapshot.unknown()), auditLogService);
     }
 
     private static GpuBudgetGuard guard(GpuProperties gpuProps, GpuSnapshot snapshot) {
@@ -279,7 +284,8 @@ class QaConfigServiceTest {
                 new com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver(configMapper, policyProps);
         GpuProperties gpuProps = new GpuProperties();
         QaConfigService svc = new QaConfigService(configMapper, kbMapper, userMapper, jdbc, resolver,
-                guard(gpuProps, new GpuSnapshot(true, 1L, true, "cpu", "fp32", true, 4858, null, false, "ok")));
+                guard(gpuProps, new GpuSnapshot(true, 1L, true, "cpu", "fp32", true, 4858, null, false, "ok")),
+                auditLogService);
 
         QaConfigView view = svc.get(KB_ID);
 
@@ -329,5 +335,67 @@ class QaConfigServiceTest {
         QaConfigService.Effective e2 = service.effective(KB_ID);
         assertThat(e2.topN()).isEqualTo(12);
         assertThat(e2.threshold()).isEqualTo(0.75);
+    }
+
+    @Test
+    void viewExposesQueryRewriteRawAndEffective() {
+        KbQaConfig row = fullRow(null, null);
+        when(configMapper.selectById(KB_ID)).thenReturn(row);
+
+        QaConfigView inherit = service.get(KB_ID);
+        assertThat(inherit.queryRewriteEnabled()).isNull();
+        assertThat(inherit.effectiveQueryRewriteEnabled()).isFalse(); // 全局默认关
+
+        row.setQueryRewriteEnabled(1);
+        QaConfigView on = service.get(KB_ID);
+        assertThat(on.queryRewriteEnabled()).isTrue();
+        assertThat(on.effectiveQueryRewriteEnabled()).isTrue();
+
+        row.setQueryRewriteEnabled(0);
+        QaConfigView off = service.get(KB_ID);
+        assertThat(off.queryRewriteEnabled()).isFalse();
+        assertThat(off.effectiveQueryRewriteEnabled()).isFalse();
+    }
+
+    @Test
+    void updateQueryRewriteOnWritesAuditOldToNew() {
+        service.update(KB_ID, new QaConfigUpdateRequest("提示词", 5, 0.5, true, null,
+                null, null, "custom", "on"));
+        KbQaConfig saved = captureInserted();
+        assertThat(saved.getQueryRewriteEnabled()).isEqualTo(1);
+
+        ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogService).write(captor.capture());
+        AuditLog audit = captor.getValue();
+        assertThat(audit.getEventType()).isEqualTo("KB_QA_CONFIG_QUERY_REWRITE_UPDATE");
+        assertThat(audit.getTargetType()).isEqualTo("KB_QA_CONFIG");
+        assertThat(audit.getTargetIds()).isEqualTo("[" + KB_ID + "]");
+        assertThat(audit.getFailDetail()).contains("\"old\":null").contains("\"new\":1");
+    }
+
+    @Test
+    void presetInheritClearsQueryRewriteAndAudits() {
+        KbQaConfig existing = fullRow(null, null);
+        existing.setQueryRewriteEnabled(1);
+        when(configMapper.selectById(KB_ID)).thenReturn(existing);
+
+        service.update(KB_ID, policyReq(null, null, "inherit"));
+
+        ArgumentCaptor<KbQaConfig> saved = ArgumentCaptor.forClass(KbQaConfig.class);
+        verify(configMapper).updateById(saved.capture());
+        assertThat(saved.getValue().getQueryRewriteEnabled()).isNull();
+        ArgumentCaptor<AuditLog> audit = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogService).write(audit.capture());
+        assertThat(audit.getValue().getFailDetail()).contains("\"old\":1").contains("\"new\":null");
+    }
+
+    @Test
+    void unchangedQueryRewriteDoesNotWriteAudit() {
+        KbQaConfig existing = fullRow(null, null);
+        when(configMapper.selectById(KB_ID)).thenReturn(existing);
+
+        service.update(KB_ID, policyReq(null, null, null));
+
+        verify(auditLogService, never()).write(any(AuditLog.class));
     }
 }

@@ -106,10 +106,14 @@ export interface QaConfigView {
   retrievalMode: string | null
   /** 知识库显式精排开关（null=跟随全局） */
   rerankEnabled: boolean | null
+  /** 知识库显式 Query 改写开关（null=跟随全局；B1/V15） */
+  queryRewriteEnabled: boolean | null
   /** inherit / doc / table / custom */
   preset: string
   effectiveRetrievalMode: string
   effectiveRerankEnabled: boolean
+  /** 实际生效的 Query 改写开关（KB 三态 > 全局） */
+  effectiveQueryRewriteEnabled: boolean
   /** 库体检：片段数与阈值 */
   chunkCount: number
   hybridMinChunks: number
@@ -136,6 +140,8 @@ export interface QaConfigPayload {
   preset?: string
   retrievalMode?: string | null
   rerankEnabled?: boolean | null
+  /** Query 改写三态：inherit/on/off（B1/V15；custom 时生效） */
+  queryRewriteMode?: string | null
 }
 
 export function updateQaConfig(kbId: string, data: QaConfigPayload): Promise<QaConfigView> {

@@ -64,14 +64,21 @@ public class QueryRewriteService {
     }
 
     /**
-     * 改写入口：任何失败都返回原 query（绝不抛异常）。
+     * 全局开关入口（保持旧行为）：等价于 {@code rewrite(original, props.queryRewrite.enabled)}。
      */
     public String rewrite(String original) {
-        if (original == null || original.isBlank()) {
+        return rewrite(original, props.getQueryRewrite().isEnabled());
+    }
+
+    /**
+     * 按库生效值入口（B1）：{@code enabled} 由 {@link RetrievalPolicyResolver} 单一来源解析
+     * （KB 三态 > 全局）。关闭时直接返回原 query；其余超时/失败/短路仍回退原 query。
+     */
+    public String rewrite(String original, boolean enabled) {
+        if (!enabled) {
             return original;
         }
-        RetrievalProperties.QueryRewrite cfg = props.getQueryRewrite();
-        if (!cfg.isEnabled()) {
+        if (original == null || original.isBlank()) {
             return original;
         }
         String query = original.strip();

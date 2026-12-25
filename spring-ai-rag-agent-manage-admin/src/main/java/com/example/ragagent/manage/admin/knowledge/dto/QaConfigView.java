@@ -14,6 +14,8 @@ package com.example.ragagent.manage.admin.knowledge.dto;
  * @param preset                  预设：inherit（未单独设置）/ doc / table / custom
  * @param effectiveRetrievalMode  实际生效的检索方式（KB 覆盖或全局）
  * @param effectiveRerankEnabled  实际生效的精排开关
+ * @param queryRewriteEnabled     KB 显式 Query 改写开关（null=跟随全局；B1/V15）
+ * @param effectiveQueryRewriteEnabled 实际生效的 Query 改写开关（KB 三态 > 全局）
  * @param chunkCount              该库当前片段数（库体检）
  * @param hybridMinChunks         混合检索最小片段数（低于此值不允许选 hybrid）
  * @param hybridWarnChunks        黄色警告阈值
@@ -24,6 +26,7 @@ public record QaConfigView(String systemPrompt, int topN, double threshold,
                            String defaultSystemPrompt,
                            String retrievalMode, Boolean rerankEnabled, String preset,
                            String effectiveRetrievalMode, boolean effectiveRerankEnabled,
+                           Boolean queryRewriteEnabled, boolean effectiveQueryRewriteEnabled,
                            int chunkCount, int hybridMinChunks, int hybridWarnChunks,
                            String retrievalWarning) {
 }

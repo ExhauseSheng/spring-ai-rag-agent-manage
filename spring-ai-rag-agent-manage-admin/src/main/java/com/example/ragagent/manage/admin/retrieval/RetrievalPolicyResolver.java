@@ -22,8 +22,9 @@ public class RetrievalPolicyResolver {
 
     private static final Logger log = LoggerFactory.getLogger(RetrievalPolicyResolver.class);
 
-    /** 生效策略快照。 */
-    public record Policy(RetrievalProperties.Mode mode, boolean rerankEnabled) {
+    /** 生效策略快照（B1：queryRewriteEnabled 为按库三态解析后的实际值）。 */
+    public record Policy(RetrievalProperties.Mode mode, boolean rerankEnabled,
+                         boolean queryRewriteEnabled) {
     }
 
     private final KbQaConfigMapper configMapper;
@@ -53,8 +54,9 @@ public class RetrievalPolicyResolver {
     public static Policy from(KbQaConfig row, RetrievalProperties props) {
         RetrievalProperties.Mode globalMode = props.getMode();
         boolean globalRerank = props.getRerank().isEnabled();
+        boolean globalQueryRewrite = props.getQueryRewrite().isEnabled();
         if (row == null) {
-            return new Policy(globalMode, globalRerank);
+            return new Policy(globalMode, globalRerank, globalQueryRewrite);
         }
         RetrievalProperties.Mode mode = globalMode;
         if (row.getRetrievalMode() != null && !row.getRetrievalMode().isBlank()) {
@@ -69,6 +71,8 @@ public class RetrievalPolicyResolver {
         }
         boolean rerank = row.getRerankEnabled() == null
                 ? globalRerank : row.getRerankEnabled() == 1;
-        return new Policy(mode, rerank);
+        boolean queryRewrite = row.getQueryRewriteEnabled() == null
+                ? globalQueryRewrite : row.getQueryRewriteEnabled() == 1;
+        return new Policy(mode, rerank, queryRewrite);
     }
 }

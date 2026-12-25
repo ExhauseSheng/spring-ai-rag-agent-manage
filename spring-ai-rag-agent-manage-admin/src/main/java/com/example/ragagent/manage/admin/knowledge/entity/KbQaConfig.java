@@ -34,6 +34,9 @@ public class KbQaConfig {
     /** 精排开关（V13）：NULL=跟随全局 app.retrieval.rerank.enabled；1=开 0=关。 */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Integer rerankEnabled;
+    /** Query 改写开关（V15）：NULL=跟随全局 app.retrieval.query-rewrite.enabled；1=开 0=关。 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Integer queryRewriteEnabled;
     private Long updatedBy;
     private LocalDateTime updatedAt;
 
@@ -53,6 +56,8 @@ public class KbQaConfig {
     public void setRetrievalMode(String retrievalMode) { this.retrievalMode = retrievalMode; }
     public Integer getRerankEnabled() { return rerankEnabled; }
     public void setRerankEnabled(Integer rerankEnabled) { this.rerankEnabled = rerankEnabled; }
+    public Integer getQueryRewriteEnabled() { return queryRewriteEnabled; }
+    public void setQueryRewriteEnabled(Integer queryRewriteEnabled) { this.queryRewriteEnabled = queryRewriteEnabled; }
     public Long getUpdatedBy() { return updatedBy; }
     public void setUpdatedBy(Long updatedBy) { this.updatedBy = updatedBy; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

@@ -54,6 +54,7 @@ class RecallServiceTest {
     private RetrievalProperties retrievalProperties;
     private RerankService rerankService;
     private QueryRewriteService queryRewriteService;
+    private com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver policyResolver;
     private QaTraceService qaTraceService;
     private RecallService service;
 
@@ -90,14 +91,14 @@ class RecallServiceTest {
                 });
         // G3 Query 改写：默认透传原 query（改写专项用例单独覆盖）
         QueryRewriteService queryRewriteService = mock(QueryRewriteService.class);
-        when(queryRewriteService.rewrite(anyString()))
+        when(queryRewriteService.rewrite(anyString(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenAnswer(inv -> inv.getArgument(0));
         qaTraceService = mock(QaTraceService.class);
-        com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver policyResolver =
-                mock(com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver.class);
+        policyResolver = mock(com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver.class);
         when(policyResolver.resolve(org.mockito.ArgumentMatchers.any())).thenAnswer(inv ->
                 new com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver.Policy(
-                        retrievalProperties.getMode(), retrievalProperties.getRerank().isEnabled()));
+                        retrievalProperties.getMode(), retrievalProperties.getRerank().isEnabled(),
+                        retrievalProperties.getQueryRewrite().isEnabled()));
         service = new RecallService(vectorStore, jdbc, kbMapper, qaConfigService,
                 hybridRetrievalService, retrievalProperties, rerankService, queryRewriteService,
                 qaTraceService, policyResolver);
@@ -105,6 +106,7 @@ class RecallServiceTest {
         this.retrievalProperties = retrievalProperties;
         this.rerankService = rerankService;
         this.queryRewriteService = queryRewriteService;
+        this.policyResolver = policyResolver;
     }
 
     @AfterEach
@@ -413,8 +415,12 @@ class RecallServiceTest {
 
     @Test
     void rewritesQueryBeforeRetrievalAndExposesEffectiveQuery() {
-        // G3：改写结果用于检索；响应 effectiveQuery 记录实际查询
-        when(queryRewriteService.rewrite(anyString())).thenReturn("数据库 连接 配置 安装步骤");
+        // G3/B1：改写结果用于检索；effectiveQuery 记录实际查询，applied=true
+        when(policyResolver.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(
+                new com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver.Policy(
+                        RetrievalProperties.Mode.VECTOR, false, true));
+        when(queryRewriteService.rewrite(anyString(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn("数据库 连接 配置 安装步骤");
         stubSearch(List.of(hit("11", 0.9)));
         stubDbRows(11L);
 
@@ -424,12 +430,18 @@ class RecallServiceTest {
         verify(vectorStore).similaritySearch(captor.capture());
         assertThat(captor.getValue().getQuery()).isEqualTo("数据库 连接 配置 安装步骤");
         assertThat(result.effectiveQuery()).isEqualTo("数据库 连接 配置 安装步骤");
+        assertThat(result.effectiveQueryRewriteEnabled()).isTrue();
+        assertThat(result.queryRewriteApplied()).isTrue();
     }
 
     @Test
     void rewriteFallbackKeepsOriginalQuery() {
-        // 改写失败/关闭 → 回退原 query（RecallResult.effectiveQuery 等于原问题）
-        when(queryRewriteService.rewrite(anyString())).thenAnswer(inv -> inv.getArgument(0));
+        // B1：开关开但改写未发生（超时/短路/返回原句）→ effective=true 且 applied=false
+        when(policyResolver.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(
+                new com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver.Policy(
+                        RetrievalProperties.Mode.VECTOR, false, true));
+        when(queryRewriteService.rewrite(anyString(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenAnswer(inv -> inv.getArgument(0));
         stubSearch(List.of(hit("11", 0.9)));
         stubDbRows(11L);
 
@@ -439,6 +451,8 @@ class RecallServiceTest {
         verify(vectorStore).similaritySearch(captor.capture());
         assertThat(captor.getValue().getQuery()).isEqualTo("原始问题内容");
         assertThat(result.effectiveQuery()).isEqualTo("原始问题内容");
+        assertThat(result.effectiveQueryRewriteEnabled()).isTrue();
+        assertThat(result.queryRewriteApplied()).isFalse();
     }
 
     @Test

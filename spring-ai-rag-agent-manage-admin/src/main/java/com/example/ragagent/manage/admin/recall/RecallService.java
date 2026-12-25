@@ -118,7 +118,9 @@ public class RecallService {
 
         // G3：检索前置 Query 改写（失败/超时/空返回自动回退原 query，绝不 500）；
         // 改写结果仅用于检索，rerank 仍按用户原问题判断相关性（更贴近真实意图）。
-        String effectiveQuery = queryRewriteService.rewrite(question.strip());
+        boolean effectiveQueryRewriteEnabled = policy.queryRewriteEnabled();
+        String effectiveQuery = queryRewriteService.rewrite(question.strip(), effectiveQueryRewriteEnabled);
+        boolean queryRewriteApplied = !effectiveQuery.equals(question.strip());
 
         long traceStart = System.currentTimeMillis();
         int rerankMs = 0;
@@ -168,7 +170,8 @@ public class RecallService {
                 return new RecallResult(effectiveTopN, effectiveThreshold, List.of(), effectiveQuery,
                         recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, false,
                                 sessionId), 0, 0, false,
-                        actualMode(false), policy.mode() == RetrievalProperties.Mode.HYBRID);
+                        actualMode(false), policy.mode() == RetrievalProperties.Mode.HYBRID,
+                        effectiveQueryRewriteEnabled, queryRewriteApplied);
             }
             candidates = new ArrayList<>(raw.size());
             for (Document d : raw) {
@@ -190,7 +193,8 @@ public class RecallService {
                         recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, usedHybrid,
                                 sessionId), 0, 0, false,
                         actualMode(usedHybrid),
-                        policy.mode() == RetrievalProperties.Mode.HYBRID && !usedHybrid);
+                        policy.mode() == RetrievalProperties.Mode.HYBRID && !usedHybrid,
+                        effectiveQueryRewriteEnabled, queryRewriteApplied);
         }
 
         // ② DB 联查：权威展示数据 + 过滤已删分段残留（向量删除失败的兜底防线）
@@ -272,7 +276,7 @@ public class RecallService {
         }
         log.info("召回测试 kbId={} queryTopN={} threshold={} mode={} usedHybrid={} rewritten={} candidates={} rerankedCount={} tailTruncated={} validHits={}",
                 kbId, effectiveTopN, effectiveThreshold, policy.mode(), usedHybrid,
-                !effectiveQuery.equals(question.strip()),
+                queryRewriteApplied,
                 surviving.size(), rerankScores.stream().filter(java.util.Objects::nonNull).count(),
                 tailTruncated, hits.size());
 
@@ -284,7 +288,8 @@ public class RecallService {
         return new RecallResult(effectiveTopN, effectiveThreshold, hits, effectiveQuery, traceId,
                 tailTruncated, rerankedCount, rerankApplied,
                 actualMode(usedHybrid),
-                policy.mode() == RetrievalProperties.Mode.HYBRID && !usedHybrid);
+                policy.mode() == RetrievalProperties.Mode.HYBRID && !usedHybrid,
+                effectiveQueryRewriteEnabled, queryRewriteApplied);
     }
 
     /** 实际执行模式（API 与 trace 共用同一表达式）：hybrid 真跑=HYBRID，降级/纯向量=VECTOR。 */

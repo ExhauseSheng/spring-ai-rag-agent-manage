@@ -1,6 +1,7 @@
 package com.example.ragagent.manage.admin.knowledge;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -9,6 +10,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import com.example.ragagent.manage.admin.audit.AuditLogService;
+import com.example.ragagent.manage.admin.audit.entity.AuditLog;
 import com.example.ragagent.manage.admin.common.BizException;
 import com.example.ragagent.manage.admin.gpu.GpuBudgetGuard;
 import com.example.ragagent.manage.admin.knowledge.dto.QaConfigUpdateRequest;
@@ -53,16 +56,19 @@ public class QaConfigService {
     private final JdbcTemplate jdbc;
     private final RetrievalPolicyResolver policyResolver;
     private final GpuBudgetGuard gpuGuard;
+    private final AuditLogService auditLogService;
 
     public QaConfigService(KbQaConfigMapper configMapper, KnowledgeBaseMapper kbMapper,
                            UserMapper userMapper, JdbcTemplate jdbc,
-                           RetrievalPolicyResolver policyResolver, GpuBudgetGuard gpuGuard) {
+                           RetrievalPolicyResolver policyResolver, GpuBudgetGuard gpuGuard,
+                           AuditLogService auditLogService) {
         this.configMapper = configMapper;
         this.kbMapper = kbMapper;
         this.userMapper = userMapper;
         this.jdbc = jdbc;
         this.policyResolver = policyResolver;
         this.gpuGuard = gpuGuard;
+        this.auditLogService = auditLogService;
     }
 
     /** 生效参数快照（召回测试/问答共用；无配置行回落内置默认）。 */
@@ -127,6 +133,7 @@ public class QaConfigService {
         // S45：预设展开成显式值（库里不存 doc/table 字样）；custom/空 → 使用显式字段
         String requestedMode = normalizeMode(req.retrievalMode());
         Boolean requestedRerank = req.rerankEnabled();
+        RewriteUpdate requestedRewrite = parseQueryRewriteMode(req.queryRewriteMode());
         boolean clearPolicy = false;
         String preset = req.preset() == null ? null : req.preset().trim().toLowerCase(java.util.Locale.ROOT);
         if (preset != null && !preset.isEmpty()) {
@@ -143,9 +150,10 @@ public class QaConfigService {
                     // 两项各自可选（null=不修改/跟随全局）
                 }
                 case "inherit" -> {
-                    // 恢复“跟随全局”：显式清空两列（NULL 语义）
+                    // 恢复“跟随全局”：显式清空检索策略三列（NULL 语义）
                     requestedMode = null;
                     requestedRerank = null;
+                    requestedRewrite = RewriteUpdate.INHERIT;
                     clearPolicy = true;
                 }
                 default -> throw new BizException(400, "预设仅支持 doc / table / custom / inherit");
@@ -154,6 +162,7 @@ public class QaConfigService {
 
         KbQaConfig row = configMapper.selectById(kbId);
         boolean created = row == null;
+        Integer oldQueryRewrite = row == null ? null : row.getQueryRewriteEnabled();
         // 库体检：只在“会改变 mode”的写入（新建 / retrieval_mode 值变化）且目标为 hybrid 时拦截
         boolean modeChanged = requestedMode != null
                 && (created || !requestedMode.equals(normalizeMode(row.getRetrievalMode())));
@@ -189,19 +198,47 @@ public class QaConfigService {
                 row.setRerankEnabled(requestedRerank ? 1 : 0);
             }
         }
+        switch (requestedRewrite) {
+            case INHERIT -> row.setQueryRewriteEnabled(null);
+            case ON -> row.setQueryRewriteEnabled(1);
+            case OFF -> row.setQueryRewriteEnabled(0);
+            case KEEP -> {
+                // 保持原值（V15 三态；null 表示跟随全局）
+            }
+        }
         row.setUpdatedBy(currentUid());
         if (created) {
             configMapper.insert(row);
         } else {
             configMapper.updateById(row);
         }
-        log.info("问答配置保存 kbId={} topN={} threshold={} citation={} retrievalMode={} rerank={}（{}）",
+        log.info("问答配置保存 kbId={} topN={} threshold={} citation={} retrievalMode={} rerank={} queryRewrite={}（{}）",
                 kbId, row.getTopN(), row.getSimilarityThreshold(), row.getCitationEnabled(),
-                row.getRetrievalMode(), row.getRerankEnabled(), created ? "新建" : "更新");
+                row.getRetrievalMode(), row.getRerankEnabled(), row.getQueryRewriteEnabled(),
+                created ? "新建" : "更新");
+        if (created || !java.util.Objects.equals(oldQueryRewrite, row.getQueryRewriteEnabled())) {
+            writeQueryRewriteAudit(kbId, oldQueryRewrite, row.getQueryRewriteEnabled());
+        }
         return view(configMapper.selectById(kbId));
     }
 
     // ===== 内部 =====
+
+    /** Query 改写三态更新（B1/V15）：NULL=跟随全局 / 1=强制开 / 0=强制关。 */
+    private enum RewriteUpdate { KEEP, INHERIT, ON, OFF }
+
+    private static RewriteUpdate parseQueryRewriteMode(String value) {
+        if (value == null || value.isBlank()) {
+            return RewriteUpdate.KEEP;
+        }
+        String mode = value.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (mode) {
+            case "inherit" -> RewriteUpdate.INHERIT;
+            case "on", "true", "1" -> RewriteUpdate.ON;
+            case "off", "false", "0" -> RewriteUpdate.OFF;
+            default -> throw new BizException(400, "查询改写仅支持 inherit / on / off");
+        };
+    }
 
     /** 规范化检索方式；非法值直接 400（不写库）。 */
     private static String normalizeMode(String value) {
@@ -264,6 +301,9 @@ public class QaConfigService {
         String explicitMode = row == null ? null : row.getRetrievalMode();
         Boolean explicitRerank = row == null || row.getRerankEnabled() == null
                 ? null : row.getRerankEnabled() == 1;
+        Boolean explicitRewrite = row == null || row.getQueryRewriteEnabled() == null
+                ? null : row.getQueryRewriteEnabled() == 1;
+        boolean effectiveRewrite = eff.queryRewriteEnabled();
         // 预设只按“显式两列”反推（P2）：若用生效值反推，只在 rerank 一列显式、mode 仍 NULL 时
         // 会被误显示成 doc/table，用户直接保存就把 mode 悄悄固化成全局值、不再跟随全局。
         String preset;
@@ -297,7 +337,7 @@ public class QaConfigService {
             return new QaConfigView(DEFAULT_SYSTEM_PROMPT, DEFAULT_TOP_N, DEFAULT_THRESHOLD,
                     true, true, DEFAULT_SYSTEM_PROMPT,
                     null, null, preset, eff.mode().name().toLowerCase(java.util.Locale.ROOT),
-                    effectiveRerank, chunks, min, warn, warning);
+                    effectiveRerank, null, effectiveRewrite, chunks, min, warn, warning);
         }
         return new QaConfigView(
                 row.getSystemPrompt(),
@@ -308,6 +348,7 @@ public class QaConfigService {
                 DEFAULT_SYSTEM_PROMPT,
                 explicitMode, explicitRerank, preset,
                 eff.mode().name().toLowerCase(java.util.Locale.ROOT), effectiveRerank,
+                explicitRewrite, effectiveRewrite,
                 chunks, min, warn, warning);
     }
 
@@ -329,6 +370,33 @@ public class QaConfigService {
         if (n == null || n == 0) {
             throw new BizException(403, "无权限");
         }
+    }
+
+    /**
+     * 审计 Query 改写旧值→新值（B1）。审计表没有通用 detail 列，沿用 fail_detail 承载；
+     * 审计失败由 {@link AuditLogService#write} 自行吞掉，绝不影响配置保存。
+     */
+    private void writeQueryRewriteAudit(Long kbId, Integer oldValue, Integer newValue) {
+        Long uid = currentUid();
+        SysUser user = uid == null ? null : userMapper.selectById(uid);
+        AuditLog entry = new AuditLog();
+        entry.setEventType("KB_QA_CONFIG_QUERY_REWRITE_UPDATE");
+        entry.setActorId(uid);
+        entry.setActorUsername(user == null ? null : user.getUsername());
+        entry.setActorRole(user == null ? null : user.getRole());
+        entry.setTargetType("KB_QA_CONFIG");
+        entry.setTargetIds("[" + kbId + "]");
+        entry.setResult("SUCCESS");
+        entry.setDeletedCount(0);
+        entry.setFailedCount(0);
+        entry.setFailDetail("{\"queryRewriteEnabled\":{\"old\":" + jsonInt(oldValue)
+                + ",\"new\":" + jsonInt(newValue) + "}}");
+        entry.setCreatedAt(LocalDateTime.now());
+        auditLogService.write(entry);
+    }
+
+    private static String jsonInt(Integer value) {
+        return value == null ? "null" : String.valueOf(value);
     }
 
     private Long currentUid() {

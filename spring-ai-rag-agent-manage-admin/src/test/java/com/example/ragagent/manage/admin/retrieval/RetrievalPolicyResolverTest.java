@@ -26,10 +26,15 @@ class RetrievalPolicyResolverTest {
     }
 
     private KbQaConfig row(String mode, Integer rerank) {
+        return row(mode, rerank, null);
+    }
+
+    private KbQaConfig row(String mode, Integer rerank, Integer queryRewrite) {
         KbQaConfig row = new KbQaConfig();
         row.setKbId(KB_ID);
         row.setRetrievalMode(mode);
         row.setRerankEnabled(rerank);
+        row.setQueryRewriteEnabled(queryRewrite);
         return row;
     }
 
@@ -40,6 +45,7 @@ class RetrievalPolicyResolverTest {
 
         assertThat(p.mode()).isEqualTo(RetrievalProperties.Mode.VECTOR);
         assertThat(p.rerankEnabled()).isFalse();
+        assertThat(p.queryRewriteEnabled()).isFalse();
     }
 
     @Test
@@ -49,6 +55,7 @@ class RetrievalPolicyResolverTest {
 
         assertThat(p.mode()).isEqualTo(RetrievalProperties.Mode.HYBRID);
         assertThat(p.rerankEnabled()).isFalse();
+        assertThat(p.queryRewriteEnabled()).isFalse();
     }
 
     @Test
@@ -60,6 +67,7 @@ class RetrievalPolicyResolverTest {
         // mode 回落全局 hybrid；rerank 用 KB 显式 1
         assertThat(p.mode()).isEqualTo(RetrievalProperties.Mode.HYBRID);
         assertThat(p.rerankEnabled()).isTrue();
+        assertThat(p.queryRewriteEnabled()).isFalse();
     }
 
     @Test
@@ -69,6 +77,27 @@ class RetrievalPolicyResolverTest {
 
         assertThat(p.mode()).isEqualTo(RetrievalProperties.Mode.VECTOR);
         assertThat(p.rerankEnabled()).isTrue();
+        assertThat(p.queryRewriteEnabled()).isFalse();
     }
 
+    @Test
+    void queryRewriteNullFollowsGlobal() {
+        props.getQueryRewrite().setEnabled(true);
+        RetrievalPolicyResolver.Policy p = resolver.resolve(row(null, null, null));
+        assertThat(p.queryRewriteEnabled()).isTrue();
+    }
+
+    @Test
+    void queryRewriteOnOverridesGlobalOff() {
+        props.getQueryRewrite().setEnabled(false);
+        RetrievalPolicyResolver.Policy p = resolver.resolve(row(null, null, 1));
+        assertThat(p.queryRewriteEnabled()).isTrue();
+    }
+
+    @Test
+    void queryRewriteOffOverridesGlobalOn() {
+        props.getQueryRewrite().setEnabled(true);
+        RetrievalPolicyResolver.Policy p = resolver.resolve(row(null, null, 0));
+        assertThat(p.queryRewriteEnabled()).isFalse();
+    }
 }
