@@ -3,8 +3,10 @@ package com.example.ragagent.manage.admin.ocr;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -19,10 +21,12 @@ import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.example.ragagent.manage.admin.chunk.ParsedDocument;
 import com.example.ragagent.manage.admin.document.DocumentMapper;
 import com.example.ragagent.manage.admin.document.entity.KbDocument;
 import com.example.ragagent.manage.admin.document.parse.ParseTaskService;
+import com.example.ragagent.manage.admin.ocr.entity.DocumentOcrPage;
 import com.example.ragagent.manage.admin.storage.StorageService;
 
 import jakarta.annotation.PreDestroy;
@@ -31,8 +35,13 @@ import jakarta.annotation.PreDestroy;
  * OCR 异步任务（S39 Step 5）：提交幂等 → 渲染 → 租约内逐页识别 → 合并 → 复用切分/向量化。
  *
  * <p><b>抢占（A1）</b>：只有 worker 在页边界检查；有在线问答 → 停侧车/等显存/重暖 →
- * 任务回 PENDING（进度清零，v1 无页缓存）；同一文档在线抢占 ≥5 次 → FAILED
- * 「在线问答繁忙，OCR 被反复抢占，请在空闲时段重试」，与“显存超时”区分。</p>
+ * 任务回 PENDING（B3 起已完成页落 V16 并保留，重投续跑，不再从第 1 页重来）；
+ * 同一文档在线抢占 ≥5 次 → FAILED「在线问答繁忙，OCR 被反复抢占，请在空闲时段重试」，
+ * 与“显存超时”区分。</p>
+ *
+ * <p><b>断点续跑（B3）</b>：每页识别完立即 upsert `document_ocr_page`；任务开始先读页表，
+ * 同 content_hash 的页复用、不调侧车，从第一个缺口页继续。`ocr_pages_done` 由页表行数派生
+ * （单一来源）。重启接管（takeoverOnStartup）把 RUNNING→PENDING 后，同样从这里续跑。</p>
  *
  * <p><b>等待（A1/A4）</b>：5s 轮询超时只作废本次租约、任务回 PENDING；显存等待累计 5min
  * 才 FAILED；PENDING 排队/崩溃由 30min 清扫兜底，RUNNING 执行停滞由 5min 清扫兜底。</p>
@@ -46,6 +55,7 @@ public class OcrTaskService {
     static final String VRAM_TIMEOUT_REASON = "OCR 显存资源超时（5 分钟）";
 
     private final DocumentMapper documentMapper;
+    private final DocumentOcrPageMapper pageMapper;
     private final StorageService storageService;
     private final OcrStateWriter stateWriter;
     private final OcrDecisionService decisionService;
@@ -70,7 +80,8 @@ public class OcrTaskService {
                 return t;
             });
 
-    public OcrTaskService(DocumentMapper documentMapper, StorageService storageService,
+    public OcrTaskService(DocumentMapper documentMapper, DocumentOcrPageMapper pageMapper,
+                          StorageService storageService,
                           OcrStateWriter stateWriter, OcrDecisionService decisionService,
                           OcrPageRenderer renderer, OcrSidecarClient client,
                           OcrMarkdownMerger merger, ParseTaskService parseTaskService,
@@ -78,6 +89,7 @@ public class OcrTaskService {
                           VramWaitTracker vramWaitTracker, OcrProperties props,
                           @Qualifier("ocrExecutor") ThreadPoolTaskExecutor executor) {
         this.documentMapper = documentMapper;
+        this.pageMapper = pageMapper;
         this.storageService = storageService;
         this.stateWriter = stateWriter;
         this.decisionService = decisionService;
@@ -130,11 +142,19 @@ public class OcrTaskService {
      * @throws TaskRejectedException 队列满（调用方必须回滚 document 行 + 对象）
      */
     public boolean enqueue(Long docId, boolean force) {
+        // force 重识别前先读旧状态：全成功文档必须清页缓存才会真重跑；
+        // PARTIAL/FAILED 保留缓存用于断点续跑（状态守卫通过后再清，避免清完却被拒绝）。
+        KbDocument before = force ? documentMapper.selectById(docId) : null;
         boolean queued = force
                 ? stateWriter.markPendingForce(docId, OcrEngineVersion.CURRENT)
                 : stateWriter.markPending(docId, OcrEngineVersion.CURRENT);
         if (!queued) {
             return false;
+        }
+        if (before != null && "SUCCESS".equals(before.getStatus())
+                && "SUCCESS".equals(before.getOcrStatus())) {
+            int removed = pageMapper.deleteByDoc(docId);
+            log.info("OCR 手动重识别（全成功文档）：清理页缓存 {} 页 docId={}", removed, docId);
         }
         plans.put(docId, force);
         try {
@@ -153,7 +173,8 @@ public class OcrTaskService {
 
     public void retry(Long docId) {
         if (!enqueue(docId, true)) {
-            throw new IllegalStateException("文档状态不允许重识别（需 SUCCESS/FAILED）");
+            throw new IllegalStateException(
+                    "当前文档状态不允许重新识别（需 SUCCESS/FAILED，或 PARSING 且 OCR 未排队/未在运行）");
         }
     }
 
@@ -189,12 +210,42 @@ public class OcrTaskService {
                 cleanupPlan(docId);
                 return;
             }
+            // B3：先读页缓存并算本页图指纹；同指纹页复用，不调侧车
+            List<Integer> pageNos = new ArrayList<>(images.size());
+            Map<Integer, String> hashes = new HashMap<>();
+            Set<Integer> reusablePages = new HashSet<>();
             Map<Integer, OcrSidecarClient.PageResult> results = new HashMap<>();
-            List<Integer> failedPages = new ArrayList<>();
-            int success = 0;
-            int processed = 0;
-            boolean doneAll = false;
+            Map<Integer, DocumentOcrPage> existingByPage =
+                    OcrResumePlanner.byPage(pageMapper.selectByDoc(docId));
+            for (OcrPageRenderer.PageImage image : images) {
+                pageNos.add(image.pageNo());
+                String hash = OcrPageHash.sha256Hex(image.png());
+                hashes.put(image.pageNo(), hash);
+                DocumentOcrPage cached = existingByPage.get(image.pageNo());
+                if (OcrResumePlanner.isReusable(cached, hash)) {
+                    reusablePages.add(image.pageNo());
+                    results.put(image.pageNo(), new OcrSidecarClient.PageResult(
+                            cached.getText(), cached.getMarkdown(),
+                            Boolean.TRUE.equals(cached.getIsTable())));
+                }
+            }
+            // 从第一个缺口页继续；无缺口时等价 max(page_no)+1
+            int processed = OcrResumePlanner.firstPendingIndex(pageNos, reusablePages);
+            if (processed > 0) {
+                log.info("OCR 续跑 docId={} 复用已完成页={}/{} 起始页={}", docId,
+                        reusablePages.size(), images.size(),
+                        processed < images.size() ? images.get(processed).pageNo() : "无（全部已完成）");
+            }
+            boolean doneAll = processed >= images.size();
             boolean runningMarked = false;
+            if (doneAll) {
+                // 全部页已落库：不占显卡、不再调侧车，直接重新合并/切分（例如只重试索引失败）
+                if (!stateWriter.markRunning(docId, images.size())) {
+                    cleanupPlan(docId);
+                    return;
+                }
+                runningMarked = true;
+            }
             while (!doneAll) {
                 OcrLeaseService.LeaseOutcome outcome = leaseService.acquire();
                 if (!outcome.granted()) {
@@ -218,7 +269,7 @@ public class OcrTaskService {
                         }
                         // 关键：先写回 PENDING 再重投；RUNNING 状态下重投会被守卫静默丢弃
                         stateWriter.markWaitingPending(docId);
-                        log.info("OCR 让路等待（回到 PENDING，重新从第 1 页开始）docId={} reason={}",
+                        log.info("OCR 让路等待（回到 PENDING，已完成页保留续跑）docId={} reason={}",
                                 docId, outcome.reason());
                         scheduleRetry(docId);
                     } else {
@@ -247,22 +298,28 @@ public class OcrTaskService {
                                 cleanupPlan(docId);
                             } else {
                                 stateWriter.markPreemptedPending(docId);
-                                log.info("OCR 抢占让路回 PENDING，重新从第 1 页开始 docId={} preemptCount={}",
+                                log.info("OCR 抢占让路回 PENDING，已完成页保留续跑 docId={} preemptCount={}",
                                         docId, count);
                                 scheduleRetry(docId);
                             }
                             return;
                         }
                         OcrPageRenderer.PageImage image = images.get(processed);
+                        if (reusablePages.contains(image.pageNo())) {
+                            // 缺口之后的已成功页：复用缓存，不调侧车
+                            processed++;
+                            continue;
+                        }
                         OcrSidecarClient.PageResult result = ocrWithRetry(docId, image);
                         if (result != null) {
+                            // 每页识别完立即 upsert（不是全跑完再批量写）；content_hash 判等复用
+                            pageMapper.upsert(toPageRow(docId, image, result,
+                                    hashes.get(image.pageNo())));
                             results.put(image.pageNo(), result);
-                            success++;
-                        } else {
-                            failedPages.add(image.pageNo());
                         }
                         processed++;
-                        if (!stateWriter.progress(docId, processed)) {
+                        // 进度只由 V16 页表行数派生（单一来源）
+                        if (!stateWriter.syncProgress(docId)) {
                             return;
                         }
                         if (leaseService.leaseLimitReached()) {
@@ -275,21 +332,22 @@ public class OcrTaskService {
                 doneAll = processed >= images.size();
             }
 
-            if (success == 0) {
+            List<Integer> missingPages = OcrResumePlanner.missingPages(pageNos, results.keySet());
+            if (results.isEmpty()) {
                 stateWriter.markFailed(docId, "OCR 识别失败：全部 " + images.size() + " 页失败");
                 cleanupPlan(docId);
                 return;
             }
-            String ocrStatus = failedPages.isEmpty() ? "SUCCESS" : "PARTIAL";
-            String failReason = failedPages.isEmpty() ? null
-                    : "部分页识别失败：第 " + failedPages + " 页";
+            String ocrStatus = missingPages.isEmpty() ? "SUCCESS" : "PARTIAL";
+            String failReason = missingPages.isEmpty() ? null
+                    : "部分页识别失败：第 " + missingPages + " 页";
             ParsedDocument parsed = merger.assemble(doc.getExt(), bytes, decision.totalPages(),
                     decision.pages(), results);
-            stateWriter.progress(docId, images.size());
+            stateWriter.syncProgress(docId);
             try {
                 parseTaskService.indexParsed(docId, parsed, ocrStatus, failReason);
-                log.info("OCR 完成 docId={} status={} pages={} success={} failed={}",
-                        docId, ocrStatus, images.size(), success, failedPages.size());
+                log.info("OCR 完成 docId={} status={} pages={} completed={} missing={}",
+                        docId, ocrStatus, images.size(), results.size(), missingPages.size());
             } catch (Exception e) {
                 log.warn("OCR 成功但入库失败 docId={} reason={}", docId, e.getMessage());
                 stateWriter.markIndexFailed(docId, "OCR 已识别但切分/向量化失败：" + e.getMessage(), ocrStatus);
@@ -300,6 +358,19 @@ public class OcrTaskService {
             stateWriter.markFailed(docId, "OCR 任务异常：" + e.getMessage());
             cleanupPlan(docId);
         }
+    }
+
+    private static DocumentOcrPage toPageRow(Long docId, OcrPageRenderer.PageImage image,
+                                             OcrSidecarClient.PageResult result, String hash) {
+        DocumentOcrPage row = new DocumentOcrPage();
+        row.setId(IdWorker.getId());
+        row.setDocId(docId);
+        row.setPageNo(image.pageNo());
+        row.setText(result.text());
+        row.setMarkdown(result.markdown());
+        row.setIsTable(result.table());
+        row.setContentHash(hash);
+        return row;
     }
 
     private OcrSidecarClient.PageResult ocrWithRetry(Long docId, OcrPageRenderer.PageImage image) {

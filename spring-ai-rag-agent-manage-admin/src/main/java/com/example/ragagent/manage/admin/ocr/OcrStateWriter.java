@@ -22,6 +22,15 @@ public class OcrStateWriter {
     private static final Logger log = LoggerFactory.getLogger(OcrStateWriter.class);
     private static final int MAX_REASON = 500;
 
+    /**
+     * 进度唯一来源（B3）：ocr_pages_done 一律由 V16 页表行数派生，不在内存/别处各记一遍。
+     * **语义是“已完成页数（行数）”，不是“最高页号”**——有缺口时（如第 8 页失败、9–12 成功）
+     * 两者不等，前端“识别中 x/y 页”必须按行数显示。
+     * 相关子查询引用外层 document.id；子查询表不同，MySQL 允许。
+     */
+    private static final String DONE_FROM_PAGES =
+            "(SELECT COUNT(*) FROM document_ocr_page p WHERE p.doc_id=document.id)";
+
     private final JdbcTemplate jdbc;
 
     public OcrStateWriter(JdbcTemplate jdbc) {
@@ -31,7 +40,8 @@ public class OcrStateWriter {
     /** 提交条件：未开始/失败/部分成功才允许入队；任务键=doc_id；页数未知置 NULL。 */
     public boolean markPending(Long docId, String engine) {
         int rows = jdbc.update("UPDATE document SET ocr_status='PENDING', ocr_pages_total=NULL, "
-                        + "ocr_pages_done=0, ocr_engine=?, ocr_fail_reason=NULL, updated_at=NOW() "
+                        + "ocr_pages_done=" + DONE_FROM_PAGES + ", ocr_engine=?, ocr_fail_reason=NULL, "
+                        + "updated_at=NOW() "
                         + "WHERE id=? AND status='PARSING' "
                         + "AND (ocr_status IS NULL OR ocr_status IN ('FAILED','PARTIAL'))",
                 engine, docId);
@@ -42,12 +52,20 @@ public class OcrStateWriter {
         return true;
     }
 
-    /** 显式 force 重识别：不带 engine 过滤（同引擎手动重试必须真跑）。 */
+    /**
+     * 显式 force 重识别：不带 engine 过滤（同引擎手动重试必须真跑）。
+     *
+     * <p>守卫必须同时覆盖「未入队的 PARSING 新行」（上传时先落 status=PARSING、ocr_status=NULL，
+     * 再 enqueue）与「SUCCESS/FAILED 重识别」，但**不得覆盖已在队列/在跑的 PARSING 行**
+     * （ocr_status=PENDING/RUNNING），否则会二次入队覆盖 in-flight 状态。
+     * PARSING 准入条件与 {@link #markPending} 完全一致，force 只多认 SUCCESS/FAILED。</p>
+     */
     public boolean markPendingForce(Long docId, String engine) {
         int rows = jdbc.update("UPDATE document SET status='PARSING', ocr_status='PENDING', "
-                        + "ocr_pages_total=NULL, ocr_pages_done=0, ocr_engine=?, "
+                        + "ocr_pages_total=NULL, ocr_pages_done=" + DONE_FROM_PAGES + ", ocr_engine=?, "
                         + "ocr_fail_reason=NULL, updated_at=NOW() "
-                        + "WHERE id=? AND status IN ('SUCCESS','FAILED')",
+                        + "WHERE id=? AND ( status IN ('SUCCESS','FAILED') "
+                        + "OR ( status='PARSING' AND (ocr_status IS NULL OR ocr_status IN ('FAILED','PARTIAL')) ) )",
                 engine, docId);
         if (rows == 0) {
             log.warn("OCR force 入队被状态守卫拒绝 docId={}", docId);
@@ -59,17 +77,22 @@ public class OcrStateWriter {
     /** 渲染完成，写入实际页数并进入 RUNNING。 */
     public boolean markRunning(Long docId, int totalPages) {
         int rows = jdbc.update("UPDATE document SET ocr_status='RUNNING', ocr_pages_total=?, "
-                        + "ocr_pages_done=0, ocr_fail_reason=NULL, updated_at=NOW() "
+                        + "ocr_pages_done=" + DONE_FROM_PAGES + ", ocr_fail_reason=NULL, "
+                        + "updated_at=NOW() "
                         + "WHERE id=? AND status='PARSING' AND ocr_status='PENDING'",
                 totalPages, docId);
         return rows > 0;
     }
 
-    /** 页进度：必须显式更新 updated_at，否则被 5 分钟 RUNNING 清扫误杀。 */
-    public boolean progress(Long docId, int done) {
-        int rows = jdbc.update("UPDATE document SET ocr_pages_done=?, updated_at=NOW() "
+    /**
+     * 页进度：从 V16 页表行数同步（单一来源），并显式更新 updated_at，
+     * 否则被 5 分钟 RUNNING 清扫误杀。
+     */
+    public boolean syncProgress(Long docId) {
+        int rows = jdbc.update("UPDATE document SET ocr_pages_done=" + DONE_FROM_PAGES
+                        + ", updated_at=NOW() "
                         + "WHERE id=? AND status='PARSING' AND ocr_status='RUNNING'",
-                done, docId);
+                docId);
         return rows > 0;
     }
 
@@ -88,10 +111,10 @@ public class OcrStateWriter {
                 truncate(reason), truncate(reason), docId);
     }
 
-    /** 让路/等待（未拿到租约）：回 PENDING 并清进度，重投守卫可接受；v1 无页缓存。 */
+    /** 让路/等待（未拿到租约）：回 PENDING；已完成页保留（进度由页表行数派生），重投后续跑。 */
     public boolean markWaitingPending(Long docId) {
         int rows = jdbc.update("UPDATE document SET ocr_status='PENDING', ocr_pages_total=NULL, "
-                        + "ocr_pages_done=0, ocr_fail_reason=NULL, updated_at=NOW() "
+                        + "ocr_pages_done=" + DONE_FROM_PAGES + ", ocr_fail_reason=NULL, updated_at=NOW() "
                         + "WHERE id=? AND status='PARSING' AND ocr_status IN ('PENDING','RUNNING')",
                 docId);
         return rows > 0;
@@ -120,16 +143,17 @@ public class OcrStateWriter {
                         + "AND updated_at >= ?", Long.class, pendingSince);
         if (!running.isEmpty()) {
             jdbc.update("UPDATE document SET ocr_status='PENDING', ocr_pages_total=NULL, "
-                    + "ocr_pages_done=0, updated_at=NOW() "
+                    + "ocr_pages_done=" + DONE_FROM_PAGES + ", updated_at=NOW() "
                     + "WHERE status='PARSING' AND ocr_status='RUNNING'");
         }
         return new Takeover(running, recentPending);
     }
 
-    /** 在线抢占：回 PENDING（页数/进度清零，v1 无页缓存），updated_at 重置。 */
+    /** 在线抢占：回 PENDING；已完成页保留（进度由页表行数派生），updated_at 重置。 */
     public boolean markPreemptedPending(Long docId) {
         int rows = jdbc.update("UPDATE document SET ocr_status='PENDING', ocr_pages_total=NULL, "
-                        + "ocr_pages_done=0, ocr_fail_reason='OCR 抢占后等待重试', updated_at=NOW() "
+                        + "ocr_pages_done=" + DONE_FROM_PAGES + ", "
+                        + "ocr_fail_reason='OCR 抢占后等待重试', updated_at=NOW() "
                         + "WHERE id=? AND status='PARSING' AND ocr_status='RUNNING'",
                 docId);
         return rows > 0;
