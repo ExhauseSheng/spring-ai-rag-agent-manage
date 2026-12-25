@@ -7,8 +7,10 @@ Run (Paddle GPU venv; cuDNN borrowed from the torch venv):
   %TEMP%\\p1poc-gpu-paddle\\Scripts\\python.exe tools/ocr/serve_ocr.py --port 8020 --device cuda
 
 Protocol:
-  GET  /health -> {"status","device","device_claimed","device_verified",
+  GET  /health -> {"status","process_up","device","device_claimed","device_verified",
                    "cuda_available","model_loaded","load_error","cudnn_error","free_mib"}
+       - status 只表示可服务：ok=cuda+model_loaded；loading=仍在加载；其余 not_ready；
+         process_up 单独表示进程活着（不与可服务语义混用）
        - device = device_verified（兼容旧字段）；加载前恒为 unknown，不因“看得见卡”报 cuda
        - device_verified：主判据 memory_allocated()>0 → cuda；旁证 max_memory_allocated()>0 → cuda；
          兜底本进程极小 GPU 探针（evidence=probe）；全都拿不到 → unknown 并拒绝就绪。
@@ -483,12 +485,21 @@ def health_payload():
 
     字段向后兼容：保留 `device`（语义=verified），新增 `device_claimed`/`device_verified`。
     加载前不得报 cuda（旧实现“看得见卡就算 cuda”已删除）。
+    `status` 只表示**可服务**：`ok` = device_verified=cuda 且 model_loaded=true；
+    `loading` = 仍在加载；其余 `not_ready`。进程存活另用 `process_up`，两种语义不混用。
     `free_mib` / `gpu_free_mib` **仅供参考，不作 device_verified 的证据**。
     """
     verified = _device_verified if _device_verified in ("cuda", "cpu", "unknown") else "unknown"
+    if verified == "cuda" and _loaded:
+        status = "ok"
+    elif (not _loaded) and _model_error is None and verified == "unknown":
+        status = "loading"
+    else:
+        status = "not_ready"
     free_mib = nvidia_free_mib() if _device_claimed == "cuda" else None
     return {
-        "status": "ok",
+        "status": status,
+        "process_up": True,
         "device": verified,
         "device_claimed": _device_claimed,
         "device_verified": verified,

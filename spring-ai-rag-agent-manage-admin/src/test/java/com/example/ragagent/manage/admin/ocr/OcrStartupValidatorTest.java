@@ -4,19 +4,98 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
  * P1.2-S39 启动前置校验：evict=false fail fast；8020 残留只在 OCR 开启时拦截。
+ *
+ * <p>P4：所有子进程改用 Java 测试桩（Sleeper/HealthSleeper/OrphanParent），
+ * 不再起临时 python；每个用例启动的进程统一登记，{@link #killAllSpawned()}
+ * 无条件 kill（含 descendants）并断言无残留，正常失败/异常路径都不留孤儿。</p>
  */
 class OcrStartupValidatorTest {
+
+    private final List<Process> started = new ArrayList<>();
+    private final List<Long> childPids = new ArrayList<>();
+
+    @AfterEach
+    void killAllSpawned() throws Exception {
+        for (Process p : started) {
+            killTree(p);
+        }
+        for (Long pid : childPids) {
+            killPidTree(pid);
+        }
+        for (Process p : started) {
+            p.waitFor(2, TimeUnit.SECONDS);
+            assertThat(p.isAlive())
+                    .as("测试子进程必须被清理：pid=%s", p.pid())
+                    .isFalse();
+        }
+        for (Long pid : childPids) {
+            assertThat(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false))
+                    .as("测试孙进程必须被清理：pid=%s", pid)
+                    .isFalse();
+        }
+        started.clear();
+        childPids.clear();
+    }
+
+    private static void killTree(Process process) {
+        List<ProcessHandle> descendants = process.descendants().toList();
+        process.destroy();
+        try {
+            process.waitFor(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (process.isAlive()) {
+            process.destroyForcibly();
+        }
+        descendants.forEach(ProcessHandle::destroyForcibly);
+    }
+
+    private static void killPidTree(long pid) {
+        ProcessHandle.of(pid).ifPresent(handle -> {
+            List<ProcessHandle> descendants = handle.descendants().toList();
+            handle.destroy();
+            try {
+                Thread.sleep(200L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            if (handle.isAlive()) {
+                handle.destroyForcibly();
+            }
+            descendants.forEach(ProcessHandle::destroyForcibly);
+        });
+    }
+
+    private Process start(ProcessBuilder builder) throws IOException {
+        // 子进程不得继承 surefire 的 stdout/stderr（会污染 forked JVM 通道），
+        // 统一重定向到临时文件；DISCARD 在本机 Windows 下会让子进程起不来，实测弃用。
+        Path childLog = Files.createTempFile("ocr-test-child-", ".log");
+        childLog.toFile().deleteOnExit();
+        builder.redirectErrorStream(true);
+        builder.redirectOutput(ProcessBuilder.Redirect.to(childLog.toFile()));
+        Process process = builder.start();
+        started.add(process);
+        return process;
+    }
+
+    private static String javaBin() {
+        return ProcessHandle.current().info().command().orElse("java");
+    }
 
     @Test
     void failsFastWhenOcrEnabledButEvictDisabled() {
@@ -71,10 +150,7 @@ class OcrStartupValidatorTest {
     @Test
     void doesNotKillNonOcrProcessWhenPidFileWasReused() throws Exception {
         int port = freePort();
-        String javaBin = ProcessHandle.current().info().command().orElse("java");
-        Process sleeper = new ProcessBuilder(javaBin, "-cp",
-                System.getProperty("java.class.path"), PortSleeper.class.getName(),
-                String.valueOf(port)).start();
+        Process sleeper = startPortSleeper(port);
         long sleeperPid = sleeper.pid();
         OcrPidFile.write(port, sleeperPid, startOf(sleeper), new OcrProperties().getScriptPath());
         try {
@@ -99,28 +175,11 @@ class OcrStartupValidatorTest {
 
     @Test
     void reclaimsOwnOrphanAndContinuesStartup() throws Exception {
-        Assumptions.assumeTrue(pythonAvailable(), "python unavailable");
         int port = freePort();
-        Path dir = Files.createTempDirectory("ocr-orphan");
-        Path script = dir.resolve("serve_ocr.py");
-        Files.writeString(script, """
-                import json, sys
-                from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-                port = int(sys.argv[2])
-                class H(BaseHTTPRequestHandler):
-                    def do_GET(self):
-                        body = json.dumps({"status": "ok", "device": "cuda",
-                                           "cuda_available": True, "model_loaded": False}).encode()
-                        self.send_response(200)
-                        self.send_header("Content-Length", str(len(body)))
-                        self.end_headers(); self.wfile.write(body)
-                    def log_message(self, *a): pass
-                ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
-                """);
-        Process orphan = new ProcessBuilder("python", script.toString(), "--port", String.valueOf(port)).start();
+        Process orphan = startHealthSleeper(port);
         OcrPidFile.write(port, orphan.pid(), startOf(orphan), new OcrProperties().getScriptPath());
         try {
-            waitPortBound(port, 5000L);
+            waitHealth(port, 5000L);
             OcrProperties props = new OcrProperties();
             props.setEnabled(true);
             props.setEvictEmbedding(true);
@@ -128,49 +187,39 @@ class OcrStartupValidatorTest {
 
             new OcrStartupValidator(props).run(null);
 
-            org.assertj.core.api.Assertions.assertThat(orphan.waitFor(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(orphan.waitFor(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(orphan.isAlive()).isFalse();
         } finally {
-            if (orphan.isAlive()) {
-                orphan.destroyForcibly();
-            }
             OcrPidFile.delete(port);
-            Files.deleteIfExists(script);
-            Files.deleteIfExists(dir);
         }
     }
 
     @Test
-    void doesNotKillNonOwnPythonWhenPortOccupiedByJava() throws Exception {
-        Assumptions.assumeTrue(pythonAvailable(), "python unavailable");
+    void doesNotKillNonOwnProcessWhenPortOccupiedByJava() throws Exception {
         int port = freePort();
-        Process python = new ProcessBuilder("python", "-c", "import time; time.sleep(30)").start();
+        Process nonOwn = startSleeper();
         Process portHolder = startPortSleeper(port);
-        long pyPid = python.pid();
-        OcrPidFile.write(port, pyPid, startOf(python), new OcrProperties().getScriptPath());
+        long nonOwnPid = nonOwn.pid();
+        OcrPidFile.write(port, nonOwnPid, startOf(nonOwn), new OcrProperties().getScriptPath());
         try {
             waitPortBound(port, 5000L);
             assertThatThrownBy(() -> validator(port).run(null))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
-            assertThat(python.isAlive()).isTrue();
-            assertThat(python.pid()).isEqualTo(pyPid);
+            assertThat(nonOwn.isAlive()).isTrue();
+            assertThat(nonOwn.pid()).isEqualTo(nonOwnPid);
             assertThat(portHolder.isAlive()).isTrue();
         } finally {
-            python.destroyForcibly();
-            portHolder.destroyForcibly();
             OcrPidFile.delete(port);
         }
     }
 
     @Test
-    void foreignPythonHoldingPortWithMatchingPidFileIsNotKilled() throws Exception {
-        Assumptions.assumeTrue(pythonAvailable(), "python unavailable");
+    void foreignProcessHoldingPortWithMatchingPidFileIsNotKilled() throws Exception {
         int port = freePort();
-        String code = "import socket,time; s=socket.socket(); s.bind(('127.0.0.1'," + port
-                + ")); s.listen(1); time.sleep(30)";
-        Process python = new ProcessBuilder("python", "-c", code).start();
-        long pyPid = python.pid();
-        OcrPidFile.write(port, pyPid, startOf(python), new OcrProperties().getScriptPath());
+        Process holder = startPortSleeper(port);
+        long holderPid = holder.pid();
+        OcrPidFile.write(port, holderPid, startOf(holder), new OcrProperties().getScriptPath());
         ch.qos.logback.classic.Logger logger =
                 (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(
                         OcrStartupValidator.class);
@@ -183,38 +232,35 @@ class OcrStartupValidatorTest {
             assertThatThrownBy(() -> validator(port).run(null))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
-            assertThat(python.isAlive()).isTrue();
-            assertThat(python.pid()).isEqualTo(pyPid);
+            assertThat(holder.isAlive()).isTrue();
+            assertThat(holder.pid()).isEqualTo(holderPid);
             assertThat(appender.list).anySatisfy(e -> {
                 assertThat(e.getLevel()).isEqualTo(ch.qos.logback.classic.Level.WARN);
                 assertThat(e.getFormattedMessage()).contains("不回收");
             });
         } finally {
             logger.detachAppender(appender);
-            python.destroyForcibly();
             OcrPidFile.delete(port);
         }
     }
 
     @Test
-    void innocentPythonWithMismatchedStartInstantIsNotKilled() throws Exception {
-        Assumptions.assumeTrue(pythonAvailable(), "python unavailable");
+    void innocentProcessWithMismatchedStartInstantIsNotKilled() throws Exception {
         int port = freePort();
-        Process python = new ProcessBuilder("python", "-c", "import time; time.sleep(30)").start();
+        Process nonOwn = startSleeper();
         Process portHolder = startPortSleeper(port);
-        long pyPid = python.pid();
+        long nonOwnPid = nonOwn.pid();
         // 故意写错 startEpochMillis（1），命中“PID 复用/时间不匹配”保护
-        OcrPidFile.write(port, pyPid, 1L, new OcrProperties().getScriptPath());
+        OcrPidFile.write(port, nonOwnPid, 1L, new OcrProperties().getScriptPath());
         try {
             waitPortBound(port, 5000L);
             assertThatThrownBy(() -> validator(port).run(null))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
-            assertThat(python.isAlive()).isTrue();
-            assertThat(python.pid()).isEqualTo(pyPid);
+            assertThat(nonOwn.isAlive()).isTrue();
+            assertThat(nonOwn.pid()).isEqualTo(nonOwnPid);
+            assertThat(portHolder.isAlive()).isTrue();
         } finally {
-            python.destroyForcibly();
-            portHolder.destroyForcibly();
             OcrPidFile.delete(port);
         }
     }
@@ -247,10 +293,19 @@ class OcrStartupValidatorTest {
         return new OcrStartupValidator(props);
     }
 
-    private static Process startPortSleeper(int port) throws Exception {
-        String javaBin = ProcessHandle.current().info().command().orElse("java");
-        return new ProcessBuilder(javaBin, "-cp", System.getProperty("java.class.path"),
-                PortSleeper.class.getName(), String.valueOf(port)).start();
+    private Process startPortSleeper(int port) throws Exception {
+        return start(new ProcessBuilder(javaBin(), "-cp", System.getProperty("java.class.path"),
+                PortSleeper.class.getName(), String.valueOf(port)));
+    }
+
+    private Process startSleeper() throws Exception {
+        return start(new ProcessBuilder(javaBin(), "-cp", System.getProperty("java.class.path"),
+                Sleeper.class.getName()));
+    }
+
+    private Process startHealthSleeper(int port) throws Exception {
+        return start(new ProcessBuilder(javaBin(), "-cp", System.getProperty("java.class.path"),
+                HealthSleeper.class.getName(), String.valueOf(port)));
     }
 
     private static long startOf(Process process) {
@@ -260,13 +315,12 @@ class OcrStartupValidatorTest {
 
     @Test
     void ownScriptProcessThatDoesNotAnswerHealthIsNotKilled() throws Exception {
-        Assumptions.assumeTrue(pythonAvailable(), "python unavailable");
         int port = freePort();
-        Process python = new ProcessBuilder("python", "-c", "import time; time.sleep(30)").start();
+        Process nonOwn = startSleeper();
         Process portHolder = startPortSleeper(port);
-        long pyPid = python.pid();
+        long nonOwnPid = nonOwn.pid();
         Path script = Path.of("target", ".ocr", "serve_ocr-test-" + port + ".py").toAbsolutePath();
-        OcrPidFile.write(port, pyPid, startOf(python), script.toString());
+        OcrPidFile.write(port, nonOwnPid, startOf(nonOwn), script.toString());
         try {
             waitPortBound(port, 5000L);
             OcrProperties props = new OcrProperties();
@@ -277,55 +331,34 @@ class OcrStartupValidatorTest {
             assertThatThrownBy(() -> new OcrStartupValidator(props).run(null))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
-            assertThat(python.isAlive()).isTrue();
-            assertThat(python.pid()).isEqualTo(pyPid);
+            assertThat(nonOwn.isAlive()).isTrue();
+            assertThat(nonOwn.pid()).isEqualTo(nonOwnPid);
+            assertThat(portHolder.isAlive()).isTrue();
         } finally {
-            python.destroyForcibly();
-            portHolder.destroyForcibly();
             OcrPidFile.delete(port);
         }
     }
 
     @Test
     void reclaimKillsOrphanDescendantsHoldingPort() throws Exception {
-        Assumptions.assumeTrue(pythonAvailable(), "python unavailable");
         int port = freePort();
-        Path dir = Files.createTempDirectory("ocr-parent");
-        Path child = dir.resolve("child_ocr.py");
-        Path parent = dir.resolve("serve_ocr.py");
-        Path childPidFile = dir.resolve("child.pid");
-        Files.writeString(child, """
-                import json, sys
-                from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-                port = int(sys.argv[1])
-                class H(BaseHTTPRequestHandler):
-                    def do_GET(self):
-                        body = json.dumps({"status": "ok", "device": "cuda",
-                                           "cuda_available": True, "model_loaded": False}).encode()
-                        self.send_response(200)
-                        self.send_header("Content-Length", str(len(body)))
-                        self.end_headers(); self.wfile.write(body)
-                    def log_message(self, *a): pass
-                ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
-                """);
-        Files.writeString(parent, """
-                import subprocess, sys, time
-                p = subprocess.Popen([sys.executable, sys.argv[2], sys.argv[1]])
-                open(sys.argv[3], "w").write(str(p.pid))
-                time.sleep(30)
-                """);
-        Process parentProc = new ProcessBuilder("python", parent.toString(),
-                String.valueOf(port), child.toString(), childPidFile.toString()).start();
+        Path marker = Files.createTempFile("orphan-parent-script-", ".txt");
+        Path childPidFile = Files.createTempFile("orphan-child-", ".pid");
+        Process parentProc = start(new ProcessBuilder(javaBin(), "-cp",
+                System.getProperty("java.class.path"), OrphanParent.class.getName(),
+                String.valueOf(port), childPidFile.toString()));
         long parentPid = parentProc.pid();
-        OcrPidFile.write(port, parentPid, startOf(parentProc), parent.toString());
+        OcrPidFile.write(port, parentPid, startOf(parentProc), marker.toString());
+        long childPid = -1L;
         try {
             waitHealth(port, 5000L);
-            long childPid = Long.parseLong(Files.readString(childPidFile).trim());
+            childPid = Long.parseLong(Files.readString(childPidFile).trim());
+            childPids.add(childPid);
             OcrProperties props = new OcrProperties();
             props.setEnabled(true);
             props.setEvictEmbedding(true);
             props.setEndpoint("http://127.0.0.1:" + port);
-            props.setScriptPath(parent.toString());
+            props.setScriptPath(marker.toString());
 
             new OcrStartupValidator(props).run(null);
 
@@ -334,14 +367,9 @@ class OcrStartupValidatorTest {
             assertThat(ProcessHandle.of(childPid).map(ProcessHandle::isAlive).orElse(false)).isFalse();
             assertThat(isPortBindable(port)).isTrue();
         } finally {
-            if (parentProc.isAlive()) {
-                parentProc.destroyForcibly();
-            }
             OcrPidFile.delete(port);
-            Files.deleteIfExists(child);
-            Files.deleteIfExists(parent);
             Files.deleteIfExists(childPidFile);
-            Files.deleteIfExists(dir);
+            Files.deleteIfExists(marker);
         }
     }
 
@@ -379,15 +407,6 @@ class OcrStartupValidatorTest {
             probe.setReuseAddress(false);
             probe.bind(new InetSocketAddress("127.0.0.1", port));
             return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private static boolean pythonAvailable() {
-        try {
-            Process p = new ProcessBuilder("python", "--version").redirectErrorStream(true).start();
-            return p.waitFor(5, TimeUnit.SECONDS) && p.exitValue() == 0;
         } catch (Exception e) {
             return false;
         }

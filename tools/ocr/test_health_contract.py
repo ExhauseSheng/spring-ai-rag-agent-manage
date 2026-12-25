@@ -75,6 +75,37 @@ class HealthContractTest(unittest.TestCase):
         self.assertEqual(payload["device"], "unknown")
         self.assertFalse(payload["cuda_available"])
 
+    # --- status 语义：只表示可服务；进程存活单独 process_up -----------------
+    def test_status_ok_only_when_cuda_and_loaded(self):
+        s._device_verified = "cuda"
+        s._loaded = True
+        payload = s.health_payload()
+        self.assertEqual(payload["status"], "ok")
+        self.assertTrue(payload["process_up"])
+
+    def test_status_loading_while_model_loading(self):
+        s._device_verified = "unknown"
+        s._loaded = False
+        s._model_error = None
+        payload = s.health_payload()
+        self.assertEqual(payload["status"], "loading")
+        self.assertTrue(payload["process_up"])
+
+    def test_status_not_ready_on_error_or_cpu(self):
+        s._device_verified = "cpu"
+        s._loaded = False
+        self.assertEqual(s.health_payload()["status"], "not_ready")
+
+        s._device_verified = "unknown"
+        s._loaded = False
+        s._model_error = "cuDNN 初始化失败"
+        self.assertEqual(s.health_payload()["status"], "not_ready")
+
+        s._device_verified = "unknown"
+        s._loaded = True
+        s._model_error = None
+        self.assertEqual(s.health_payload()["status"], "not_ready")
+
     def test_unknown_is_normalized_and_never_cuda(self):
         s._device_verified = "gpu:0"  # 历史/脏值，不能透传
         payload = s.health_payload()
