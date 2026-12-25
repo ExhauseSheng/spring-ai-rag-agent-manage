@@ -163,6 +163,10 @@ app:
     endpoint: http://127.0.0.1:8020
     port: 8020
     python-path: ${OCR_PYTHON_PATH:}
+    # P2：cuDNN DLL 目录（torch/lib）。launcher 启动前校验存在并显式传给子进程；
+    # 为空时回落 %TEMP%/p1poc-gpu/Lib/site-packages/torch/lib，缺失则 fail-fast
+    # （OCR_SIDECAR_ENV_INVALID），不再让子进程静默跳过 cuDNN。
+    cudnn-dir: ${OCR_CUDNN_DIR:}
     script-path: tools/ocr/serve_ocr.py
     required-mib: 3214
     margin-mib: 300

@@ -5,9 +5,14 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -25,9 +30,11 @@ import tools.jackson.databind.ObjectMapper;
  * OCR 侧车进程管理器（P1.2-S39）：按租约起停子进程，并在起来后做设备校验。
  *
  * <p><b>准入与健康分离</b>：能否开跑由 {@code GpuBudgetGuard(OCR)} 只看宿主显存决定；
- * 这里负责起进程、用<b>一次</b> {@code /health} 校验 {@code device/cuda_available}——
- * 不等待 {@code model_loaded} 才判 CPU（CPU 初始化要几十秒，FAILED 不能迟 30s+）；
- * 只有 CUDA 分支才继续等 {@code model_loaded=true} 确认就绪。</p>
+ * 这里负责起进程、轮询 {@code /health} 的 {@code device_verified}（P2：只认“有 GPU 使用
+ * 证据”的 verified 字段；加载前一律 unknown，不拿 {@code device/cuda_available} 猜）——
+ * 只有 {@code device_verified=cuda && model_loaded=true} 才就绪；unknown 加载完成、
+ * cpu、load_error 一律 fail 并 kill。P2 起启动前还校验 python/cuDNN/script 环境，
+ * 缺失直接 {@code OCR_SIDECAR_ENV_INVALID} fail-fast。</p>
  *
  * <p>进程退出是 Paddle 显存归还的唯一确定手段；{@link #stopAndAwaitFree()} 轮询
  * hostFree ≥ {@code embedding-floor-mib=3400}（3108 + 9.4%）后才允许重暖。</p>
@@ -44,6 +51,26 @@ public class OcrSidecarLauncher {
 
         public static LaunchResult failed(String reason) {
             return new LaunchResult(false, reason);
+        }
+    }
+
+    /** 启动前已校验的子进程环境（python/script/cuDNN 均为绝对路径）。 */
+    public record SidecarEnv(String python, String script, String cudnnDir) {
+    }
+
+    enum HealthVerdict { WAIT, READY, FAIL }
+
+    record HealthDecision(HealthVerdict verdict, String reason, String deviceVerified) {
+        static HealthDecision wait(String verified) {
+            return new HealthDecision(HealthVerdict.WAIT, "waiting", verified);
+        }
+
+        static HealthDecision ready(String verified) {
+            return new HealthDecision(HealthVerdict.READY, null, verified);
+        }
+
+        static HealthDecision fail(String reason, String verified) {
+            return new HealthDecision(HealthVerdict.FAIL, reason, verified);
         }
     }
 
@@ -88,49 +115,120 @@ public class OcrSidecarLauncher {
             log.warn("OCR 侧车 startInstant 不可读，未写 PID 文件（孤儿将只能人工清理）");
         }
         long deadline = System.currentTimeMillis() + props.getStartupTimeoutMs();
-        String lastLoadError = null;
         while (System.currentTimeMillis() < deadline) {
             if (!process.isAlive()) {
                 stopProcess();
-                String suffix = lastLoadError == null ? "" : "：" + truncate(lastLoadError);
                 return LaunchResult.failed("OCR 侧车启动失败（进程退出 code="
-                        + process.exitValue() + "）" + suffix);
+                        + process.exitValue() + "）");
             }
             JsonNode health = fetchHealth();
             if (health != null) {
-                String dev = health.path("device").asText("unknown");
-                boolean cuda = health.path("cuda_available").asBoolean(false);
+                String verified = verifiedFrom(health);
+                boolean loaded = health.path("model_loaded").asBoolean(false);
                 String loadError = health.path("load_error").asText("");
-                if (!loadError.isBlank()) {
-                    lastLoadError = loadError;
-                }
-                // A5：每次 /health 都校验实际设备（侧车可能在 import paddle 后才得知真实 device；
-                // 一旦发现 Paddle 回退 CPU 立即 kill，绝不等 model_loaded=true）。
-                // device=unknown 表示侧车已起但 Paddle 还没 import 完（首个 /health 的初值），
-                // 允许等待；一旦实际设备非 cuda 或 cuda_available=false，立即 kill。
-                if (!cuda || (!"cuda".equalsIgnoreCase(dev) && !"unknown".equalsIgnoreCase(dev))) {
+                HealthDecision decision = evaluateHealth(verified, loaded, loadError);
+                if (decision.verdict() == HealthVerdict.FAIL) {
                     stopProcess();
-                    log.warn("OCR 侧车设备校验失败 device={} cudaAvailable={}（不退回 CPU）",
-                            dev, cuda);
-                    return LaunchResult.failed("显卡不可用（未回退 CPU）");
+                    log.warn("OCR 侧车设备校验失败 device_verified={} reason={}",
+                            decision.deviceVerified(), decision.reason());
+                    return LaunchResult.failed(decision.reason());
                 }
-                // 模型加载失败立即失败：不要把 DependencyError/OOM 埋成 30s 后的“启动失败”
-                if (loadError != null && !loadError.isBlank()) {
-                    stopProcess();
-                    log.warn("OCR 侧车模型加载失败：{}", loadError);
-                    return LaunchResult.failed("OCR 侧车模型加载失败：" + truncate(loadError));
-                }
-                if ("cuda".equalsIgnoreCase(dev) && health.path("model_loaded").asBoolean(false)) {
-                    log.info("OCR 侧车就绪 device={} pid={}", dev, process.pid());
+                if (decision.verdict() == HealthVerdict.READY) {
+                    log.info("OCR 侧车就绪 device_verified={} pid={}",
+                            decision.deviceVerified(), process.pid());
                     return LaunchResult.ok();
                 }
             }
             sleep(200L);
         }
         stopProcess();
-        String suffix = lastLoadError == null ? "" : "：" + truncate(lastLoadError);
         return LaunchResult.failed("OCR 侧车启动失败（"
-                + props.getStartupTimeoutMs() + "ms 未就绪）" + suffix);
+                + props.getStartupTimeoutMs() + "ms 未就绪）");
+    }
+
+    /**
+     * 从 health 取“已验证设备”：**只认 `device_verified`**；缺失一律 unknown。
+     * `device` 仍保留在响应里给旧读者，但旧侧车的 `device` 会撒谎，不能拿来判就绪。
+     */
+    static String verifiedFrom(JsonNode health) {
+        String verified = health.path("device_verified").asText(null);
+        return verified == null || verified.isBlank() ? "unknown" : verified;
+    }
+
+    /**
+     * 就绪判定（纯函数，单测覆盖）：只有 `device_verified=cuda` 且 `model_loaded=true`
+     * 才 READY；unknown 加载完成也必须 FAIL（无 GPU 使用证据）；cpu 立即 FAIL。
+     */
+    static HealthDecision evaluateHealth(String deviceVerified, boolean modelLoaded, String loadError) {
+        if (loadError != null && !loadError.isBlank()) {
+            return HealthDecision.fail("OCR 侧车模型加载失败：" + truncate(loadError),
+                    normalizeVerified(deviceVerified));
+        }
+        String verified = normalizeVerified(deviceVerified);
+        if ("cpu".equals(verified)) {
+            return HealthDecision.fail("设备校验失败 device_verified=cpu（拒绝 CPU 回退）", verified);
+        }
+        if (modelLoaded) {
+            if ("cuda".equals(verified)) {
+                return HealthDecision.ready(verified);
+            }
+            return HealthDecision.fail(
+                    "设备校验失败 device_verified=unknown（无 GPU 使用证据，拒绝就绪）", verified);
+        }
+        return HealthDecision.wait(verified);
+    }
+
+    private static String normalizeVerified(String value) {
+        String v = value == null ? "unknown" : value.trim().toLowerCase(Locale.ROOT);
+        return "cuda".equals(v) || "cpu".equals(v) ? v : "unknown";
+    }
+
+    /**
+     * 启动前校验并固化子进程环境：python 必须是非空绝对路径且存在；cuDNN 目录必须存在；
+     * 脚本必须存在。任一缺失 → 抛 {@code OCR_SIDECAR_ENV_INVALID:...}（可 grep），
+     * 不再让子进程静默跳过 cuDNN。
+     */
+    static SidecarEnv resolveEnv(String pythonPath, String cudnnDir, String scriptPath, String tempDir) {
+        String code = "OCR_SIDECAR_ENV_INVALID";
+        if (pythonPath == null || pythonPath.isBlank()) {
+            throw new IllegalStateException(code
+                    + "：app.ocr.python-path 为空，必须显式配置 Paddle GPU venv 的 python 绝对路径");
+        }
+        Path python = Paths.get(pythonPath);
+        if (!python.isAbsolute()) {
+            throw new IllegalStateException(code + "：python-path 必须是绝对路径：" + pythonPath);
+        }
+        python = python.normalize();
+        if (!Files.isRegularFile(python)) {
+            throw new IllegalStateException(code + "：python 不存在：" + python);
+        }
+        String rawCudnn = (cudnnDir == null || cudnnDir.isBlank())
+                ? defaultCudnnDir(tempDir)
+                : cudnnDir;
+        if (rawCudnn == null || rawCudnn.isBlank()) {
+            throw new IllegalStateException(code + "：cudnn-dir 为空且 TEMP 不可用");
+        }
+        Path cudnn = Paths.get(rawCudnn).toAbsolutePath().normalize();
+        if (!Files.isDirectory(cudnn)) {
+            throw new IllegalStateException(code + "：cuDNN 目录不存在：" + cudnn);
+        }
+        // 实测缺 cublas64_12.dll 时第一次推理才炸（error 126）；启动前就点名。
+        Path cublas = cudnn.resolve("cublas64_12.dll");
+        if (!Files.isRegularFile(cublas)) {
+            throw new IllegalStateException(code + "：cuDNN 目录缺少 cublas64_12.dll：" + cudnn);
+        }
+        Path script = Paths.get(scriptPath == null ? "" : scriptPath).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(script)) {
+            throw new IllegalStateException(code + "：script-path 不存在：" + script);
+        }
+        return new SidecarEnv(python.toString(), script.toString(), cudnn.toString());
+    }
+
+    private static String defaultCudnnDir(String tempDir) {
+        if (tempDir == null || tempDir.isBlank()) {
+            return "";
+        }
+        return Paths.get(tempDir, "p1poc-gpu", "Lib", "site-packages", "torch", "lib").toString();
     }
 
     /**
@@ -174,15 +272,22 @@ public class OcrSidecarLauncher {
     }
 
     private Process newProcess(String device) throws Exception {
+        SidecarEnv env = resolveEnv(props.getPythonPath(), props.getCudnnDir(),
+                props.getScriptPath(), System.getenv("TEMP"));
         List<String> cmd = new ArrayList<>();
-        String python = props.getPythonPath();
-        cmd.add(python == null || python.isBlank() ? "python" : python);
-        cmd.add(props.getScriptPath());
+        cmd.add(env.python());
+        cmd.add(env.script());
         cmd.add("--port");
         cmd.add(String.valueOf(props.getPort()));
         cmd.add("--device");
         cmd.add(device);
+        // 显式传给子进程（含 --cudnn-dir，日志/命令行可直接 grep）
+        cmd.add("--cudnn-dir");
+        cmd.add(env.cudnnDir());
         ProcessBuilder pb = new ProcessBuilder(cmd);
+        Map<String, String> childEnv = pb.environment();
+        childEnv.put("OCR_CUDNN_DIR", env.cudnnDir());
+        childEnv.put("PYTHONUNBUFFERED", "1");
         pb.redirectErrorStream(true);
         File target = new File("target");
         if (target.isDirectory()) {

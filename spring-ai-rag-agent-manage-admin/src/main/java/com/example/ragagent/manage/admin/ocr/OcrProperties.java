@@ -39,8 +39,14 @@ public class OcrProperties {
      */
     private boolean evictEmbedding = true;
 
-    /** Python 解释器（Paddle GPU venv）；空则由启动参数/环境决定。 */
+    /** Python 解释器（Paddle GPU venv）；P2 起必须是绝对路径且启动前校验存在。 */
     private String pythonPath = "";
+
+    /**
+     * cuDNN DLL 目录（torch/lib 等）；P2 起由 launcher 显式传给子进程（OCR_CUDNN_DIR + --cudnn-dir），
+     * 启动前校验目录存在。为空时回落 {@code %TEMP%/p1poc-gpu/Lib/site-packages/torch/lib}。
+     */
+    private String cudnnDir = "";
 
     /** OCR 侧车脚本路径（相对项目根）。 */
     private String scriptPath = "tools/ocr/serve_ocr.py";
@@ -105,6 +111,8 @@ public class OcrProperties {
     public void setEvictEmbedding(boolean evictEmbedding) { this.evictEmbedding = evictEmbedding; }
     public String getPythonPath() { return pythonPath; }
     public void setPythonPath(String pythonPath) { this.pythonPath = pythonPath; }
+    public String getCudnnDir() { return cudnnDir; }
+    public void setCudnnDir(String cudnnDir) { this.cudnnDir = cudnnDir; }
     public String getScriptPath() { return scriptPath; }
     public void setScriptPath(String scriptPath) { this.scriptPath = scriptPath; }
     public long getIdleMs() { return idleMs; }

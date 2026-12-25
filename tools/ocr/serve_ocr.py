@@ -7,7 +7,12 @@ Run (Paddle GPU venv; cuDNN borrowed from the torch venv):
   %TEMP%\\p1poc-gpu-paddle\\Scripts\\python.exe tools/ocr/serve_ocr.py --port 8020 --device cuda
 
 Protocol:
-  GET  /health -> {"status","device","cuda_available","model_loaded","free_mib"}
+  GET  /health -> {"status","device","device_claimed","device_verified",
+                   "cuda_available","model_loaded","load_error","cudnn_error","free_mib"}
+       - device = device_verified（兼容旧字段）；加载前恒为 unknown，不因“看得见卡”报 cuda
+       - device_verified：主判据 memory_allocated()>0 → cuda；旁证 max_memory_allocated()>0 → cuda；
+         兜底本进程极小 GPU 探针（evidence=probe）；全都拿不到 → unknown 并拒绝就绪。
+         不看“涨了多少”；free/total 与 nvidia-smi 进程显存只作参考/日志；cpu 仅显式 cpu/无 CUDA
   POST /ocr    {"image_base64": "...", "page_no": 1}
        -> {"text": "...", "markdown": "...", "table": bool, "cost_ms": 123}
 
@@ -41,9 +46,11 @@ _lock = threading.Lock()
 _model = None
 _model_error = None
 _loaded = False
-_device = "cuda"
-_actual_device = "unknown"
-_device_checked = False
+_device = "cuda"            # 请求/配置的设备（--device）
+_device_claimed = "cuda"    # health 的“声称”字段（向后兼容）
+_device_verified = "unknown"  # 只有在拿到 GPU 使用证据后才允许是 cuda
+_cudnn_error = None
+_gpu_evidence = None
 _cudnn_dir = None
 
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
@@ -68,48 +75,187 @@ def nvidia_available():
         return False
 
 
-def setup_cudnn():
-    """Paddle 3.3.1 期望 cuDNN 9；本机借用 torch 2.5.1 自带 9.1（同 POC-8 做法）。"""
-    global _cudnn_dir
+def nvidia_process_mib(pid):
+    """**本进程**在 GPU 上的显存（nvidia-smi compute-apps，MiB）。
+
+    这是“本进程可归因”的信号，不是宿主 free/total；WDDM 下可能查不到 → None
+    （None 不等于 CPU，见 _probe_gpu_evidence）。
+    """
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-compute-apps=pid,used_gpu_memory",
+             "--format=csv,noheader,nounits"],
+            text=True, timeout=5,
+        )
+        for line in out.splitlines():
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) >= 2 and parts[0].isdigit() and int(parts[0]) == int(pid):
+                return int(parts[1])
+    except Exception:
+        pass
+    return None
+
+
+def setup_cudnn(torch_lib=None):
+    """Paddle 3.3.1 期望 cuDNN 9；本机借用 torch 2.5.1 自带 9.1（同 POC-8 做法）。
+
+    失败必须**大声**：目录不存在 / add_dll_directory 失败 / 任一 DLL 装载失败都
+    记录到 `_cudnn_error` 并返回 False，由 load_model 拒绝就绪（health.load_error）。
+    """
+    global _cudnn_dir, _cudnn_error
     if _device != "cuda":
-        return
-    torch_lib = _cudnn_dir or os.environ.get(
+        return True
+    lib = torch_lib or _cudnn_dir or os.environ.get(
         "OCR_CUDNN_DIR",
         os.path.join(os.environ.get("TEMP", ""), "p1poc-gpu", "Lib", "site-packages", "torch", "lib"),
     )
-    if not os.path.isdir(torch_lib):
-        return
-    os.environ["PATH"] = torch_lib + os.pathsep + os.environ.get("PATH", "")
+    _cudnn_dir = lib
+    if not os.path.isdir(lib):
+        _cudnn_error = "cuDNN 目录不存在：" + str(lib)
+        print("[ocr] WARN " + _cudnn_error, flush=True)
+        return False
+    os.environ["PATH"] = lib + os.pathsep + os.environ.get("PATH", "")
     try:
-        os.add_dll_directory(torch_lib)
-    except Exception:
-        pass
+        os.add_dll_directory(lib)
+    except Exception as e:
+        _cudnn_error = "add_dll_directory 失败：" + str(e)
+        print("[ocr] WARN " + _cudnn_error, flush=True)
     import ctypes
-    for dll in ("cudnn_graph64_9.dll", "cudnn64_9.dll"):
-        path = os.path.join(torch_lib, dll)
-        if os.path.exists(path):
+    loaded = []
+    # 实测缺 cublas64_12.dll 时第一次推理才炸（error 126）；必须与 cuDNN 一起预检。
+    required = ("cudnn_graph64_9.dll", "cudnn64_9.dll", "cublas64_12.dll")
+    # 先查齐全，再装载：缺文件要直接点名（尤其 cublas），不能被更早的 DLL 装载失败掩盖
+    for dll in required:
+        path = os.path.join(lib, dll)
+        if not os.path.exists(path):
+            _cudnn_error = "cuDNN DLL 缺失：" + path
+            print("[ocr] WARN " + _cudnn_error, flush=True)
+            return False
+    for dll in required:
+        path = os.path.join(lib, dll)
+        try:
+            ctypes.WinDLL(path)
+            loaded.append(dll)
+        except Exception as e:
+            _cudnn_error = "cuDNN DLL 装载失败：" + path + "（" + str(e) + "）"
+            print("[ocr] WARN " + _cudnn_error, flush=True)
+            return False
+    if not loaded:
+        _cudnn_error = "cuDNN 未装载任何 DLL：" + str(lib)
+        print("[ocr] WARN " + _cudnn_error, flush=True)
+        return False
+    return True
+
+
+def _default_gpu_probe(paddle):
+    """兜底探针：在本进程强制 gpu:0 建小张量做一次 matmul，并同步取结果。
+
+    这不是模型自身的分配证据，detail 里会标 `evidence=probe`；只用于回答
+    “这个进程现在到底能不能用 GPU 算”，避免 PaddleX static predictor 的分配
+    是否进 `memory_allocated()` 成为判死好机器的理由。
+    """
+    paddle.device.set_device("gpu:0")
+    x = paddle.ones([512, 512], dtype="float32")
+    y = paddle.matmul(x, x)
+    y.numpy()  # 强制执行/同步，缺 cublas 等会在这一行炸
+
+
+def _probe_gpu_evidence(warmup=None, paddle_module=None, gpu_probe=None):
+    """只认“本进程在 GPU 上有显存 / 能用 GPU 算”；返回
+    (verified, detail, mem_alloc, max_alloc)。
+
+    最终口径（P2 组长定死）：
+      1) 主判据：`paddle.device.cuda.memory_allocated() > 0` → `cuda`。
+         有显存 = 这个进程确实在 GPU 上分配过，**这就是结论本身**。
+      2) 旁证（仅当主判据为 0/异常）：`reset_max_memory_allocated()` → 极小 warmup
+         → `max_memory_allocated()`，**只要 > 0 就够**（无 200MiB 门槛；实测正常 GPU
+         计算 local_alloc 只有 3–4MiB，阈值会把好机器判死）。
+      3) 兜底：前两条都为 0/异常时，允许本进程跑一次极小 GPU 探针（`evidence=probe`）：
+         强制 gpu:0 建 512×512 张量做一次 matmul，不抛异常且随后 `memory_allocated()>0`
+         → `cuda`；detail 必须写明 `evidence=probe`（不是模型自身分配的证据）。
+      4) 三条全部拿不到 → `unknown`（拒绝就绪，原因写进 model_error）。
+         **绝不把“拿不到证据”折成 `cpu`**；`cpu` 只来自显式 `--device cpu` 或
+         paddle 未编译 CUDA / `device_count()==0`。
+
+    `nvidia-smi --query-compute-apps` 的本进程显存**不作证据**，只在加载完成时打日志，
+    供测试与 `device_verified` 交叉印证。free/total 显存同样只作参考。
+
+    另：`paddle.get_device()` 也不是判据。官方 docstring（paddle/device/__init__.py
+    L644-663）原文：'get the current global device ... if the global device is not set,
+    it will return ... "gpu:x" when cuda is available' —— CUDA 版只要看得到卡就默认
+    gpu:x，与“这一页到底在哪算”无关。
+    """
+    mem_alloc = None
+    max_alloc = None
+    details = []
+    try:
+        paddle = paddle_module if paddle_module is not None else __import__("paddle")
+        cuda = paddle.device.cuda
+    except Exception as e:
+        return ("unknown", "paddle/cuda 不可用：" + type(e).__name__ + ":" + str(e)[:120],
+                None, None)
+
+    try:
+        mem_alloc = int(cuda.memory_allocated())
+        if mem_alloc > 0:
+            return "cuda", f"memory_allocated={mem_alloc}", mem_alloc, None
+        details.append(f"memory_allocated={mem_alloc}")
+    except Exception as e:
+        details.append("memory_allocated 读取失败：" + type(e).__name__
+                       + ":" + str(e)[:120])
+
+    try:
+        cuda.reset_max_memory_allocated()
+        if warmup is not None:
             try:
-                ctypes.WinDLL(path)
-            except Exception:
-                pass
+                warmup()
+            except Exception as e:
+                details.append("warmup 失败：" + type(e).__name__ + ":" + str(e)[:120])
+        max_alloc = int(cuda.max_memory_allocated())
+        details.append(f"max_memory_allocated={max_alloc}")
+        if max_alloc > 0:
+            return "cuda", "; ".join(details), mem_alloc, max_alloc
+    except Exception as e:
+        details.append("max_memory_allocated 不可用：" + type(e).__name__
+                       + ":" + str(e)[:120])
+
+    # 兜底探针：只回答“这个进程现在能不能用 GPU 算”，不冒充模型分配证据
+    try:
+        probe = gpu_probe if gpu_probe is not None else _default_gpu_probe
+        probe(paddle)
+        after = int(cuda.memory_allocated())
+        details.append(f"probe memory_allocated={after}")
+        if after > 0:
+            return "cuda", "evidence=probe; " + "; ".join(details), after, max_alloc
+    except Exception as e:
+        details.append("probe 失败：" + type(e).__name__ + ":" + str(e)[:200])
+
+    return ("unknown", "; ".join(details) if details else "无可用显存证据",
+            mem_alloc, max_alloc)
 
 
 def load_model():
-    global _model, _loaded, _model_error, _actual_device, _device_checked
+    global _model, _loaded, _model_error, _device_verified, _device_claimed
+    global _cudnn_error, _gpu_evidence
+    _device_claimed = _device
+    _device_verified = "unknown"
+    _cudnn_error = None
     try:
         import paddle
         if _device == "cuda":
-            # 绝不允许 Paddle 静默回退 CPU：CUDA 不可用就直接标记失败，设备校验据此 kill。
+            # 预检只决定“是否有卡可试”，不产生 device=verified 的结论。
             usable = paddle.device.is_compiled_with_cuda() and paddle.device.cuda.device_count() > 0
-            _actual_device = "cuda" if usable else "cpu"
+            if not usable:
+                _device_verified = "cpu"
+                _model_error = "CUDA 不可用（未回退 CPU）"
+                print("[ocr] CUDA unavailable; CPU fallback refused", flush=True)
+                return
         else:
-            _actual_device = "cpu"
-        _device_checked = True
-        if _device == "cuda" and _actual_device != "cuda":
-            _model_error = "CUDA 不可用（未回退 CPU）"
-            print("[ocr] CUDA unavailable; CPU fallback refused", flush=True)
+            _device_verified = "cpu"
+        if _device == "cuda" and not setup_cudnn():
+            _model_error = "cuDNN 初始化失败（拒绝就绪）：" + (_cudnn_error or "unknown")
+            print("[ocr] " + _model_error, flush=True)
             return
-        setup_cudnn()
         from paddleocr import PaddleOCR
         kwargs = dict(
             use_doc_orientation_classify=False,
@@ -119,18 +265,31 @@ def load_model():
             device="gpu:0" if _device == "cuda" else "cpu",
         )
         _model = PaddleOCR(**kwargs)
-        # Paddle 可能把 gpu:0 静默切到 CPU；以实际 device 为准，校验不过由进程管理器 kill。
-        try:
-            _actual_device = "cuda" if "gpu" in str(paddle.get_device()) else "cpu"
-        except Exception:
-            pass
-        if _device == "cuda" and _actual_device != "cuda":
-            _model = None
-            _model_error = "Paddle 静默切换到 CPU（未回退 CPU）"
-            print("[ocr] Paddle fell back to CPU; refused", flush=True)
-            return
+        if _device == "cuda":
+            def warmup():
+                import numpy as np
+                img = np.full((160, 160, 3), 255, dtype=np.uint8)
+                img[40:120, 30:130, :] = 0  # 画一块黑，保证 det/rec 真跑
+                _model.predict(img)
+
+            verified, detail, mem_alloc, max_alloc = _probe_gpu_evidence(warmup)
+            _device_verified = verified
+            _gpu_evidence = detail
+            process_mib = nvidia_process_mib(os.getpid())
+            # 本进程 nvidia-smi 显存只作交叉印证，不参与 device_verified 判定
+            print(f"[ocr] evidence: process_vram_mib={process_mib} "
+                  f"memory_allocated={mem_alloc} max_memory_allocated={max_alloc} "
+                  f"device_verified={verified} detail={detail[:300]}", flush=True)
+            if verified != "cuda":
+                _model = None
+                _loaded = False
+                _model_error = ("GPU 使用证据不足：device_verified=unknown（"
+                                + detail[:300] + "）；拒绝就绪")
+                print("[ocr] " + _model_error, flush=True)
+                return
         _loaded = True
-        print(f"[ocr] model loaded device={_actual_device}", flush=True)
+        print(f"[ocr] model loaded device_verified={_device_verified} evidence={_gpu_evidence}",
+              flush=True)
     except Exception as e:  # sidecar must answer, never crash the health endpoint
         _model_error = f"{type(e).__name__}: {str(e)[:300]}"
         print(f"[ocr] model load failed: {_model_error}", flush=True)
@@ -319,6 +478,31 @@ def build_output(texts, boxes, img_w, img_h):
     return text, markdown, is_table
 
 
+def health_payload():
+    """健康契约（P2）：`device` 只报**已验证**的设备；无证据一律 unknown。
+
+    字段向后兼容：保留 `device`（语义=verified），新增 `device_claimed`/`device_verified`。
+    加载前不得报 cuda（旧实现“看得见卡就算 cuda”已删除）。
+    `free_mib` / `gpu_free_mib` **仅供参考，不作 device_verified 的证据**。
+    """
+    verified = _device_verified if _device_verified in ("cuda", "cpu", "unknown") else "unknown"
+    free_mib = nvidia_free_mib() if _device_claimed == "cuda" else None
+    return {
+        "status": "ok",
+        "device": verified,
+        "device_claimed": _device_claimed,
+        "device_verified": verified,
+        "cuda_available": verified == "cuda",
+        "model_loaded": _loaded,
+        "load_error": _model_error,
+        "cudnn_error": _cudnn_error,
+        "device_evidence": _gpu_evidence,
+        # 仅参考：free 变化可能来自其它进程，不能证明本进程在用 GPU
+        "free_mib": free_mib,
+        "gpu_free_mib": free_mib,
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -332,17 +516,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            cuda = (_actual_device == "cuda") if _device_checked else (_device == "cuda" and nvidia_available())
-            self._json(200, {
-                "status": "ok",
-                "device": _actual_device,
-                "cuda_available": cuda,
-                "model_loaded": _loaded,
-                # 模型加载失败的原文必须暴露给进程管理器，否则日志只剩“启动失败”，
-                # 分不清缺依赖 / CUDA OOM / cuDNN 版本不对（S41 同类坑）。
-                "load_error": _model_error,
-                "free_mib": nvidia_free_mib() if _device == "cuda" else None,
-            })
+            self._json(200, health_payload())
             return
         self._json(404, {"error": "not found"})
 
@@ -396,18 +570,18 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global _device, _cudnn_dir
+    global _device, _device_claimed, _device_verified, _cudnn_dir
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=int(os.environ.get("OCR_PORT", "8020")))
     ap.add_argument("--device", choices=["cuda", "cpu"], default=os.environ.get("OCR_DEVICE", "cuda"))
     ap.add_argument("--cudnn-dir", default=os.environ.get("OCR_CUDNN_DIR"))
     args = ap.parse_args()
     _device = args.device
+    _device_claimed = args.device
     _cudnn_dir = args.cudnn_dir
     if _device == "cpu":
-        # CPU 是负向路径：第一个 /health 就报 cpu，进程管理器立即 kill
-        _actual_device = "cpu"
-        _device_checked = True
+        # CPU 是负向路径：第一个 /health 就报 device_verified=cpu，进程管理器立即 kill
+        _device_verified = "cpu"
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"[ocr] listening on :{args.port} device={_device} (model loading in background)", flush=True)
