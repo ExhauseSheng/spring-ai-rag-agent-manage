@@ -125,15 +125,22 @@ public class RecallService {
         long traceStart = System.currentTimeMillis();
         int rerankMs = 0;
 
-        // 候选深度与 rerank 解耦（P1.1-S7）：只有 rerank「真正可用」才放大深池；
-        // 关闭或熔断打开时回落浅池 topN——否则 rerank 不可用会退化成“无 rerank 的深池 RRF”，
-        // 实测 Recall@5 从 0.72 掉到 0.52（dense 强命中被 BM25 尾部共现压过）。
+        // 候选深度与 rerank 解耦（批 2）：显式 candidate-depth 优先（0=未配置，保持旧语义）。
+        // 未配置时仍按 P1.1-S7：只有 rerank「真正可用」才放大深池；关闭或熔断打开时回落浅池
+        // topN——否则 rerank 不可用会退化成"无 rerank 的深池 RRF"，实测 Recall@5 0.72→0.52。
         boolean rerankActive = policy.rerankEnabled() && !rerankService.isCircuitOpen();
-        int candidateLimit = rerankActive
-                ? Math.max(effectiveTopN, Math.min(
-                        Math.min(retrievalProperties.getRerank().getMaxCandidates(), MAX_CANDIDATE_DEPTH),
-                        effectiveTopN * retrievalProperties.getCandidateFactor()))
-                : effectiveTopN;
+        int configuredDepth = retrievalProperties.getCandidateDepth();
+        int candidateLimit;
+        if (configuredDepth > 0) {
+            // 深池 + 不重排可由配置直接表达（不再依赖 identity stub）
+            candidateLimit = Math.max(effectiveTopN, Math.min(configuredDepth, MAX_CANDIDATE_DEPTH));
+        } else if (rerankActive) {
+            candidateLimit = Math.max(effectiveTopN, Math.min(
+                    Math.min(retrievalProperties.getRerank().getMaxCandidates(), MAX_CANDIDATE_DEPTH),
+                    effectiveTopN * retrievalProperties.getCandidateFactor()));
+        } else {
+            candidateLimit = effectiveTopN;
+        }
 
         // ① 检索：hybrid 模式优先走 v2（dense+BM25+RRF）；失败自动降级纯向量（不许 500）
         List<Candidate> candidates = null;
@@ -218,9 +225,10 @@ public class RecallService {
 
         // ④ rerank 重排（G2）：只重排不过滤——dense 阈值仍只作用于检索候选阶段
         //    （见 HybridRetrievalService 类注释）；失败/熔断/关闭时 order 为原序、scores=null。
-        //    S37：不再按 char-budget 逐个累加截断（旧实现会把尾部“冻住”），
-        //    **池内全部候选都打分**；成本由池深（candidate-factor / max-candidates）控制，
-        //    maxRerankCandidates 只作硬上限保护；超限的尾部按原序追加并计数 tailTruncated。
+        //    S37：不再按 char-budget 截断（char-budget 已废弃，不参与"谁被重排"）；
+        //    成本只由显式 max-rerank-candidates 决定（≤池深）。批 2：被该上限截掉的尾部
+        //    默认仍按老行为原序追加（tail-strategy=append，默认零变化）；显式配置
+        //    normalized 时才用"同尺度归一"统一排序，尾部可凭检索分翻上来。见 mergeTruncatedTail。
         List<Integer> order = new ArrayList<>(surviving.size());
         List<Double> rerankScores = new ArrayList<>(surviving.size());
         int tailTruncated = 0;
@@ -229,21 +237,29 @@ public class RecallService {
             int k = Math.min(surviving.size(), hardCap);
             tailTruncated = surviving.size() - k;
             if (tailTruncated > 0) {
-                log.warn("rerank 硬上限截断：候选 {} > maxRerankCandidates={}，尾部 {} 条保持原序（tailTruncated={}）",
-                        surviving.size(), hardCap, tailTruncated, tailTruncated);
+                log.warn("rerank 硬上限截断：候选 {} > maxRerankCandidates={}，尾部 {} 条（tail-strategy={}，tailTruncated={}）",
+                        surviving.size(), hardCap, tailTruncated,
+                        retrievalProperties.getRerank().getTailStrategy(), tailTruncated);
             }
             long rerankBegin = System.currentTimeMillis();
             RerankService.RerankResult reranked =
                     rerankService.rerank(question.strip(), texts.subList(0, k), policy.rerankEnabled());
             rerankMs = (int) Math.max(0, System.currentTimeMillis() - rerankBegin);
             List<Integer> prefixOrder = reranked.order();
-            for (int pos = 0; pos < prefixOrder.size(); pos++) {
-                order.add(prefixOrder.get(pos));
-                rerankScores.add(reranked.scores() == null ? null : reranked.scores().get(pos));
-            }
-            for (int i = k; i < surviving.size(); i++) {
-                order.add(i);
-                rerankScores.add(null);
+            boolean normalizeTail = retrievalProperties.getRerank().getTailStrategy()
+                    == RetrievalProperties.Rerank.TailStrategy.NORMALIZED;
+            if (tailTruncated > 0 && normalizeTail && reranked.applied() && reranked.scores() != null) {
+                mergeTruncatedTail(surviving, prefixOrder, reranked.scores(), order, rerankScores);
+            } else {
+                // 未截断 / rerank 降级（applied=false）：与既有行为逐元素一致
+                for (int pos = 0; pos < prefixOrder.size(); pos++) {
+                    order.add(prefixOrder.get(pos));
+                    rerankScores.add(reranked.scores() == null ? null : reranked.scores().get(pos));
+                }
+                for (int i = prefixOrder.size(); i < surviving.size(); i++) {
+                    order.add(i);
+                    rerankScores.add(null);
+                }
             }
         } else {
             for (int i = 0; i < surviving.size(); i++) {
@@ -290,6 +306,79 @@ public class RecallService {
                 actualMode(usedHybrid),
                 policy.mode() == RetrievalProperties.Mode.HYBRID && !usedHybrid,
                 effectiveQueryRewriteEnabled, queryRewriteApplied);
+    }
+
+    /**
+     * {@code rerank.tail-strategy=normalized} 时的同尺度合并（批 2，opt-in）：
+     * 被硬上限截断的尾部不再"原序沉底"。
+     *
+     * <p>重排前缀用 rerank 原始分在<b>本次前缀内</b>做 min-max 归一；未重排尾部用检索分
+     * 本身（dense COSINE / RRF 融合分，天然落在 [0,1]）——两者统一到 [0,1] 后降序排序，
+     * 同分保留原检索序。这样 rerank 第 1 名恒为 1.0，仍压过所有未重排候选；而被 rerank
+     * 打了低分（归一后接近 0）的前缀候选，不会再因为"在预算内"就永久压住尾部。
+     * 未重排候选对外仍输出 {@code rerankScore=null}（不虚报 rerankedCount / rerankApplied），
+     * 但**排序位置由同尺度检索分参与决定**。</p>
+     *
+     * <p><b>为什么默认不开</b>：min-max 在多条前缀里必然产生一个 0.0 —— 每次都会有
+     * 一条<b>已重排</b>候选被压到所有未重排候选之后，是结构性行为变更（属待 eval 决策），
+     * 因此默认 {@code append} 保持主干语义，本策略必须显式 opt-in。</p>
+     *
+     * <p><b>边界</b>：只解决"被截断 = 永久沉底"，不改变前缀内部已完成的 rerank 判断
+     *（rerank 误判的候选仍按原误判排序，不会被这套归一化"救回来"）；两边无区分度时
+     * 归一值取 0.5 中性分，不会凭空制造高低。</p>
+     */
+    private static void mergeTruncatedTail(List<Candidate> surviving, List<Integer> prefixOrder,
+                                           List<Double> rerankRaw, List<Integer> order,
+                                           List<Double> rerankScores) {
+        int n = surviving.size();
+        double[] comparable = new double[n];
+        Double[] display = new Double[n];
+        boolean[] scored = new boolean[n];
+
+        double rMin = Double.POSITIVE_INFINITY;
+        double rMax = Double.NEGATIVE_INFINITY;
+        for (int pos = 0; pos < prefixOrder.size(); pos++) {
+            double s = rerankRaw.get(pos);
+            rMin = Math.min(rMin, s);
+            rMax = Math.max(rMax, s);
+        }
+        for (int pos = 0; pos < prefixOrder.size(); pos++) {
+            int idx = prefixOrder.get(pos);
+            double s = rerankRaw.get(pos);
+            comparable[idx] = normalize(s, rMin, rMax);
+            display[idx] = s;
+            scored[idx] = true;
+        }
+
+        // 尾部检索分本身就是 [0,1] 量纲（dense COSINE / RRF），与归一后的 rerank 分同尺度；
+        // 只做 [0,1] 截断保护，防止非本项目写入的异常分数把排序打乱。
+        for (int i = 0; i < n; i++) {
+            if (!scored[i]) {
+                double s = surviving.get(i).score();
+                comparable[i] = Math.max(0.0, Math.min(1.0, s));
+            }
+        }
+
+        List<Integer> indexes = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            indexes.add(i);
+        }
+        indexes.sort((a, b) -> {
+            int byScore = Double.compare(comparable[b], comparable[a]);
+            return byScore != 0 ? byScore : Integer.compare(a, b); // 同分保持原检索序
+        });
+        for (int idx : indexes) {
+            order.add(idx);
+            rerankScores.add(display[idx]);
+        }
+    }
+
+    /** min-max 归一；区间为 0 时返回 0.5（无区分度 = 中性，不制造排序）。 */
+    private static double normalize(double value, double min, double max) {
+        if (!(max > min)) {
+            return 0.5;
+        }
+        return (value - min) / (max - min);
     }
 
     /** 实际执行模式（API 与 trace 共用同一表达式）：hybrid 真跑=HYBRID，降级/纯向量=VECTOR。 */

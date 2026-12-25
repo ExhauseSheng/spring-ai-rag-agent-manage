@@ -50,6 +50,17 @@ public class RetrievalProperties {
     /** 每路候选放大倍数：limit = topN * factor（融合前两路各取 limit 个）。 */
     private int candidateFactor = 4;
 
+    /**
+     * 候选池深度（批 2：与 rerank 解耦，显式表达"深池 + 不重排"）。
+     *
+     * <p>{@code 0}（默认）= 保持旧行为：仅当 rerank 真正可用时放大到
+     * {@code min(max-candidates, 32, topN × candidate-factor)}，否则浅池 {@code topN}。
+     * {@code >0} = 无论 rerank 开/关/熔断，池深都取
+     * {@code max(topN, min(candidate-depth, 32))}——用于离线实验直接表达深池不重排，
+     * 不再需要用 identity stub 模拟。</p>
+     */
+    private int candidateDepth = 0;
+
     /** 中文分析器（analyzer_params type）。 */
     private String analyzer = "chinese";
 
@@ -90,6 +101,8 @@ public class RetrievalProperties {
     public void setBm25Weight(double bm25Weight) { this.bm25Weight = bm25Weight; }
     public int getCandidateFactor() { return candidateFactor; }
     public void setCandidateFactor(int candidateFactor) { this.candidateFactor = candidateFactor; }
+    public int getCandidateDepth() { return candidateDepth; }
+    public void setCandidateDepth(int candidateDepth) { this.candidateDepth = candidateDepth; }
     public String getAnalyzer() { return analyzer; }
     public void setAnalyzer(String analyzer) { this.analyzer = analyzer; }
     public int getHybridMinChunks() { return hybridMinChunks; }
@@ -111,6 +124,23 @@ public class RetrievalProperties {
      * sidecar 不可用/超时 → 原序降级（绝不 500），连续失败熔断。</p>
      */
     public static class Rerank {
+
+        /**
+         * 硬上限截断后，未重排尾部的排序策略（批 2）。
+         *
+         * <p>{@link #APPEND}（默认，= 主干老行为）：未重排尾部按原检索序追加在重排前缀之后。
+         * {@link #NORMALIZED}（opt-in）：前缀 rerank 分在本次前缀内 min-max 归一到 [0,1]，
+         * 尾部用检索分（同 [0,1] 量纲）一起统一排序，被截断的候选可凭检索分翻上来。</p>
+         *
+         * <p><b>为什么默认 APPEND</b>：min-max 归一必然在 k 条前缀里产生一个 0.0
+         * （每次都会有一条已重排候选掉到所有未重排候选之后），这是结构性行为变更，
+         * 属于待 eval 决策的调参项；本批不做 eval ⇒ 先 opt-in，默认行为零变化。</p>
+         */
+        public enum TailStrategy {
+            APPEND,
+            NORMALIZED
+        }
+
         private boolean enabled = false;
         private String endpoint = "http://127.0.0.1:8010";
         /** 端到端超时；S10 由 900→2000：S5 实测 M01 单题 1017ms 会被 900ms 误判降级。 */
@@ -138,6 +168,9 @@ public class RetrievalProperties {
          * {@code tailTruncated}（日志 + 评测 json 均输出；验收要求为 0）。
          */
         private int maxRerankCandidates = 32;
+
+        /** 截断尾部策略（批 2）：append=老行为（默认）；normalized=同尺度归一后可翻上来。 */
+        private TailStrategy tailStrategy = TailStrategy.APPEND;
         /**
          * 单段送检截断长度（按句边界，字符）。S10: 160→512——实测 160 字会把答案 span 切出送检文本
          * （D05 同一 chunk：160 字 rerankScore=-0.227 vs 512 字 +2.176；25 道答案题中 18 题 span 落在 160 字外）。
@@ -163,6 +196,10 @@ public class RetrievalProperties {
         public int getMaxRerankCandidates() { return maxRerankCandidates; }
         public void setMaxRerankCandidates(int maxRerankCandidates) {
             this.maxRerankCandidates = maxRerankCandidates;
+        }
+        public TailStrategy getTailStrategy() { return tailStrategy; }
+        public void setTailStrategy(TailStrategy tailStrategy) {
+            this.tailStrategy = tailStrategy == null ? TailStrategy.APPEND : tailStrategy;
         }
         public int getMaxDocChars() { return maxDocChars; }
         public void setMaxDocChars(int maxDocChars) { this.maxDocChars = maxDocChars; }

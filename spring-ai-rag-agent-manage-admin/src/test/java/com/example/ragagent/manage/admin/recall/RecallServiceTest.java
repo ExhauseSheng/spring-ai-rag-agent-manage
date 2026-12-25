@@ -547,6 +547,7 @@ class RecallServiceTest {
     @SuppressWarnings("unchecked")
     void hardCapTruncatesTailAndKeepsDenseOrder() {
         // 硬上限保护：maxRerankCandidates=2 → 只重排前 2 条，尾部 3 条按原序追加，tailTruncated=3。
+        // 默认 tail-strategy=append 的守门用例（= 主干老行为，不许改语义）。
         retrievalProperties.getRerank().setEnabled(true);
         retrievalProperties.getRerank().setMaxRerankCandidates(2);
         when(rerankService.isEnabled()).thenReturn(true);
@@ -569,6 +570,38 @@ class RecallServiceTest {
                 .containsExactly(3.0, 1.0, null, null, null);
     }
 
+    /**
+     * 与上一条<b>同一输入</b>，只切换 tail-strategy=normalized：尾部不再原序追尾——
+     * 检索分 0.7/0.6/0.5 与归一 rerank 分同尺度后，把归一为 0.0 的 11 压到队尾。
+     * 两条并列展示就是"开关前后"的差异证据（默认仍是上一条的 append）。
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void normalizedTailStrategyMergesByComparableScoreOnSameInput() {
+        retrievalProperties.getRerank().setEnabled(true);
+        retrievalProperties.getRerank().setMaxRerankCandidates(2);
+        retrievalProperties.getRerank().setTailStrategy(
+                RetrievalProperties.Rerank.TailStrategy.NORMALIZED);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new RerankService.RerankResult(List.of(1, 0), List.of(3.0, 1.0), true));
+
+        stubSearch(List.of(hit("11", 0.9), hit("12", 0.8), hit("13", 0.7),
+                hit("14", 0.6), hit("15", 0.5)));
+        stubDbRowsWithContents("甲", "乙", "丙", "丁", "戊");
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        ArgumentCaptor<List<String>> docsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(rerankService).rerank(anyString(), docsCaptor.capture(), org.mockito.ArgumentMatchers.any());
+        assertThat(docsCaptor.getValue()).hasSize(2);
+        assertThat(result.tailTruncated()).isEqualTo(3);
+        assertThat(result.hits()).extracting(RecallResult.Hit::chunkId)
+                .containsExactly(12L, 13L, 14L, 15L, 11L);
+        assertThat(result.hits()).extracting(RecallResult.Hit::rerankScore)
+                .containsExactly(3.0, null, null, null, 1.0);
+    }
+
     @Test
     void rerankDisabledIgnoresHardCapAndKeepsOriginalOrder() {
         // rerank.enabled=false 分支必须与改动前一致：硬上限/池深都不生效，全量命中按原序。
@@ -585,6 +618,123 @@ class RecallServiceTest {
         assertThat(result.hits()).extracting(RecallResult.Hit::chunkId)
                 .containsExactly(11L, 22L, 33L);
         assertThat(result.hits()).extracting(RecallResult.Hit::rerankScore).containsOnlyNulls();
+    }
+
+    // ===== 批 2：截断尾部不沉底 / 显式重排上限 / 池深解耦 =====
+
+    /**
+     * 12 条候选、只重排前 8 条（max-rerank-candidates=8），第 10 条（id=20）是正确答案。
+     * 修复前：尾部按原序追加 → top5 恒为 11..15，id=20 永远进不了 topN。
+     * 修复后：尾部检索分与归一 rerank 分同尺度排序 → id=20 进 topN，且 rerankScore=null。
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void truncatedTailCanRiseIntoTopNByComparableScore() {
+        retrievalProperties.getRerank().setEnabled(true);
+        retrievalProperties.getRerank().setMaxRerankCandidates(8);
+        retrievalProperties.getRerank().setTailStrategy(
+                RetrievalProperties.Rerank.TailStrategy.NORMALIZED);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new RerankService.RerankResult(List.of(0, 1, 2, 3, 4, 5, 6, 7),
+                        List.of(10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0), true));
+
+        stubSearch(List.of(hit("11", 0.90), hit("12", 0.89), hit("13", 0.88), hit("14", 0.87),
+                hit("15", 0.86), hit("16", 0.85), hit("17", 0.84), hit("18", 0.83),
+                hit("19", 0.82), hit("20", 0.81), hit("21", 0.80), hit("22", 0.79)));
+        stubDbRowsWithContents("甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸", "子", "丑");
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null); // topN=5
+
+        ArgumentCaptor<List<String>> docsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(rerankService).rerank(anyString(), docsCaptor.capture(), org.mockito.ArgumentMatchers.any());
+        assertThat(docsCaptor.getValue()).as("显式上限只重排 8 条").hasSize(8);
+        assertThat(result.tailTruncated()).isEqualTo(4);
+        assertThat(result.rerankedCount()).isEqualTo(8);
+        // 修复前 top5 = 11..15（id=20 必红）；修复后 id=20 必须出现在 topN 内
+        assertThat(result.hits()).extracting(RecallResult.Hit::chunkId).contains(20L);
+        assertThat(result.hits()).filteredOn(h -> h.chunkId() == 20L).singleElement()
+                .satisfies(h -> {
+                    assertThat(h.rank()).isLessThanOrEqualTo(result.topN());
+                    assertThat(h.rerankScore()).as("未重排不虚报 rerankScore").isNull();
+                });
+    }
+
+    /** 同一场景把 topN 放宽到 12：12 条候选一条都不丢，且按"归一 rerank 分 vs 检索分"交错排序。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void hardCapKeepsAllCandidatesInFinalRankingByMappedScore() {
+        retrievalProperties.getRerank().setEnabled(true);
+        retrievalProperties.getRerank().setMaxRerankCandidates(8);
+        retrievalProperties.getRerank().setTailStrategy(
+                RetrievalProperties.Rerank.TailStrategy.NORMALIZED);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new RerankService.RerankResult(List.of(0, 1, 2, 3, 4, 5, 6, 7),
+                        List.of(10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0), true));
+
+        stubSearch(List.of(hit("11", 0.90), hit("12", 0.89), hit("13", 0.88), hit("14", 0.87),
+                hit("15", 0.86), hit("16", 0.85), hit("17", 0.84), hit("18", 0.83),
+                hit("19", 0.82), hit("20", 0.81), hit("21", 0.80), hit("22", 0.79)));
+        stubDbRowsWithContents("甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸", "子", "丑");
+
+        RecallResult result = service.recall(KB_ID, "问题", 12, null);
+
+        assertThat(result.tailTruncated()).isEqualTo(4);
+        // 1.0/0.857/0.714/... vs 尾部 0.82/0.81/0.80/0.79：尾部插到 12、13 之间，
+        // 证明"其余候选仍参与最终排序"，不是被丢弃或整段追加在队尾。
+        assertThat(result.hits()).extracting(RecallResult.Hit::chunkId).containsExactly(
+                11L, 12L, 19L, 20L, 21L, 22L, 13L, 14L, 15L, 16L, 17L, 18L);
+        assertThat(result.hits()).filteredOn(h -> h.chunkId() == 19L).singleElement()
+                .satisfies(h -> assertThat(h.rerankScore()).isNull());
+        assertThat(result.hits()).filteredOn(h -> h.chunkId() == 11L).singleElement()
+                .satisfies(h -> assertThat(h.rerankScore()).isEqualTo(10.0));
+    }
+
+    /** 池深与 rerank 解耦：candidate-depth=12 + rerank 关闭 → 检索深度真是 12（旧代码只会取 topN=5）。 */
+    @Test
+    void candidateDepthDeepensPoolEvenWhenRerankDisabled() {
+        retrievalProperties.getRerank().setEnabled(false);
+        when(rerankService.isEnabled()).thenReturn(false);
+        retrievalProperties.setCandidateDepth(12);
+        stubSearch(List.of());
+
+        service.recall(KB_ID, "问题", null, null);
+
+        ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
+        verify(vectorStore).similaritySearch(captor.capture());
+        assertThat(captor.getValue().getTopK())
+                .as("深池 + 不重排由 candidate-depth 直接表达，不再回落 topN")
+                .isEqualTo(12);
+    }
+
+    /**
+     * 反例保护：rerank 本身判错（把错误段排第一、正确段压到第二）时，同尺度归一
+     * 只处理"被截断沉底"，不翻转前缀内部已完成的 rerank 相对序——正确段仍排在错误段之后。
+     */
+    @Test
+    void fusionDoesNotRescueRerankMisjudgmentWithinScoredPrefix() {
+        retrievalProperties.getRerank().setEnabled(true);
+        retrievalProperties.getRerank().setMaxRerankCandidates(4);
+        retrievalProperties.getRerank().setTailStrategy(
+                RetrievalProperties.Rerank.TailStrategy.NORMALIZED);
+        when(rerankService.isEnabled()).thenReturn(true);
+        when(rerankService.rerank(anyString(), org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new RerankService.RerankResult(List.of(0, 1, 2, 3),
+                        List.of(9.0, 1.0, 0.5, 0.4), true));
+
+        // id=11 是错误段（rerank 第 1），id=12 是正确段（rerank 第 2）；尾部 15/16 有高分检索分
+        stubSearch(List.of(hit("11", 0.90), hit("12", 0.89), hit("13", 0.88), hit("14", 0.87),
+                hit("15", 0.86), hit("16", 0.85)));
+        stubDbRowsWithContents("甲", "乙", "丙", "丁", "戊", "己");
+
+        RecallResult result = service.recall(KB_ID, "问题", null, null);
+
+        List<RecallResult.Hit> hits = result.hits();
+        int wrongRank = hits.stream().filter(h -> h.chunkId() == 11L).findFirst().orElseThrow().rank();
+        int correctRank = hits.stream().filter(h -> h.chunkId() == 12L).findFirst().orElseThrow().rank();
+        assertThat(wrongRank).isLessThan(correctRank);
+        assertThat(hits.get(0).chunkId()).as("rerank 第 1 名的判断不被尾部越级推翻").isEqualTo(11L);
     }
 
     // ===== G11a trace 口径（P1.1-S15 F3/F4/F6） =====

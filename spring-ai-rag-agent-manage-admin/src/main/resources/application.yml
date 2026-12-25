@@ -89,6 +89,9 @@ app:
     rebuild-timeout-ms: 600000
     rrf-k: 60
     candidate-factor: 4
+    # 批 2：候选池深度与 rerank 解耦。0（默认）= 旧行为（rerank 可用才放大 topN×factor，
+    # 否则浅池 topN）；>0 = 无论 rerank 开/关都取该深度（上限 32），用于"深池 + 不重排"实验。
+    candidate-depth: 0
     analyzer: chinese
     # P1.2-S45 库体检（启发式）：混合检索至少需要一定片段量才有统计意义。
     # 低于 hybrid-min-chunks 不允许为库选择 hybrid（表格预设）；50~199 允许但前端黄色提示。
@@ -131,6 +134,10 @@ app:
       char-budget: 4000
       # S37：一次 rerank 最多打分的候选数（硬上限，默认= max-candidates）。池深超限时尾部原序追加并计 tailTruncated
       max-rerank-candidates: 32
+      # 批 2：硬上限截断后的尾部策略。append（默认，= 主干老行为：尾部按原检索序追加）；
+      # normalized = 重排前缀 min-max 归一到 [0,1] 后与检索分统一排序（截断候选可翻上来，
+      # 但结构性会牺牲前缀内最低分候选，属待 eval 的行为变更，先 opt-in）。
+      tail-strategy: append
       # S10：160→512 且按句边界截断（160 字会把答案 span 切出送检文本：-0.227 vs +2.176）
       max-doc-chars: 512
   # P1.2-S41 显卡自动开关化（默认开 = 探测与准入默认开；在线 rerank 仍默认关）。
