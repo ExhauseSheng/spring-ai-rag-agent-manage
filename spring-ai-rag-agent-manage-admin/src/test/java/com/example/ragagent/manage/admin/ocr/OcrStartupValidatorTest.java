@@ -15,6 +15,9 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationContextException;
+import org.springframework.context.SmartLifecycle;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 /**
  * P1.2-S39 启动前置校验：evict=false fail fast；8020 残留只在 OCR 开启时拦截。
@@ -103,7 +106,7 @@ class OcrStartupValidatorTest {
         props.setEnabled(true);
         props.setEvictEmbedding(false);
 
-        assertThatThrownBy(() -> new OcrStartupValidator(props).run(null))
+        assertThatThrownBy(() -> new OcrStartupValidator(props).start())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("OCR 必须能驱逐 embedding")
                 .hasMessageContaining("永远排不上显存");
@@ -118,7 +121,7 @@ class OcrStartupValidatorTest {
             props.setEvictEmbedding(true);
             props.setEndpoint("http://127.0.0.1:" + occupied.getLocalPort());
 
-            assertThatThrownBy(() -> new OcrStartupValidator(props).run(null))
+            assertThatThrownBy(() -> new OcrStartupValidator(props).start())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车")
                     .hasMessageContaining(String.valueOf(occupied.getLocalPort()));
@@ -133,7 +136,7 @@ class OcrStartupValidatorTest {
             props.setEnabled(false);
             props.setEndpoint("http://127.0.0.1:" + occupied.getLocalPort());
 
-            assertThatCode(() -> new OcrStartupValidator(props).run(null)).doesNotThrowAnyException();
+            assertThatCode(() -> new OcrStartupValidator(props).start()).doesNotThrowAnyException();
         }
     }
 
@@ -144,7 +147,7 @@ class OcrStartupValidatorTest {
         props.setEvictEmbedding(true);
         props.setEndpoint("http://127.0.0.1:" + freePort());
 
-        assertThatCode(() -> new OcrStartupValidator(props).run(null)).doesNotThrowAnyException();
+        assertThatCode(() -> new OcrStartupValidator(props).start()).doesNotThrowAnyException();
     }
 
     @Test
@@ -161,7 +164,7 @@ class OcrStartupValidatorTest {
             props.setEndpoint("http://127.0.0.1:" + port);
 
             org.assertj.core.api.Assertions.assertThatThrownBy(
-                            () -> new OcrStartupValidator(props).run(null))
+                            () -> new OcrStartupValidator(props).start())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
 
@@ -185,7 +188,7 @@ class OcrStartupValidatorTest {
             props.setEvictEmbedding(true);
             props.setEndpoint("http://127.0.0.1:" + port);
 
-            new OcrStartupValidator(props).run(null);
+            new OcrStartupValidator(props).start();
 
             assertThat(orphan.waitFor(3, TimeUnit.SECONDS)).isTrue();
             assertThat(orphan.isAlive()).isFalse();
@@ -203,7 +206,7 @@ class OcrStartupValidatorTest {
         OcrPidFile.write(port, nonOwnPid, startOf(nonOwn), new OcrProperties().getScriptPath());
         try {
             waitPortBound(port, 5000L);
-            assertThatThrownBy(() -> validator(port).run(null))
+            assertThatThrownBy(() -> validator(port).start())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
             assertThat(nonOwn.isAlive()).isTrue();
@@ -229,7 +232,7 @@ class OcrStartupValidatorTest {
         logger.addAppender(appender);
         try {
             waitPortBound(port, 5000L);
-            assertThatThrownBy(() -> validator(port).run(null))
+            assertThatThrownBy(() -> validator(port).start())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
             assertThat(holder.isAlive()).isTrue();
@@ -254,7 +257,7 @@ class OcrStartupValidatorTest {
         OcrPidFile.write(port, nonOwnPid, 1L, new OcrProperties().getScriptPath());
         try {
             waitPortBound(port, 5000L);
-            assertThatThrownBy(() -> validator(port).run(null))
+            assertThatThrownBy(() -> validator(port).start())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
             assertThat(nonOwn.isAlive()).isTrue();
@@ -274,7 +277,7 @@ class OcrStartupValidatorTest {
             waitPortBound(port, 5000L);
             Files.createDirectories(OcrPidFile.path(port).getParent());
             Files.writeString(OcrPidFile.path(port), String.valueOf(holderPid) + "\n");
-            assertThatThrownBy(() -> validator(port).run(null))
+            assertThatThrownBy(() -> validator(port).start())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
             assertThat(portHolder.isAlive()).isTrue();
@@ -282,6 +285,61 @@ class OcrStartupValidatorTest {
         } finally {
             portHolder.destroyForcibly();
             OcrPidFile.delete(port);
+        }
+    }
+
+    @Test
+    void lifecyclePhaseIsBeforeWebServerAndRunningStateIsHonest() throws Exception {
+        OcrProperties props = new OcrProperties();
+        props.setEnabled(false); // 关闭 OCR：不探测端口，但仍须有明确的运行态
+        OcrStartupValidator validator = new OcrStartupValidator(props);
+
+        assertThat(validator.getPhase()).isEqualTo(Integer.MAX_VALUE - 4096);
+        // 关系断言（不硬编码方向）：DefaultLifecycleProcessor 升序启动 ⇒
+        // phase 必须小于 Web 服务器的 phase，才会在 Tomcat bind 之前 start()。
+        assertThat(validator.getPhase()).isLessThan(bootWebServerStartPhase());
+        assertThat(validator.isAutoStartup()).isTrue();
+        assertThat(validator.isRunning()).isFalse();
+
+        validator.start();
+        assertThat(validator.isRunning()).isTrue();
+
+        validator.stop();
+        assertThat(validator.isRunning()).isFalse();
+    }
+
+    /**
+     * 取 Boot 4 真实 Web 服务器启动 phase。该类包级私有，只能反射构造（参数无副作用），
+     * 不在测试里抄 {@code MAX_VALUE - 2048}：Boot 升级后常量若变，这里会跟着变。
+     */
+    private static int bootWebServerStartPhase() throws Exception {
+        Class<?> lifecycleClass = Class.forName(
+                "org.springframework.boot.web.server.servlet.context.WebServerStartStopLifecycle");
+        var constructor = lifecycleClass.getDeclaredConstructor(
+                Class.forName("org.springframework.boot.web.server.servlet.context."
+                        + "ServletWebServerApplicationContext"),
+                Class.forName("org.springframework.boot.web.server.WebServer"));
+        constructor.setAccessible(true);
+        Object lifecycle = constructor.newInstance(new Object[] {null, null});
+        return ((SmartLifecycle) lifecycle).getPhase();
+    }
+
+    @Test
+    void startFailureAbortsContextRefreshSoAppNeverBecomesServiceable() {
+        OcrProperties props = new OcrProperties();
+        props.setEnabled(true);
+        props.setEvictEmbedding(false);
+
+        try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
+            ctx.registerBean(OcrProperties.class, () -> props);
+            ctx.registerBean(OcrStartupValidator.class, () -> new OcrStartupValidator(props));
+
+            assertThatThrownBy(ctx::refresh)
+                    .isInstanceOf(ApplicationContextException.class)
+                    .hasRootCauseInstanceOf(IllegalStateException.class)
+                    .hasRootCauseMessage(OcrStartupValidator.EVICT_DISABLED_MESSAGE);
+            // 上下文未激活 = 应用不进入可服务状态（fail-fast，不是 warn 后继续）
+            assertThat(ctx.isActive()).isFalse();
         }
     }
 
@@ -328,7 +386,7 @@ class OcrStartupValidatorTest {
             props.setEvictEmbedding(true);
             props.setEndpoint("http://127.0.0.1:" + port);
             props.setScriptPath(script.toString());
-            assertThatThrownBy(() -> new OcrStartupValidator(props).run(null))
+            assertThatThrownBy(() -> new OcrStartupValidator(props).start())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
             assertThat(nonOwn.isAlive()).isTrue();
@@ -360,7 +418,7 @@ class OcrStartupValidatorTest {
             props.setEndpoint("http://127.0.0.1:" + port);
             props.setScriptPath(marker.toString());
 
-            new OcrStartupValidator(props).run(null);
+            new OcrStartupValidator(props).start();
 
             assertThat(parentProc.waitFor(3, TimeUnit.SECONDS)).isTrue();
             waitDead(childPid, 3000L);

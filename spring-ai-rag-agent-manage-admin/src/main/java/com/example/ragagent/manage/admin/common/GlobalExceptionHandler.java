@@ -6,12 +6,15 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.RedisSystemException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 // Spring Framework 7 起该类位于 support 子包（M2-003：与 6.x 的 org.springframework.web.multipart 不同）
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
@@ -47,6 +50,27 @@ public class GlobalExceptionHandler {
                 .map(err -> err.getDefaultMessage() == null ? "参数校验失败" : err.getDefaultMessage())
                 .orElse("参数校验失败");
         return ResponseEntity.badRequest().body(Result.error(400, message));
+    }
+
+    /**
+     * 请求体不是合法 JSON / 反序列化失败（D2）→ 400。
+     * 这类错误是调用方写错了请求，不落 {@link Exception} 兜底的 500"系统错误"。
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Result<Void>> handleNotReadable(HttpMessageNotReadableException e) {
+        return ResponseEntity.badRequest().body(Result.error(400, "请求体格式错误（不是合法 JSON）"));
+    }
+
+    /** 路径变量/查询参数类型不匹配（如 id=abc 而接口要 Long）（D2）→ 400。 */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Result<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        return ResponseEntity.badRequest().body(Result.error(400, "参数类型错误：" + e.getName()));
+    }
+
+    /** 缺少必填查询参数（D2）→ 400。 */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<Result<Void>> handleMissingParameter(MissingServletRequestParameterException e) {
+        return ResponseEntity.badRequest().body(Result.error(400, "缺少必填参数：" + e.getParameterName()));
     }
 
     /**

@@ -175,6 +175,19 @@ npm run e2e:clean
    `DROP DATABASE spring_ai_rag_agent_manage;` 后重启后端。
 3. **不要删除或改写已应用的迁移文件**；测试库/E2E 库同理。
 
+### 全新部署：`ai_session*` 三表不在 Flyway 内（必须额外执行一次）
+
+`ai_session` / `ai_session_index` / `ai_session_event` 由 Spring AI Session JDBC starter 所有，
+**不在 V1–V16 迁移里**。生产默认 `spring.ai.session.repository.jdbc.initialize-schema=never`
+（应用启动不做 DDL），所以全新部署必须额外执行一次建表脚本（脚本幂等，重复执行不报错）：
+
+```bash
+mysql -h <host> -u <user> -p <database> < docs/deploy/session-table.sql
+```
+
+执行后核对 `SHOW TABLES LIKE 'ai_session%'` 返回 3 行。local / e2e / test profile 已把
+`initialize-schema` 覆盖为 `always`，新库可由应用启动自建，无需手工执行。
+
 ## 测试与构建
 
 ```bash
