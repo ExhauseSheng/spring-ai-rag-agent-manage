@@ -154,6 +154,11 @@ public class OcrTaskService {
         if (before != null && "SUCCESS".equals(before.getStatus())
                 && "SUCCESS".equals(before.getOcrStatus())) {
             int removed = pageMapper.deleteByDoc(docId);
+            // P3：markPendingForce 已按旧页数派生过 done；删页后必须立即重派生回真实行数（0），
+            // 否则 PENDING 窗口内会出现 done=旧页数 / 页表 0 行。不许把删除挪到派生之前。
+            if (!stateWriter.refreshDoneFromPages(docId)) {
+                log.warn("OCR 清页后进度重派生失败（状态已变？）docId={}", docId);
+            }
             log.info("OCR 手动重识别（全成功文档）：清理页缓存 {} 页 docId={}", removed, docId);
         }
         plans.put(docId, force);

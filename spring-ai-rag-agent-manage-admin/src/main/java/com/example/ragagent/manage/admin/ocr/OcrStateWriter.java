@@ -96,6 +96,17 @@ public class OcrStateWriter {
         return rows > 0;
     }
 
+    /**
+     * P3：force 清页缓存后立即重派生进度。调用方必须**先删页再调用**（不能反过来，
+     * 否则守卫拒绝时缓存已不可回滚）；仅在 PARSING 状态生效。
+     */
+    public boolean refreshDoneFromPages(Long docId) {
+        int rows = jdbc.update("UPDATE document SET ocr_pages_done=" + DONE_FROM_PAGES
+                        + ", updated_at=NOW() WHERE id=? AND status='PARSING'",
+                docId);
+        return rows > 0;
+    }
+
     /** OCR 成功/部分成功、但切分/向量化失败：document FAILED，ocr 落 SUCCESS/PARTIAL（矩阵允许）。 */
     public void markIndexFailed(Long docId, String reason, String ocrStatus) {
         jdbc.update("UPDATE document SET status='FAILED', ocr_status=?, fail_reason=?, updated_at=NOW() "
