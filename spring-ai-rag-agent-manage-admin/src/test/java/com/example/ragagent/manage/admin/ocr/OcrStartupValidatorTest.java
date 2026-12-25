@@ -157,7 +157,7 @@ class OcrStartupValidatorTest {
         long sleeperPid = sleeper.pid();
         OcrPidFile.write(port, sleeperPid, startOf(sleeper), new OcrProperties().getScriptPath());
         try {
-            waitPortBound(port, 5000L);
+            waitPortBound(port, 15_000L, sleeper);
             OcrProperties props = new OcrProperties();
             props.setEnabled(true);
             props.setEvictEmbedding(true);
@@ -205,7 +205,7 @@ class OcrStartupValidatorTest {
         long nonOwnPid = nonOwn.pid();
         OcrPidFile.write(port, nonOwnPid, startOf(nonOwn), new OcrProperties().getScriptPath());
         try {
-            waitPortBound(port, 5000L);
+            waitPortBound(port, 15_000L, portHolder);
             assertThatThrownBy(() -> validator(port).start())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
@@ -231,7 +231,7 @@ class OcrStartupValidatorTest {
         appender.start();
         logger.addAppender(appender);
         try {
-            waitPortBound(port, 5000L);
+            waitPortBound(port, 15_000L, holder);
             assertThatThrownBy(() -> validator(port).start())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
@@ -256,7 +256,7 @@ class OcrStartupValidatorTest {
         // 故意写错 startEpochMillis（1），命中“PID 复用/时间不匹配”保护
         OcrPidFile.write(port, nonOwnPid, 1L, new OcrProperties().getScriptPath());
         try {
-            waitPortBound(port, 5000L);
+            waitPortBound(port, 15_000L, portHolder);
             assertThatThrownBy(() -> validator(port).start())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("残留 OCR 侧车");
@@ -274,7 +274,7 @@ class OcrStartupValidatorTest {
         Process portHolder = startPortSleeper(port);
         long holderPid = portHolder.pid();
         try {
-            waitPortBound(port, 5000L);
+            waitPortBound(port, 15_000L, portHolder);
             Files.createDirectories(OcrPidFile.path(port).getParent());
             Files.writeString(OcrPidFile.path(port), String.valueOf(holderPid) + "\n");
             assertThatThrownBy(() -> validator(port).start())
@@ -380,7 +380,7 @@ class OcrStartupValidatorTest {
         Path script = Path.of("target", ".ocr", "serve_ocr-test-" + port + ".py").toAbsolutePath();
         OcrPidFile.write(port, nonOwnPid, startOf(nonOwn), script.toString());
         try {
-            waitPortBound(port, 5000L);
+            waitPortBound(port, 15_000L, portHolder);
             OcrProperties props = new OcrProperties();
             props.setEnabled(true);
             props.setEvictEmbedding(true);
@@ -470,17 +470,27 @@ class OcrStartupValidatorTest {
         }
     }
 
-    private static void waitPortBound(int port, long timeoutMs) throws Exception {
+    private static void waitPortBound(int port, long timeoutMs, Process sleeper) throws Exception {
         long deadline = System.currentTimeMillis() + timeoutMs;
+        long start = System.currentTimeMillis();
         while (System.currentTimeMillis() < deadline) {
             try (ServerSocket probe = new ServerSocket()) {
                 probe.bind(new InetSocketAddress("127.0.0.1", port));
             } catch (Exception e) {
                 return;
             }
-            Thread.sleep(50L);
+            if (!sleeper.isAlive()) {
+                throw new IllegalStateException("T1 诊断：apache/python 侧车进程（pid=" + sleeper.pid()
+                        + "）在端口 " + port + " 尚未 bind 时就已退出（elapsed="
+                        + (System.currentTimeMillis() - start) + "ms），不是慢机器假红；"
+                        + "应排查侧车为何起不来。");
+            }
+            Thread.sleep(100L);
         }
-        throw new IllegalStateException("orphan did not bind port");
+        throw new IllegalStateException("T1 诊断：apache/python 侧车进程（pid=" + sleeper.pid()
+                + "）未在 " + timeoutMs + "ms 内绑定端口 " + port + "——"
+                + "进程仍存活但监听超时，可能是机器负载过高或侧车 "
+                + "startup 阻塞；已等待超时，非固定 sleep 兜底。");
     }
 
     private static int freePort() {

@@ -8,7 +8,14 @@ public final class PortSleeper {
     public static void main(String[] args) throws Exception {
         try (ServerSocket socket = new ServerSocket()) {
             socket.bind(new InetSocketAddress("127.0.0.1", Integer.parseInt(args[0])));
-            Thread.sleep(30_000L);
+            // T2: no longer blind-sleep 30s holding target+port; exit promptly when parent (test JVM) dies,
+            // covering the 'test crashed before @AfterEach killAll' path so helper procs can't squat on target.
+            long parentPid = ProcessHandle.current().parent().map(ProcessHandle::pid).orElse(-1L);
+            long deadline = System.currentTimeMillis() + 30_000L;
+            while (System.currentTimeMillis() < deadline
+                    && ProcessHandle.of(parentPid).map(ProcessHandle::isAlive).orElse(false)) {
+                Thread.sleep(100L);
+            }
         }
     }
 }
