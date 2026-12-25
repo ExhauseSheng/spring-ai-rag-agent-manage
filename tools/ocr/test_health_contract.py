@@ -117,12 +117,17 @@ class HealthContractTest(unittest.TestCase):
         self.assertFalse(s.setup_cudnn(torch_lib=missing))
         self.assertIn("不存在", s._cudnn_error)
 
+    def _make_dlls(self, d, missing=()):
+        for name in s.REQUIRED_CUDNN_DLLS:
+            if name in missing:
+                continue
+            with open(os.path.join(d, name), "wb") as f:
+                f.write(b"not a real dll")
+
     def test_cudnn_dll_load_failure_is_loud(self):
         d = tempfile.mkdtemp(prefix="b3-cudnn-")
         try:
-            for name in ("cudnn_graph64_9.dll", "cudnn64_9.dll", "cublas64_12.dll"):
-                with open(os.path.join(d, name), "wb") as f:
-                    f.write(b"not a real dll")
+            self._make_dlls(d)
             self.assertFalse(s.setup_cudnn(torch_lib=d))
             self.assertIn("装载失败", s._cudnn_error)
         finally:
@@ -131,13 +136,24 @@ class HealthContractTest(unittest.TestCase):
     def test_cudnn_missing_cublas_sets_error(self):
         d = tempfile.mkdtemp(prefix="b3-nocublas-")
         try:
-            for name in ("cudnn_graph64_9.dll", "cudnn64_9.dll"):
-                with open(os.path.join(d, name), "wb") as f:
-                    f.write(b"x")
+            self._make_dlls(d, missing=("cublas64_12.dll",))
             self.assertFalse(s.setup_cudnn(torch_lib=d))
             self.assertIn("cublas64_12.dll", s._cudnn_error)
         finally:
             shutil.rmtree(d, ignore_errors=True)
+
+    def test_cudnn_missing_heuristic_dll_is_named(self):
+        d = tempfile.mkdtemp(prefix="b3-noheur-")
+        try:
+            self._make_dlls(d, missing=("cudnn_heuristic64_9.dll",))
+            self.assertFalse(s.setup_cudnn(torch_lib=d))
+            self.assertIn("cudnn_heuristic64_9.dll", s._cudnn_error)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_default_cudnn_dir_is_fixed_not_temp(self):
+        self.assertEqual(s.DEFAULT_CUDNN_DIR, r"D:\Models\paddle-cuda-libs")
+        self.assertNotIn("TEMP", s.DEFAULT_CUDNN_DIR.upper())
 
     # --- device_verified 判据：有 GPU 显存=结论，涨多少不算 -------------------
     def test_evidence_cuda_from_memory_allocated_positive(self):

@@ -163,10 +163,13 @@ app:
     endpoint: http://127.0.0.1:8020
     port: 8020
     python-path: ${OCR_PYTHON_PATH:}
-    # P2：cuDNN DLL 目录（torch/lib）。launcher 启动前校验存在并显式传给子进程；
-    # 为空时回落 %TEMP%/p1poc-gpu/Lib/site-packages/torch/lib，缺失则 fail-fast
-    # （OCR_SIDECAR_ENV_INVALID），不再让子进程静默跳过 cuDNN。
+    # P2：显式 cuDNN DLL 目录（torch/lib）。launcher 启动前校验存在并显式传给子进程；
+    # 为空时用下面的固定目录，缺失则 fail-fast（OCR_SIDECAR_ENV_INVALID）。
     cudnn-dir: ${OCR_CUDNN_DIR:}
+    # P6：固定目录。**理由：Windows 存储感知会静默清理 %TEMP%**，旧默认
+    # %TEMP%/p1poc-gpu/... 会突然消失；禁止把默认值改回临时目录。
+    # 显式 cudnn-dir / OCR_CUDNN_DIR / --cudnn-dir 的优先级高于本默认。
+    cudnn-default-dir: ${OCR_CUDNN_DEFAULT_DIR:D:/Models/paddle-cuda-libs}
     script-path: tools/ocr/serve_ocr.py
     required-mib: 3214
     margin-mib: 300
@@ -203,6 +206,9 @@ app:
     # SEC-02：管理员初始密码由环境变量 ADMIN_DEFAULT_PASSWORD 提供；
     # local/e2e/test profile 各自显式覆盖为 admin123（仅本地/E2E 可用）。
     default-password: ${ADMIN_DEFAULT_PASSWORD:}
+    # P5：JwtService 的 @Value("${app.auth.token-ttl}") 无内联默认值；基座必须给默认，
+    # 否则无 profile 启动直接 placeholder 解析失败。e2e/test 仍各自覆盖（不冲突）。
+    token-ttl: ${APP_AUTH_TOKEN_TTL:24h}
     captcha:
       enabled: true
       ttl: 120s

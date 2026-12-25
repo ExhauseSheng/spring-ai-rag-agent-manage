@@ -30,6 +30,12 @@ Protocol:
   两列表（项目|负责人）均判 table=false。这是有意的宁缺勿错取舍。本实现不是 PP-StructureV3，
   引擎版本串仍为 paddle-gpu-3.3.1-tblcluster-v1（本卡纯 Python，不改 Java 侧常量）；
   PP-Structure 仅作为批次二候选，不安装。
+- cuDNN/cuBLAS 固定目录默认 `D:\Models\paddle-cuda-libs`（env `OCR_CUDNN_DEFAULT_DIR` 可配）；
+  显式 `--cudnn-dir`/`OCR_CUDNN_DIR` 优先。**禁止回落 %TEMP%**（Windows 存储感知会清理）。
+- 父进程看门狗：launcher 传 `--parent-pid`（env `OCR_PARENT_PID` 同义）；侧车 1s 探活，
+  父死立即 `os._exit(0)`（SIGKILL/服务管理器强杀时不依赖 ShutdownHook）。Windows 用
+  `OpenProcess(SYNCHRONIZE)+WaitForSingleObject(h,0)`，无新依赖；拿不到句柄按父已死处理。
+  stub 拉起真实解释器时，stub 必须把自己的 PID 传给子进程。
 - 不提供 CPU 回退：--device cpu 仅用于验收“设备校验必须 kill”的负向路径。
 """
 import argparse
@@ -55,7 +61,67 @@ _cudnn_error = None
 _gpu_evidence = None
 _cudnn_dir = None
 
+# P6：固定 cuDNN 目录（可被 OCR_CUDNN_DEFAULT_DIR 覆盖）。**理由：Windows 存储感知
+# 会静默清理 %TEMP%，旧默认 %TEMP%\p1poc-gpu\...\torch\lib 会突然消失；禁止改回临时目录。**
+DEFAULT_CUDNN_DIR = os.environ.get("OCR_CUDNN_DEFAULT_DIR", r"D:\Models\paddle-cuda-libs")
+
+# P6：固定目录必须齐全的 10 个 DLL（缺哪个就点名哪个）。
+REQUIRED_CUDNN_DLLS = (
+    "cublas64_12.dll", "cublasLt64_12.dll", "cudnn64_9.dll",
+    "cudnn_adv64_9.dll", "cudnn_cnn64_9.dll",
+    "cudnn_engines_precompiled64_9.dll",
+    "cudnn_engines_runtime_compiled64_9.dll",
+    "cudnn_graph64_9.dll", "cudnn_heuristic64_9.dll", "cudnn_ops64_9.dll",
+)
+
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
+
+
+def _parent_alive(parent_pid):
+    """父进程是否存活（无新依赖）。拿不到句柄按“父已死”处理（宁自杀不留孤儿）。"""
+    if parent_pid is None or parent_pid <= 0:
+        return True
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        SYNCHRONIZE = 0x00100000
+        WAIT_TIMEOUT = 0x00000102
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel32.WaitForSingleObject.restype = wintypes.DWORD
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        handle = kernel32.OpenProcess(SYNCHRONIZE, False, wintypes.DWORD(parent_pid))
+        if not handle:
+            return False
+        try:
+            # WAIT_TIMEOUT(258) = 仍存活；WAIT_OBJECT_0(0) = 已退出；其它/失败按死处理
+            return kernel32.WaitForSingleObject(handle, 0) == WAIT_TIMEOUT
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(parent_pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def start_parent_watchdog(parent_pid):
+    """守护线程：每 1s 探一次父进程；父死立即 os._exit(0)，不等待 HTTP/优雅收尾。
+
+    契约：launcher 通过 `--parent-pid` 与 env `OCR_PARENT_PID` 传 JVM PID；
+    若侧车是 stub 拉起真实解释器，stub 必须把**自己的 PID** 传给子进程。
+    """
+    def loop():
+        while True:
+            if not _parent_alive(parent_pid):
+                print(f"[ocr] parent pid={parent_pid} gone; os._exit(0)", flush=True)
+                os._exit(0)
+            time.sleep(1.0)
+
+    threading.Thread(target=loop, name="ocr-parent-watchdog", daemon=True).start()
 
 
 def nvidia_free_mib():
@@ -107,10 +173,9 @@ def setup_cudnn(torch_lib=None):
     global _cudnn_dir, _cudnn_error
     if _device != "cuda":
         return True
-    lib = torch_lib or _cudnn_dir or os.environ.get(
-        "OCR_CUDNN_DIR",
-        os.path.join(os.environ.get("TEMP", ""), "p1poc-gpu", "Lib", "site-packages", "torch", "lib"),
-    )
+    # 优先级：显式参数/--cudnn-dir > OCR_CUDNN_DIR > 固定目录（不再回落 %TEMP%）
+    lib = (torch_lib or _cudnn_dir or os.environ.get("OCR_CUDNN_DIR")
+           or DEFAULT_CUDNN_DIR)
     _cudnn_dir = lib
     if not os.path.isdir(lib):
         _cudnn_error = "cuDNN 目录不存在：" + str(lib)
@@ -124,8 +189,7 @@ def setup_cudnn(torch_lib=None):
         print("[ocr] WARN " + _cudnn_error, flush=True)
     import ctypes
     loaded = []
-    # 实测缺 cublas64_12.dll 时第一次推理才炸（error 126）；必须与 cuDNN 一起预检。
-    required = ("cudnn_graph64_9.dll", "cudnn64_9.dll", "cublas64_12.dll")
+    required = REQUIRED_CUDNN_DLLS
     # 先查齐全，再装载：缺文件要直接点名（尤其 cublas），不能被更早的 DLL 装载失败掩盖
     for dll in required:
         path = os.path.join(lib, dll)
@@ -586,6 +650,8 @@ def main():
     ap.add_argument("--port", type=int, default=int(os.environ.get("OCR_PORT", "8020")))
     ap.add_argument("--device", choices=["cuda", "cpu"], default=os.environ.get("OCR_DEVICE", "cuda"))
     ap.add_argument("--cudnn-dir", default=os.environ.get("OCR_CUDNN_DIR"))
+    ap.add_argument("--parent-pid", type=int,
+                    default=int(os.environ.get("OCR_PARENT_PID", "0") or "0"))
     args = ap.parse_args()
     _device = args.device
     _device_claimed = args.device
@@ -593,6 +659,10 @@ def main():
     if _device == "cpu":
         # CPU 是负向路径：第一个 /health 就报 device_verified=cpu，进程管理器立即 kill
         _device_verified = "cpu"
+    if args.parent_pid and args.parent_pid > 0:
+        # JVM/stub 被强杀后侧车必须自杀，不能留 4.5GiB 显存的孤儿继续提供 OCR
+        start_parent_watchdog(args.parent_pid)
+        print(f"[ocr] parent watchdog on pid={args.parent_pid} (interval 1s)", flush=True)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"[ocr] listening on :{args.port} device={_device} (model loading in background)", flush=True)

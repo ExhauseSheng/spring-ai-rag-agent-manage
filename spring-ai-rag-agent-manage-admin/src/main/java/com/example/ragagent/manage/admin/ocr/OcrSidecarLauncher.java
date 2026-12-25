@@ -183,12 +183,30 @@ public class OcrSidecarLauncher {
         return "cuda".equals(v) || "cpu".equals(v) ? v : "unknown";
     }
 
+    /** P6：固定目录必须齐全的 10 个 DLL（缺哪个就点名哪个）。 */
+    static final List<String> REQUIRED_CUDNN_DLLS = List.of(
+            "cublas64_12.dll",
+            "cublasLt64_12.dll",
+            "cudnn64_9.dll",
+            "cudnn_adv64_9.dll",
+            "cudnn_cnn64_9.dll",
+            "cudnn_engines_precompiled64_9.dll",
+            "cudnn_engines_runtime_compiled64_9.dll",
+            "cudnn_graph64_9.dll",
+            "cudnn_heuristic64_9.dll",
+            "cudnn_ops64_9.dll");
+
     /**
-     * 启动前校验并固化子进程环境：python 必须是非空绝对路径且存在；cuDNN 目录必须存在；
-     * 脚本必须存在。任一缺失 → 抛 {@code OCR_SIDECAR_ENV_INVALID:...}（可 grep），
-     * 不再让子进程静默跳过 cuDNN。
+     * 启动前校验并固化子进程环境：python 必须是非空绝对路径且存在；cuDNN 目录必须存在
+     * 且 10 个 DLL 齐全；脚本必须存在。任一缺失 → 抛
+     * {@code OCR_SIDECAR_ENV_INVALID:...}（可 grep），不再让子进程静默跳过 cuDNN。
+     *
+     * <p>目录优先级：显式 {@code app.ocr.cudnn-dir}/{@code OCR_CUDNN_DIR}/{@code --cudnn-dir}
+     * 最高；未配置时用 {@code cudnnDefaultDir}（默认 D:/Models/paddle-cuda-libs，可配）。
+     * **绝不回落到 %TEMP%**：Windows 存储感知会清理临时目录。</p>
      */
-    static SidecarEnv resolveEnv(String pythonPath, String cudnnDir, String scriptPath, String tempDir) {
+    static SidecarEnv resolveEnv(String pythonPath, String cudnnDir, String cudnnDefaultDir,
+                                 String scriptPath) {
         String code = "OCR_SIDECAR_ENV_INVALID";
         if (pythonPath == null || pythonPath.isBlank()) {
             throw new IllegalStateException(code
@@ -202,33 +220,24 @@ public class OcrSidecarLauncher {
         if (!Files.isRegularFile(python)) {
             throw new IllegalStateException(code + "：python 不存在：" + python);
         }
-        String rawCudnn = (cudnnDir == null || cudnnDir.isBlank())
-                ? defaultCudnnDir(tempDir)
-                : cudnnDir;
+        String rawCudnn = (cudnnDir == null || cudnnDir.isBlank()) ? cudnnDefaultDir : cudnnDir;
         if (rawCudnn == null || rawCudnn.isBlank()) {
-            throw new IllegalStateException(code + "：cudnn-dir 为空且 TEMP 不可用");
+            throw new IllegalStateException(code + "：cudnn-dir 未配置且默认目录为空");
         }
         Path cudnn = Paths.get(rawCudnn).toAbsolutePath().normalize();
         if (!Files.isDirectory(cudnn)) {
             throw new IllegalStateException(code + "：cuDNN 目录不存在：" + cudnn);
         }
-        // 实测缺 cublas64_12.dll 时第一次推理才炸（error 126）；启动前就点名。
-        Path cublas = cudnn.resolve("cublas64_12.dll");
-        if (!Files.isRegularFile(cublas)) {
-            throw new IllegalStateException(code + "：cuDNN 目录缺少 cublas64_12.dll：" + cudnn);
+        for (String dll : REQUIRED_CUDNN_DLLS) {
+            if (!Files.isRegularFile(cudnn.resolve(dll))) {
+                throw new IllegalStateException(code + "：cuDNN 目录缺少 " + dll + "：" + cudnn);
+            }
         }
         Path script = Paths.get(scriptPath == null ? "" : scriptPath).toAbsolutePath().normalize();
         if (!Files.isRegularFile(script)) {
             throw new IllegalStateException(code + "：script-path 不存在：" + script);
         }
         return new SidecarEnv(python.toString(), script.toString(), cudnn.toString());
-    }
-
-    private static String defaultCudnnDir(String tempDir) {
-        if (tempDir == null || tempDir.isBlank()) {
-            return "";
-        }
-        return Paths.get(tempDir, "p1poc-gpu", "Lib", "site-packages", "torch", "lib").toString();
     }
 
     /**
@@ -273,7 +282,7 @@ public class OcrSidecarLauncher {
 
     private Process newProcess(String device) throws Exception {
         SidecarEnv env = resolveEnv(props.getPythonPath(), props.getCudnnDir(),
-                props.getScriptPath(), System.getenv("TEMP"));
+                props.getCudnnDefaultDir(), props.getScriptPath());
         List<String> cmd = new ArrayList<>();
         cmd.add(env.python());
         cmd.add(env.script());
@@ -284,9 +293,15 @@ public class OcrSidecarLauncher {
         // 显式传给子进程（含 --cudnn-dir，日志/命令行可直接 grep）
         cmd.add("--cudnn-dir");
         cmd.add(env.cudnnDir());
+        // P5 父进程看门狗契约：CLI + env 双通道传 JVM PID；stub 拉真实解释器时由 stub
+        // 把自己的 PID 再传给子进程（见 tools/ocr/parent_watchdog_harness.py）。
+        long parentPid = ProcessHandle.current().pid();
+        cmd.add("--parent-pid");
+        cmd.add(String.valueOf(parentPid));
         ProcessBuilder pb = new ProcessBuilder(cmd);
         Map<String, String> childEnv = pb.environment();
         childEnv.put("OCR_CUDNN_DIR", env.cudnnDir());
+        childEnv.put("OCR_PARENT_PID", String.valueOf(parentPid));
         childEnv.put("PYTHONUNBUFFERED", "1");
         pb.redirectErrorStream(true);
         File target = new File("target");

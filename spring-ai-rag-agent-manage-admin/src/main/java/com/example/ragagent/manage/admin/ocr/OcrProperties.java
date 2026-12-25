@@ -48,6 +48,15 @@ public class OcrProperties {
      */
     private String cudnnDir = "";
 
+    /**
+     * 固定 cuDNN 目录（默认 {@code D:/Models/paddle-cuda-libs}）。
+     *
+     * <p><b>存在的理由</b>：Windows 存储感知会静默清理 {@code %TEMP%}，旧的
+     * {@code %TEMP%\p1poc-gpu\...\torch\lib} 会突然消失；固定目录与 rerank 模型同盘。
+     * 这是可配置属性（env {@code OCR_CUDNN_DEFAULT_DIR}），<b>禁止把默认值改回临时目录</b>。</p>
+     */
+    private String cudnnDefaultDir = "D:/Models/paddle-cuda-libs";
+
     /** OCR 侧车脚本路径（相对项目根）。 */
     private String scriptPath = "tools/ocr/serve_ocr.py";
 
@@ -113,6 +122,8 @@ public class OcrProperties {
     public void setPythonPath(String pythonPath) { this.pythonPath = pythonPath; }
     public String getCudnnDir() { return cudnnDir; }
     public void setCudnnDir(String cudnnDir) { this.cudnnDir = cudnnDir; }
+    public String getCudnnDefaultDir() { return cudnnDefaultDir; }
+    public void setCudnnDefaultDir(String cudnnDefaultDir) { this.cudnnDefaultDir = cudnnDefaultDir; }
     public String getScriptPath() { return scriptPath; }
     public void setScriptPath(String scriptPath) { this.scriptPath = scriptPath; }
     public long getIdleMs() { return idleMs; }
