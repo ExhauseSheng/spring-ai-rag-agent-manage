@@ -161,47 +161,22 @@ app:
     # 请求路径每次仍读内存快照（微秒级）；抽样只决定是否补限流 WARN + requestRefresh()，
     # 真探测由 GpuProbe 30s 后台线程兜底（受 probe-cache-ms 去重，实际 ≤2 次/分钟）。
     watchdog-sample-every: 20
-  # P1.2-S39/S40 OCR 接入（默认关闭：开启前必须先准备 tools/ocr/serve_ocr.py 与 Paddle GPU venv）。
-  # 启用时 app.ocr.evict-embedding 必须为 true（否则启动直接失败，不能静默永不生效）。
-  # 显存口径：准入 requiredMib=3214（used 侧取大）+ 300 经验余量 = 3514；
-  # embedding 归还轮询用 3400（3108 + 约 9.4%）——两者用途不同，禁止“统一”。
   ocr:
-    # 批 3-A：配置唯一入口，三态：
-    #   vision（默认主线，下一批接入 OpenAI 兼容视觉大模型；本批未接入 ⇒ 启动失败）
+    # 配置唯一入口，四态：
+    #   vision（默认主线，下一批接入 OpenAI 兼容视觉大模型；当前未接入 ⇒ 启动失败）
     #   remote（企业内网 OCR，必须配 APP_OCR_ENDPOINT）
     #   fake  （Java 内置，零 GPU/零联网/零费用，仅本地调试/测试）
+    #   off   （运维关停：启动不探活，扫描件上传 400「OCR 未启用」）
     # 默认绝不静默降级 fake 出假数据；本地显式 --app.ocr.mode=fake。
     mode: ${APP_OCR_MODE:vision}
     endpoint: ${APP_OCR_ENDPOINT:}
     api-key: ${APP_OCR_API_KEY:}
     health-required: ${APP_OCR_HEALTH_REQUIRED:true}
-    # vision（下一批）：走 OpenAI 兼容协议，可配 base-url + model 以接企业内网 Qwen-VL/GLM-4V 等；
-    # 本批只预留枚举，不加适配器。页级保真校验（needs-review）与页结果表校验状态也在下一批。
+    # vision（下一批）：OpenAI 兼容，可配 base-url + model 接企业内网 Qwen-VL/GLM-4V 等。
     # fake 故障注入（仅本地/测试）：app.ocr.fake.fail-pages=3（逗号分隔页号），默认空。
-    port: 8020
-    python-path: ${OCR_PYTHON_PATH:}
-    # P2：显式 cuDNN DLL 目录（torch/lib）。launcher 启动前校验存在并显式传给子进程；
-    # 为空时用下面的固定目录，缺失则 fail-fast（OCR_SIDECAR_ENV_INVALID）。
-    cudnn-dir: ${OCR_CUDNN_DIR:}
-    # P6：固定目录。**理由：Windows 存储感知会静默清理 %TEMP%**，旧默认
-    # %TEMP%/p1poc-gpu/... 会突然消失；禁止把默认值改回临时目录。
-    # 显式 cudnn-dir / OCR_CUDNN_DIR / --cudnn-dir 的优先级高于本默认。
-    cudnn-default-dir: ${OCR_CUDNN_DEFAULT_DIR:D:/Models/paddle-cuda-libs}
-    script-path: tools/ocr/serve_ocr.py
-    required-mib: 3214
-    margin-mib: 300
-    evict-embedding: true
-    idle-ms: 15000
-    starvation-ms: 600000
-    lease-max-ms: 10000
-    lease-max-pages: 12
-    pending-timeout-ms: 300000
+    pending-timeout-ms: 300000   # 重启接管窗口（仅队列语义；不是显存等待）
     page-retries: 3
     page-timeout-ms: 30000
-    health-timeout-ms: 2000
-    startup-timeout-ms: 30000
-    embedding-floor-mib: 3400
-    free-restore-timeout-ms: 5000
   # M4 对话模型开关（与 spring.ai.model.chat 共用 LLM_PROVIDER 环境变量；
   # ChatModelConfig 的 @Primary Bean 读此项做二选一与启动校验）
   llm:

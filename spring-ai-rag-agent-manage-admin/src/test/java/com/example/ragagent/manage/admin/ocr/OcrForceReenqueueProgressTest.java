@@ -59,8 +59,7 @@ class OcrForceReenqueueProgressTest {
                 documentMapper, pageMapper, mock(StorageService.class), stateWriter,
                 mock(OcrDecisionService.class), mock(OcrPageRenderer.class),
                 mock(OcrEngine.class), mock(OcrMarkdownMerger.class),
-                mock(ParseTaskService.class), mock(OcrLeaseService.class),
-                mock(OnlineActivityTracker.class), mock(VramWaitTracker.class),
+                mock(ParseTaskService.class),
                 new OcrProperties(), executor);
     }
 

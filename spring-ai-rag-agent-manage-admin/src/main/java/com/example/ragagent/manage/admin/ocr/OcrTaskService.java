@@ -34,12 +34,10 @@ import jakarta.annotation.PreDestroy;
 /**
  * OCR 异步任务（S39 Step 5）：提交幂等 → 渲染 → 逐页识别 → 合并 → 复用切分/向量化。
  *
- * <p><b>批 3-A A1：不再占本地 GPU</b>。引擎已换成进程内 fake / 企业端点 remote，
- * 因此本类**不再 acquire/release GPU 租约、不驱逐 embedding、不起本地侧车、不做在线抢占/让路**。
- * 串行由 {@code ocrExecutor}（core=max=1、queue=32，见 AsyncConfig）保证——租约当年只为
- * 「GPU 独占 + 在线避让」，不是并发控制。{@code OcrLeaseService}/{@code OcrSidecarLauncher}
- * 等类本批保留（只加不删）但在这条路径不可达，batch-3b 统一删除；因此原「抢占 ≥5 次 FAILED」
- * 「显存等待 5min」等状态语义不再出现在本路径。</p>
+ * <p><b>OCR 不占本地 GPU</b>（3-A 起引擎为进程内 fake / 企业端点 remote）：不取 GPU 租约、
+ * 不驱逐 embedding、不起本地侧车、不做在线抢占/让路。串行由 {@code ocrExecutor}
+ *（core=max=1、queue=32，见 AsyncConfig）保证。3-B 已删除整套本地租约/侧车/显存等待机器；
+ * 原「抢占 ≥5 次 FAILED」「显存等待 5min」等状态语义随之不存在。</p>
  *
  * <p><b>断点续跑（B3）</b>：每页识别完立即 upsert `document_ocr_page`；任务开始先读页表，
  * 同 content_hash 的页复用、不调引擎，从第一个缺口页继续。`ocr_pages_done` 由页表行数派生
@@ -64,9 +62,6 @@ public class OcrTaskService {
     private final OcrEngine engine;
     private final OcrMarkdownMerger merger;
     private final ParseTaskService parseTaskService;
-    private final OcrLeaseService leaseService;
-    private final OnlineActivityTracker activity;
-    private final VramWaitTracker vramWaitTracker;
     private final OcrProperties props;
     private final ThreadPoolTaskExecutor executor;
 
@@ -86,8 +81,7 @@ public class OcrTaskService {
                           OcrStateWriter stateWriter, OcrDecisionService decisionService,
                           OcrPageRenderer renderer, OcrEngine engine,
                           OcrMarkdownMerger merger, ParseTaskService parseTaskService,
-                          OcrLeaseService leaseService, OnlineActivityTracker activity,
-                          VramWaitTracker vramWaitTracker, OcrProperties props,
+                          OcrProperties props,
                           @Qualifier("ocrExecutor") ThreadPoolTaskExecutor executor) {
         this.documentMapper = documentMapper;
         this.pageMapper = pageMapper;
@@ -98,9 +92,6 @@ public class OcrTaskService {
         this.engine = engine;
         this.merger = merger;
         this.parseTaskService = parseTaskService;
-        this.leaseService = leaseService;
-        this.activity = activity;
-        this.vramWaitTracker = vramWaitTracker;
         this.props = props;
         this.executor = executor;
     }
@@ -220,7 +211,7 @@ public class OcrTaskService {
             List<Integer> pageNos = new ArrayList<>(images.size());
             Map<Integer, String> hashes = new HashMap<>();
             Set<Integer> reusablePages = new HashSet<>();
-            Map<Integer, OcrSidecarClient.PageResult> results = new HashMap<>();
+            Map<Integer, OcrPageResult> results = new HashMap<>();
             Map<Integer, DocumentOcrPage> existingByPage =
                     OcrResumePlanner.byPage(pageMapper.selectByDoc(docId));
             for (OcrPageRenderer.PageImage image : images) {
@@ -230,9 +221,10 @@ public class OcrTaskService {
                 DocumentOcrPage cached = existingByPage.get(image.pageNo());
                 if (OcrResumePlanner.isReusable(cached, hash)) {
                     reusablePages.add(image.pageNo());
-                    results.put(image.pageNo(), new OcrSidecarClient.PageResult(
-                            cached.getText(), cached.getMarkdown(),
-                            Boolean.TRUE.equals(cached.getIsTable())));
+                    String cachedMarkdown = cached.getMarkdown() == null || cached.getMarkdown().isBlank()
+                            ? cached.getText() : cached.getMarkdown();
+                    results.put(image.pageNo(), new OcrPageResult(
+                            image.pageNo(), cachedMarkdown == null ? "" : cachedMarkdown, 0L));
                 }
             }
             // 从第一个缺口页继续；无缺口时等价 max(page_no)+1
@@ -242,11 +234,9 @@ public class OcrTaskService {
                         reusablePages.size(), images.size(),
                         processed < images.size() ? images.get(processed).pageNo() : "无（全部已完成）");
             }
-            // 批 3-A A1：OCR 引擎已改为「进程内 fake / 企业端点 remote」，**不再占本地 GPU**：
-            // 不取租约、不驱逐 embedding、不起本地侧车、不做在线抢占/让路；串行由
-            // ocrExecutor(core=max=1, queue=32，见 AsyncConfig) 保证——租约当年只为
-            // 「GPU 独占 + 在线避让」，不是并发控制。OcrLeaseService/OcrSidecarLauncher 等
-            // 类本批保留但在这条路径不可达，batch-3b 统一删除。
+            // OCR 引擎为「进程内 fake / 企业端点 remote」，**不占本地 GPU**：不取租约、
+            // 不驱逐 embedding、不起本地侧车、不做在线抢占/让路；串行由
+            // ocrExecutor(core=max=1, queue=32，见 AsyncConfig) 保证。
             if (!stateWriter.markRunning(docId, images.size())) {
                 cleanupPlan(docId);
                 return;
@@ -260,13 +250,11 @@ public class OcrTaskService {
                 }
                 OcrPageResult pageResult = ocrWithRetry(docId, image);
                 if (pageResult != null) {
-                    // 批 3-A 最小契约只有 markdown：text=markdown，is_table 由 GFM 表格推导；
-                    // 下游 merger/DB 字段保持不变，侧车类留到 batch-3b 删除。
-                    OcrSidecarClient.PageResult result = toPageResult(pageResult);
+                    // 最小契约只有 markdown：text=markdown，is_table 由 GFM 表格推导；
                     // 每页识别完立即 upsert（不是全跑完再批量写）；content_hash 判等复用
-                    pageMapper.upsert(toPageRow(docId, image, result,
+                    pageMapper.upsert(toPageRow(docId, image, pageResult,
                             hashes.get(image.pageNo())));
-                    results.put(image.pageNo(), result);
+                    results.put(image.pageNo(), pageResult);
                 }
                 processed++;
                 // 进度只由 V16 页表行数派生（单一来源）
@@ -303,15 +291,17 @@ public class OcrTaskService {
         }
     }
 
-    private static DocumentOcrPage toPageRow(Long docId, OcrPageRenderer.PageImage image,
-                                             OcrSidecarClient.PageResult result, String hash) {
+    /** 落库行转换（包内可见便于单测）：text=markdown；is_table 由 GFM 分隔行推导。 */
+    static DocumentOcrPage toPageRow(Long docId, OcrPageRenderer.PageImage image,
+                                     OcrPageResult result, String hash) {
         DocumentOcrPage row = new DocumentOcrPage();
         row.setId(IdWorker.getId());
         row.setDocId(docId);
         row.setPageNo(image.pageNo());
-        row.setText(result.text());
-        row.setMarkdown(result.markdown());
-        row.setIsTable(result.table());
+        String markdown = result.markdown() == null ? "" : result.markdown();
+        row.setText(markdown);
+        row.setMarkdown(markdown);
+        row.setIsTable(hasMarkdownTable(markdown));
         row.setContentHash(hash);
         return row;
     }
@@ -339,12 +329,6 @@ public class OcrTaskService {
             }
         }
         return null;
-    }
-
-    /** 最小契约 → 既有落库/合并字段（text=markdown；is_table 用 GFM 分隔行推导）。 */
-    static OcrSidecarClient.PageResult toPageResult(OcrPageResult page) {
-        String markdown = page.markdown() == null ? "" : page.markdown();
-        return new OcrSidecarClient.PageResult(markdown, markdown, hasMarkdownTable(markdown));
     }
 
     /** 保守的 GFM 表格探测：上一行含 '|'，本行是仅由 | - : 空白组成且含 '-' 的分隔行。 */
@@ -395,7 +379,6 @@ public class OcrTaskService {
     private void cleanupPlan(Long docId) {
         plans.remove(docId);
         preemptCounts.remove(docId);
-        vramWaitTracker.clear(docId);
     }
 
     private static void sleep(long ms) {

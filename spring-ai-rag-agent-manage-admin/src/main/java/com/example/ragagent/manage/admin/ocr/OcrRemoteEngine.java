@@ -18,7 +18,7 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p><b>线路契约（我们自己定，不照搬厂商）</b>：{@code POST {endpoint}/ocr}，JSON
  * {@code {page_no, image_base64, content_type?, lang?}} → {@code {page_no?, markdown}}。
- * 与既有 {@code OcrSidecarClient} 的路径/字段保持兼容；额外字段对旧服务是无害的。</p>
+ * 与旧侧车线路保持兼容（`POST {endpoint}/ocr`）；额外字段对旧服务是无害的。</p>
  *
  * <p>{@code app.ocr.api-key} 非空时带 {@code Authorization: Bearer <key>}；键值绝不落日志。</p>
  */

@@ -4,41 +4,34 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * 按用途路由探测源（P1.2-S39）。
+ * 探测源路由（P1.2-S39；3-B 起只剩 rerank 侧车一个来源）。
  *
- * <p>RERANK → rerank 侧车 {@link GpuProbe}（含 device/model_loaded/free_mib）；
- * OCR → 宿主 {@link OcrGpuProbe}（OCR 进程由我们起，准入时侧车必然不在）。</p>
+ * <p>OCR 已不占本地显存，宿主探测（{@code OcrGpuProbe}）随侧车一起删除。</p>
  */
 @Component
 public class GpuProbeRouter {
 
-    private final GpuProbeSource rerankProbe;
-    private final GpuProbeSource ocrProbe;
+    private final GpuProbeSource probe;
 
     @Autowired
-    public GpuProbeRouter(GpuProbe rerankProbe, OcrGpuProbe ocrProbe) {
-        this((GpuProbeSource) rerankProbe, (GpuProbeSource) ocrProbe);
+    public GpuProbeRouter(GpuProbe probe) {
+        this.probe = probe;
     }
 
-    /** 测试/内部复用：允许任意两个同接口桩。 */
-    public GpuProbeRouter(GpuProbeSource rerankProbe, GpuProbeSource ocrProbe) {
-        this.rerankProbe = rerankProbe;
-        this.ocrProbe = ocrProbe;
+    /** 测试/内部复用：任意同接口桩。 */
+    public GpuProbeRouter(GpuProbeSource probe) {
+        this.probe = probe;
     }
 
-    public GpuSnapshot snapshot(GpuPurpose purpose) {
-        return source(purpose).snapshot();
+    public GpuSnapshot snapshot() {
+        return probe.snapshot();
     }
 
-    public GpuSnapshot refreshNow(GpuPurpose purpose) {
-        return source(purpose).refreshNow();
+    public GpuSnapshot refreshNow() {
+        return probe.refreshNow();
     }
 
-    public void refreshAsync(GpuPurpose purpose) {
-        source(purpose).refreshAsync();
-    }
-
-    private GpuProbeSource source(GpuPurpose purpose) {
-        return purpose == GpuPurpose.OCR ? ocrProbe : rerankProbe;
+    public void refreshAsync() {
+        probe.refreshAsync();
     }
 }

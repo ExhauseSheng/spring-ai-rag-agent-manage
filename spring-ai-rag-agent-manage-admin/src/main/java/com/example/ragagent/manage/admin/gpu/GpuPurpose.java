@@ -1,12 +1,11 @@
 package com.example.ragagent.manage.admin.gpu;
 
 /**
- * GPU 用途（P1.2-S39）：显存口径按用途裁定，不再全局一刀切。
+ * GPU 用途（P1.2-S41）。
  *
- * <p>{@code model_loaded} 只描述 rerank 侧车；装载后地板（post-load-min-free-vram-mib）
- * 只对已驻留的 RERANK 生效。OCR 每次都要新起进程/申请 3214MiB，永远走装载前语义。</p>
+ * <p>只保留已驻留的 {@link #RERANK}（两段式 3400/800 口径）。OCR 已改为进程内 fake /
+ * 企业端点 remote，不再占本地显存（3-B 删除了 OCR 档位）。</p>
  */
 public enum GpuPurpose {
-    RERANK,
-    OCR
+    RERANK
 }

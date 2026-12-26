@@ -23,7 +23,7 @@ public class OcrMarkdownMerger {
 
     public ParsedDocument assemble(String ext, byte[] bytes, int totalPages,
                                    List<Integer> ocrPages,
-                                   Map<Integer, OcrSidecarClient.PageResult> results) throws Exception {
+                                   Map<Integer, OcrPageResult> results) throws Exception {
         StringBuilder full = new StringBuilder();
         List<ParsedDocument.Section> sections = new ArrayList<>();
         boolean pdf = "pdf".equalsIgnoreCase(ext);
@@ -31,11 +31,10 @@ public class OcrMarkdownMerger {
             for (int page = 1; page <= totalPages; page++) {
                 String text = null;
                 boolean table = false;
-                OcrSidecarClient.PageResult result = results.get(page);
+                OcrPageResult result = results.get(page);
                 if (result != null) {
-                    text = result.markdown() != null && !result.markdown().isBlank()
-                            ? result.markdown() : result.text();
-                    table = result.table();
+                    text = result.markdown();
+                    table = OcrTaskService.hasMarkdownTable(text);
                 } else if (pdfDoc != null) {
                     PDFTextStripper stripper = new PDFTextStripper();
                     stripper.setStartPage(page);
