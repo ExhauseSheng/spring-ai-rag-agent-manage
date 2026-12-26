@@ -1,5 +1,6 @@
 package com.example.ragagent.manage.admin.ocr;
 
+import static com.example.ragagent.manage.admin.ocr.OcrPageClassifier.PageQuality.CLEAR_TEXT;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.ByteArrayOutputStream;
@@ -13,11 +14,11 @@ import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.Test;
 
 /**
- * S39 触发判据：文本层页/扫描页/混合页/force/图片。
+ * S39 触发判据：文本层页/扫描页/混合页/force/图片 + A1 §9.2（页面质量、整档升级回退开关）。
  */
 class OcrDecisionServiceTest {
 
-    private final OcrDecisionService service = new OcrDecisionService();
+    private final OcrDecisionService service = new OcrDecisionService(new OcrProperties());
 
     private static byte[] pdf(int pages, boolean[] hasText) throws Exception {
         try (PDDocument doc = new PDDocument()) {
@@ -40,11 +41,27 @@ class OcrDecisionServiceTest {
         }
     }
 
+    private static OcrDecisionService withWholeDocRatio(double ratio) {
+        OcrProperties props = new OcrProperties();
+        props.getDecision().setWholeDocumentRatio(ratio);
+        return new OcrDecisionService(props);
+    }
+
     @Test
     void textLayerPdfNeedsNoOcr() throws Exception {
         OcrDecision d = service.decide("pdf", pdf(2, new boolean[]{true, true}), "auto");
         assertThat(d.needOcr()).isFalse();
         assertThat(d.reason()).isEqualTo("text-layer-ok");
+    }
+
+    @Test
+    void textLayerPagesNeverFlipToOcrUnderNewClassifier() throws Exception {
+        // §13 第 2 条零成本回归：现有全文字 fixture 不得有任何一页从 CLEAR_TEXT 变成需 OCR
+        OcrDecision d = service.decide("pdf", pdf(3, new boolean[]{true, true, true}), "auto");
+        assertThat(d.needOcr()).isFalse();
+        assertThat(d.reason()).isEqualTo("text-layer-ok");
+        assertThat(d.pageQuality().values()).containsOnly(CLEAR_TEXT);
+        assertThat(d.pages()).isEmpty();
     }
 
     @Test
@@ -66,10 +83,37 @@ class OcrDecisionServiceTest {
     }
 
     @Test
+    void majorityBlankPagesNoLongerEscalateToWholeDocument() throws Exception {
+        // A1-a：3 页 2 扫描（> 旧 30%）→ 默认只 OCR 那 2 页，文字页不再白付云费用
+        OcrDecision d = service.decide("pdf", pdf(3, new boolean[]{false, false, true}), "auto");
+        assertThat(d.needOcr()).isTrue();
+        assertThat(d.pages()).containsExactly(1, 2);
+        assertThat(d.reason()).isEqualTo("mixed-scan-pages");
+    }
+
+    @Test
+    void wholeDocumentEscalationCanBeRestoredByConfig() throws Exception {
+        // 回退开关：whole-document-ratio=0.3 恢复旧行为（>30% → 整档 OCR）
+        OcrDecisionService legacy = withWholeDocRatio(0.3);
+        OcrDecision d = legacy.decide("pdf", pdf(3, new boolean[]{false, false, true}), "auto");
+        assertThat(d.needOcr()).isTrue();
+        assertThat(d.pages()).containsExactly(1, 2, 3);
+        assertThat(d.reason()).startsWith("scan(");
+    }
+
+    @Test
     void forceOcrsAllPagesEvenWithTextLayer() throws Exception {
         OcrDecision d = service.decide("pdf", pdf(2, new boolean[]{true, true}), "force");
         assertThat(d.needOcr()).isTrue();
         assertThat(d.pages()).containsExactly(1, 2);
+    }
+
+    @Test
+    void forceStillComputesPageQualityForFidelityCheck() throws Exception {
+        // force 的 pageQuality 决定文字层能否当保真标准答案（§5）
+        OcrDecision d = service.decide("pdf", pdf(2, new boolean[]{true, false}), "force");
+        assertThat(d.pageQuality()).containsEntry(1, CLEAR_TEXT);
+        assertThat(d.pageQuality()).containsEntry(2, OcrPageClassifier.PageQuality.NO_TEXT);
     }
 
     @Test

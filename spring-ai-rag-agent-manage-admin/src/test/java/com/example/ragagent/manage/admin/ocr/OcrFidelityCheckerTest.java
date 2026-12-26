@@ -56,6 +56,35 @@ class OcrFidelityCheckerTest {
         assertThat(r.numMissing()).isGreaterThan(0);
     }
 
+    /**
+     * A1 §9.3：{@code LEN_SUSPECT} 直测（此前删掉该分支也全绿）。
+     * 无数字 → 跳过 NUMBER_MISSING，只剩长度比可判。
+     */
+    @Test
+    void lenSuspectWhenOutputIsFarShorterThanTextLayer() {
+        String layer = "甲乙丙丁戊己庚辛壬癸".repeat(10);
+        String text = "甲乙丙丁戊己庚辛壬癸".repeat(5);
+
+        OcrFidelityChecker.Result r = OcrFidelityChecker.check(text, layer, cfg());
+
+        assertThat(r.reasonCode()).isEqualTo(OcrFidelityChecker.LEN_SUSPECT);
+        assertThat(r.reviewRequired()).isTrue();
+        assertThat(r.lenRatio()).isBetween(0.45, 0.55);
+    }
+
+    /** A1 §9.3 上界：输出明显长于文字层也要标出来。 */
+    @Test
+    void lenSuspectWhenOutputIsFarLongerThanTextLayer() {
+        String layer = "甲乙丙丁戊己庚辛壬癸".repeat(10);
+        String text = "甲乙丙丁戊己庚辛壬癸".repeat(16);
+
+        OcrFidelityChecker.Result r = OcrFidelityChecker.check(text, layer, cfg());
+
+        assertThat(r.reasonCode()).isEqualTo(OcrFidelityChecker.LEN_SUSPECT);
+        assertThat(r.reviewRequired()).isTrue();
+        assertThat(r.lenRatio()).isBetween(1.5, 1.7);
+    }
+
     @Test
     void tableMalformedWhenPipeCountsInconsistent() {
         String text = "| A | B |\n| --- | --- |\n| 1 | 2 | 3 |\n";

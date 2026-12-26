@@ -55,6 +55,9 @@ public class OcrProperties {
     /** vision（OpenAI 兼容视觉大模型）配置。 */
     private Vision vision = new Vision();
 
+    /** 判定策略（文字层直取）配置。 */
+    private Decision decision = new Decision();
+
     /**
      * 重启接管窗口：启动时把该时长内的 PENDING 重新投递（更旧的留给 30min 清扫）。
      * 3-B 保留：它是队列语义，不是显存/租约语义。
@@ -85,6 +88,10 @@ public class OcrProperties {
     public void setFake(Fake fake) { this.fake = fake == null ? new Fake() : fake; }
     public Vision getVision() { return vision; }
     public void setVision(Vision vision) { this.vision = vision == null ? new Vision() : vision; }
+    public Decision getDecision() { return decision; }
+    public void setDecision(Decision decision) {
+        this.decision = decision == null ? new Decision() : decision;
+    }
     public long getPendingTimeoutMs() { return pendingTimeoutMs; }
     public void setPendingTimeoutMs(long pendingTimeoutMs) { this.pendingTimeoutMs = pendingTimeoutMs; }
     public int getPageRetries() { return pageRetries; }
@@ -196,5 +203,61 @@ public class OcrProperties {
         public void setLenRatioMax(double lenRatioMax) { this.lenRatioMax = lenRatioMax; }
         public boolean isBlockOnReview() { return blockOnReview; }
         public void setBlockOnReview(boolean blockOnReview) { this.blockOnReview = blockOnReview; }
+    }
+
+    /**
+     * 判定策略（A1「文字层直取」）：决定哪些页可以不调云 OCR。
+     *
+     * <p>默认值 = 成本优先：{@code whole-document-ratio=1.0} 取消「扫描页 &gt;30% 就整档 OCR」，
+     * 文字页不再白付云费用。回退旧行为只改这一行：{@code whole-document-ratio: 0.3}。</p>
+     */
+    public static class Decision {
+
+        /**
+         * 缺文本页占比 &gt; 该值时升级为整档 OCR（严格大于）。
+         * 默认 1.0 ⇒ 永不升级（逐页最省）；0.3 ⇒ 旧行为。
+         */
+        private double wholeDocumentRatio = 1.0;
+
+        /** NO_TEXT 下限：非空白字符数（与旧判定完全一致，零成本回归）。 */
+        private int minContentChars = 50;
+
+        /** NO_TEXT 强信号下限：字母+数字字符数（纯符号/页码/乱码页不可能是正文）。 */
+        private int minAlnumChars = 20;
+
+        /** 跨页重复页眉/页脚识别：至少在这么多页的页眉页脚区出现才算样板行。 */
+        private int boilerplateMinPages = 3;
+
+        /** 跨页重复页眉/页脚识别：还须覆盖总页数的该比例。 */
+        private double boilerplateMinPageRatio = 0.5;
+
+        /**
+         * U+FFFD / PUA / 非法控制字符占比上限；超过 → NOISY_TEXT。
+         *
+         * <p>默认 10%：图标字体（Wingdings 项目符号/复选框）会给正常正文掺几个 PUA 字符，
+         * 5% 会把这类页误送云 OCR；坏 CMap 的页 PUA 密度远超 10%，仍能识别。</p>
+         */
+        private double garbledRatioMax = 0.10;
+
+        public double getWholeDocumentRatio() { return wholeDocumentRatio; }
+        public void setWholeDocumentRatio(double wholeDocumentRatio) {
+            this.wholeDocumentRatio = wholeDocumentRatio;
+        }
+        public int getMinContentChars() { return minContentChars; }
+        public void setMinContentChars(int minContentChars) { this.minContentChars = minContentChars; }
+        public int getMinAlnumChars() { return minAlnumChars; }
+        public void setMinAlnumChars(int minAlnumChars) { this.minAlnumChars = minAlnumChars; }
+        public int getBoilerplateMinPages() { return boilerplateMinPages; }
+        public void setBoilerplateMinPages(int boilerplateMinPages) {
+            this.boilerplateMinPages = boilerplateMinPages;
+        }
+        public double getBoilerplateMinPageRatio() { return boilerplateMinPageRatio; }
+        public void setBoilerplateMinPageRatio(double boilerplateMinPageRatio) {
+            this.boilerplateMinPageRatio = boilerplateMinPageRatio;
+        }
+        public double getGarbledRatioMax() { return garbledRatioMax; }
+        public void setGarbledRatioMax(double garbledRatioMax) {
+            this.garbledRatioMax = garbledRatioMax;
+        }
     }
 }

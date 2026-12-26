@@ -74,6 +74,27 @@ public class OcrStateWriter {
         return true;
     }
 
+    /**
+     * A1-c 回退：OCR 任务运行时发现「当前无需识别」（force 上传后重启退化 auto、或文字层
+     * 突然够用）—— 不落 FAILED，清掉 OCR 状态让文字层解析接管。
+     *
+     * <p>守卫与其它终态写一致（PARSING + 未离开 PENDING/RUNNING），否则说明状态已被别人
+     * 推进过，调用方不得再提交文字层解析。{@code ocr_pages_done} 仍由页表行数派生
+     * （单一来源，绝不在这里写死 0）。</p>
+     */
+    public boolean markNoOcrNeeded(Long docId) {
+        int rows = jdbc.update("UPDATE document SET ocr_status=NULL, ocr_pages_total=NULL, "
+                        + "ocr_pages_done=" + DONE_FROM_PAGES + ", ocr_fail_reason=NULL, "
+                        + "updated_at=NOW() "
+                        + "WHERE id=? AND status='PARSING' AND ocr_status IN ('PENDING','RUNNING')",
+                docId);
+        if (rows == 0) {
+            log.warn("OCR 回退文字层被状态守卫拒绝（状态已变？）docId={}", docId);
+            return false;
+        }
+        return true;
+    }
+
     /** 渲染完成，写入实际页数并进入 RUNNING。 */
     public boolean markRunning(Long docId, int totalPages) {
         int rows = jdbc.update("UPDATE document SET ocr_status='RUNNING', ocr_pages_total=?, "

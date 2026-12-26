@@ -176,6 +176,18 @@ app:
     pending-timeout-ms: 300000   # 重启接管窗口（仅队列语义；不是显存等待）
     page-retries: 3
     page-timeout-ms: 30000
+    # 判定策略（A1「文字层直取」）：文字层可信的页直取正文、不调云 OCR（省钱 + 数字更准）。
+    decision:
+      # 缺文本页占比 > 该值才升级为「整档 OCR」（严格大于）。
+      # 默认 1.0 = 永不升级（逐页最省）；回退旧行为只改这一行：whole-document-ratio: 0.3
+      whole-document-ratio: ${APP_OCR_DECISION_WHOLE_DOCUMENT_RATIO:1.0}
+      min-content-chars: 50          # NO_TEXT 下限（非空白字符，与旧判定一致；别为了“更严”调高→白花钱）
+      min-alnum-chars: 20            # 强信号：字母+数字太少 ⇒ 纯符号/页码/乱码页，不可能是正文
+      boilerplate-min-pages: 3       # 跨页重复页眉/页脚：至少在这么多页出现才记为样板行（只进日志，不改判定）
+      boilerplate-min-page-ratio: 0.5  # 且须覆盖总页数的该比例
+      # U+FFFD/PUA/非法控制字符占比上限，超过 ⇒ NOISY_TEXT 送 OCR。
+      # 10%：图标字体（Wingdings/复选框）掺几个 PUA 的正常正文页不该被误送 OCR；坏 CMap 页远超 10%。
+      garbled-ratio-max: 0.10
     vision:
       # 只填根地址，代码自己拼 /chat/completions。示例（企业换私有云或其它 OpenAI 兼容视觉模型）：
       #   DeepSeek 官方: https://api.deepseek.com + deepseek-flash；

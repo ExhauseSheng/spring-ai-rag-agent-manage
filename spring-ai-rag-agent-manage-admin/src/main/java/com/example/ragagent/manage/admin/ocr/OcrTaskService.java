@@ -199,11 +199,18 @@ public class OcrTaskService {
             }
             boolean force = Boolean.TRUE.equals(plans.get(docId));
             OcrDecision decision = decisionService.decide(doc.getExt(), bytes, force ? "force" : "auto");
-            log.info("OCR 决策 docId={} mode={} needOcr={} pages={} reason={}",
-                    docId, force ? "force" : "auto", decision.needOcr(), decision.pages(),
-                    decision.reason());
+            log.info("event=ocr_decision docId={} ext={} mode={} needOcr={} {} reason={} policy={}",
+                    docId, doc.getExt(), force ? "force" : "auto", decision.needOcr(),
+                    decision.logFields(), decision.reason(), OcrDecisionService.POLICY);
             if (!decision.needOcr() || decision.pages().isEmpty()) {
-                stateWriter.markFailed(docId, "OCR 决策变化：当前无需识别");
+                // A1-c：判定变了（force 上传后重启退化 auto / 文字层突然够用）不落 FAILED，
+                // 回退文字层解析——否则这份文档在「其实不需要 OCR」的情况下永远 FAILED。
+                boolean cleared = stateWriter.markNoOcrNeeded(docId);
+                log.warn("event=ocr_decision_changed docId={} action=text-layer-parse reason={} cleared={}",
+                        docId, decision.reason(), cleared);
+                if (cleared) {
+                    parseTaskService.submit(docId);
+                }
                 cleanupPlan(docId);
                 return;
             }
@@ -220,8 +227,33 @@ public class OcrTaskService {
             Set<Integer> reusablePages = new HashSet<>();
             Map<Integer, OcrPageResult> results = new HashMap<>();
             Map<Integer, String> fidelityReasons = new java.util.TreeMap<>();
-            Map<Integer, DocumentOcrPage> existingByPage =
-                    OcrResumePlanner.byPage(pageMapper.selectByDoc(docId));
+            Set<Integer> decidedPages = new HashSet<>(decision.pages());
+            List<DocumentOcrPage> cachedRows = pageMapper.selectByDoc(docId);
+            // A1-a 配套：force→auto 等策略切换后，页表里「不在本次 pages 内」的旧行必须删掉，
+            // 否则 ocr_pages_done（行数派生）会大于 ocr_pages_total，前端出现 x>y。
+            List<Integer> stalePages = new ArrayList<>();
+            for (DocumentOcrPage row : cachedRows) {
+                if (!decidedPages.contains(row.getPageNo())) {
+                    stalePages.add(row.getPageNo());
+                }
+            }
+            if (!stalePages.isEmpty()) {
+                int removed = pageMapper.deleteByDocNotInPages(docId, decision.pages());
+                if (!stateWriter.refreshDoneFromPages(docId)) {
+                    // 只观测：状态若已变，后面的 markRunning 守卫会兜底，这里不改变控制流
+                    log.warn("OCR 清理陈旧页行后进度重派生失败（状态已变？）docId={}", docId);
+                }
+                log.info("OCR 清理陈旧页行 docId={} removed={} stale={} pages={}",
+                        docId, removed, stalePages, decision.pages());
+                List<DocumentOcrPage> remain = new ArrayList<>(cachedRows.size());
+                for (DocumentOcrPage row : cachedRows) {
+                    if (decidedPages.contains(row.getPageNo())) {
+                        remain.add(row);
+                    }
+                }
+                cachedRows = remain;
+            }
+            Map<Integer, DocumentOcrPage> existingByPage = OcrResumePlanner.byPage(cachedRows);
             for (OcrPageRenderer.PageImage image : images) {
                 pageNos.add(image.pageNo());
                 String hash = OcrPageHash.sha256Hex(image.png());
@@ -237,7 +269,7 @@ public class OcrTaskService {
                     // P2-a：续跑复用的页也必须过保真复核——否则上次的 needs-review 会在
                     // 本次 SUCCESS + ocr_fail_reason=null 中凭空消失（等于静默入库）。
                     reviewFidelity(doc, bytes, image.pageNo(), cachedResult.markdown(),
-                            fidelityReasons);
+                            decision.pageQuality(), fidelityReasons);
                 }
             }
             // 从第一个缺口页继续；无缺口时等价 max(page_no)+1
@@ -263,7 +295,8 @@ public class OcrTaskService {
                 }
                 OcrPageResult pageResult = ocrWithRetry(docId, image);
                 if (pageResult != null) {
-                    reviewFidelity(doc, bytes, image.pageNo(), pageResult.markdown(), fidelityReasons);
+                    reviewFidelity(doc, bytes, image.pageNo(), pageResult.markdown(),
+                            decision.pageQuality(), fidelityReasons);
                     // 最小契约只有 markdown：text=markdown，is_table 由 GFM 表格推导；
                     // 每页识别完立即 upsert（不是全跑完再批量写）；content_hash 判等复用
                     pageMapper.upsert(toPageRow(docId, image, pageResult,
@@ -319,11 +352,12 @@ public class OcrTaskService {
 
     /** 页级保真复核（仅 vision 模式；fake/remote 不改既有语义）。 */
     private void reviewFidelity(KbDocument doc, byte[] bytes, int pageNo, String text,
+                                Map<Integer, OcrPageClassifier.PageQuality> pageQuality,
                                 Map<Integer, String> reasonsOut) {
         if (props.getMode() != OcrProperties.Mode.VISION) {
             return;
         }
-        String textLayer = OcrFidelityChecker.textLayerOf(doc.getExt(), bytes, pageNo);
+        String textLayer = textLayerForReview(bytes, doc.getExt(), pageNo, pageQuality);
         OcrFidelityChecker.Result result = OcrFidelityChecker.check(text, textLayer, props.getVision());
         if (result.reviewRequired()) {
             reasonsOut.put(pageNo, result.reasonCode());
@@ -332,6 +366,21 @@ public class OcrTaskService {
                     String.format(java.util.Locale.ROOT, "%.3f", result.lenRatio()),
                     result.numMissing());
         }
+    }
+
+    /**
+     * 保真复核的标准答案只能来自 {@code CLEAR_TEXT} 页（A1 §5）：噪声页的文字层会把
+     * {@code check()} 推进 B 类对照，系统性误报 {@code NUMBER_MISSING}/{@code LEN_SUSPECT}，
+     * 把“标记”变成“狼来了”。返回 null ⇒ 走 {@code NO_TEXT_LAYER} 跳过（不算失败）。
+     */
+    static String textLayerForReview(byte[] bytes, String ext, int pageNo,
+                                     Map<Integer, OcrPageClassifier.PageQuality> pageQuality) {
+        OcrPageClassifier.PageQuality quality =
+                pageQuality == null ? null : pageQuality.get(pageNo);
+        if (quality != OcrPageClassifier.PageQuality.CLEAR_TEXT) {
+            return null;
+        }
+        return OcrFidelityChecker.textLayerOf(ext, bytes, pageNo);
     }
 
     /**

@@ -41,4 +41,20 @@ public interface DocumentOcrPageMapper extends BaseMapper<DocumentOcrPage> {
 
     @Delete("DELETE FROM document_ocr_page WHERE doc_id=#{docId}")
     int deleteByDoc(@Param("docId") Long docId);
+
+    /**
+     * A1-a 配套：删掉「不在本次需要 OCR 的 pages 内」的陈旧页行（force→auto 切换后
+     * {@code ocr_pages_done} 由行数派生，旧文字页行会让 done &gt; total）。
+     * pages 为空时退化为按文档全删。
+     */
+    @Delete("""
+            <script>
+            DELETE FROM document_ocr_page WHERE doc_id=#{docId}
+            <if test="pages != null and pages.size() > 0">
+              AND page_no NOT IN
+              <foreach collection="pages" item="pageNo" open="(" separator="," close=")">#{pageNo}</foreach>
+            </if>
+            </script>
+            """)
+    int deleteByDocNotInPages(@Param("docId") Long docId, @Param("pages") List<Integer> pages);
 }

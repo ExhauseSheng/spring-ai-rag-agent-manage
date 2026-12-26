@@ -9,6 +9,7 @@ import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,6 +38,7 @@ import com.example.ragagent.manage.admin.knowledge.entity.KnowledgeBase;
 import com.example.ragagent.manage.admin.ocr.OcrDecision;
 import com.example.ragagent.manage.admin.ocr.OcrDecisionService;
 import com.example.ragagent.manage.admin.ocr.OcrEngineVersion;
+import com.example.ragagent.manage.admin.ocr.OcrPageClassifier;
 import com.example.ragagent.manage.admin.ocr.OcrProperties;
 import com.example.ragagent.manage.admin.ocr.OcrTaskService;
 import com.example.ragagent.manage.admin.storage.StorageService;
@@ -175,12 +177,19 @@ public class DocumentService {
 
             long newDocId = IdWorker.getId();
             OcrDecision decision = ocrDecisionService.decide(ext, bytes, mode);
-            log.info("OCR 决策 docId={} file={} ext={} mode={} needOcr={} pages={} reason={}",
-                    newDocId, filename, ext, mode, decision.needOcr(), decision.pages(),
-                    decision.reason());
+            log.info("event=ocr_decision docId={} file={} ext={} mode={} needOcr={} {} reason={} policy={}",
+                    newDocId, filename, ext, mode, decision.needOcr(), decision.logFields(),
+                    decision.reason(), OcrDecisionService.POLICY);
             if (decision.needOcr() && off) {
-                throw new BizException(400, "未检测到可提取文本（扫描件/图片）；已关闭 OCR，"
-                        + "请改用自动或强制识别：" + filename);
+                // §13 第 4 条：噪声页（文本层不可信）与纯扫描页要能区分，否则用户不知道该改识别模式
+                List<Integer> noisyPages = decision.pageQuality().entrySet().stream()
+                        .filter(e -> e.getValue() == OcrPageClassifier.PageQuality.NOISY_TEXT)
+                        .map(Map.Entry::getKey).sorted().toList();
+                throw new BizException(400, (noisyPages.isEmpty() ? ""
+                        : "第 " + String.join("、", noisyPages.stream().map(String::valueOf).toList())
+                                + " 页文本层不可信（疑似乱码），建议改用自动/强制识别；")
+                        + "未检测到可提取文本（扫描件/图片）；已关闭 OCR，请改用自动或强制识别："
+                        + filename);
             }
             if (decision.needOcr() && !ocrProperties.isEnabled()) {
                 throw new BizException(400, "OCR 未启用，暂不支持扫描件/图片上传：" + filename);
