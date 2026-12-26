@@ -30,6 +30,7 @@ class OcrForceReenqueueProgressTest {
     private static final long DOC_CLEAR = 9_900_001_001L;
     private static final long DOC_NO_CLEAR = 9_900_001_002L;
     private static final long DOC_REJECTED = 9_900_001_003L;
+    private static final long DOC_ENGINE = 9_900_001_004L;
     private static final long PAGE_ID_BASE = 9_900_002_000L;
 
     @Autowired
@@ -46,10 +47,10 @@ class OcrForceReenqueueProgressTest {
     @BeforeEach
     @AfterEach
     void cleanup() {
-        jdbc.update("DELETE FROM document_ocr_page WHERE doc_id IN (?, ?, ?)",
-                DOC_CLEAR, DOC_NO_CLEAR, DOC_REJECTED);
-        jdbc.update("DELETE FROM document WHERE id IN (?, ?, ?)",
-                DOC_CLEAR, DOC_NO_CLEAR, DOC_REJECTED);
+        jdbc.update("DELETE FROM document_ocr_page WHERE doc_id IN (?, ?, ?, ?)",
+                DOC_CLEAR, DOC_NO_CLEAR, DOC_REJECTED, DOC_ENGINE);
+        jdbc.update("DELETE FROM document WHERE id IN (?, ?, ?, ?)",
+                DOC_CLEAR, DOC_NO_CLEAR, DOC_REJECTED, DOC_ENGINE);
     }
 
     @BeforeEach
@@ -124,5 +125,20 @@ class OcrForceReenqueueProgressTest {
         assertThat(doneOf(DOC_REJECTED)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT ocr_status FROM document WHERE id=?",
                 String.class, DOC_REJECTED)).isEqualTo("RUNNING");
+    }
+
+    @Test
+    void engineChangeClearsCachedPagesEvenOnPartial() {
+        // fake→vision：页缓存来自另一引擎，必须清掉，避免 fake 产出被真实视觉复用
+        insertDocument(DOC_ENGINE, "PARSING", "PARTIAL", 2);
+        insertPages(DOC_ENGINE, 2);
+        jdbc.update("UPDATE document SET ocr_engine='fake-v1' WHERE id=?", DOC_ENGINE);
+
+        assertThat(service.enqueue(DOC_ENGINE, false)).isTrue();
+
+        assertThat(pageMapper.countByDoc(DOC_ENGINE)).isZero();
+        assertThat(doneOf(DOC_ENGINE)).isZero();
+        assertThat(jdbc.queryForObject("SELECT ocr_engine FROM document WHERE id=?",
+                String.class, DOC_ENGINE)).isEqualTo("vision-openai-ocr-v1");
     }
 }

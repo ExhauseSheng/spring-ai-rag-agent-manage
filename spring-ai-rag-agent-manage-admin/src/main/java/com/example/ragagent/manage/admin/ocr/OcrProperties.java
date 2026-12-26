@@ -1,6 +1,8 @@
 package com.example.ragagent.manage.admin.ocr;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -18,10 +20,7 @@ public class OcrProperties {
     public static final String MISSING_ENDPOINT_MESSAGE =
             "OCR remote 模式必须配置 app.ocr.endpoint（当前为空）";
 
-    /** vision 是主线（下一批接入）；本批只预留枚举值并 fail-fast。 */
-    public static final String VISION_NOT_READY_MESSAGE =
-            "OCR vision 适配器未接入（app.ocr.mode=vision）；本批请用 remote 或 fake";
-
+    
     /**
      * 引擎模式（配置唯一入口）：
      * {@code VISION}=视觉大模型主线（默认，适配器未接入 ⇒ 启动失败）；
@@ -53,6 +52,9 @@ public class OcrProperties {
     /** fake 专用配置（仅本地/测试）。 */
     private Fake fake = new Fake();
 
+    /** vision（OpenAI 兼容视觉大模型）配置。 */
+    private Vision vision = new Vision();
+
     /**
      * 重启接管窗口：启动时把该时长内的 PENDING 重新投递（更旧的留给 30min 清扫）。
      * 3-B 保留：它是队列语义，不是显存/租约语义。
@@ -81,6 +83,8 @@ public class OcrProperties {
     public void setHealthRequired(boolean healthRequired) { this.healthRequired = healthRequired; }
     public Fake getFake() { return fake; }
     public void setFake(Fake fake) { this.fake = fake == null ? new Fake() : fake; }
+    public Vision getVision() { return vision; }
+    public void setVision(Vision vision) { this.vision = vision == null ? new Vision() : vision; }
     public long getPendingTimeoutMs() { return pendingTimeoutMs; }
     public void setPendingTimeoutMs(long pendingTimeoutMs) { this.pendingTimeoutMs = pendingTimeoutMs; }
     public int getPageRetries() { return pageRetries; }
@@ -103,5 +107,94 @@ public class OcrProperties {
             this.failPages = failPages == null
                     ? new LinkedHashSet<>() : new LinkedHashSet<>(failPages);
         }
+    }
+
+    /**
+     * 视觉大模型 OCR（OpenAI 兼容 {@code /chat/completions}）。
+     *
+     * <p>厂商/模型全部是配置项；代码里不出现任何厂商域名或模型名。{@code extra-body}
+     * 原样透传厂商私有字段（部分厂商默认开思考、白烧 token，需显式关闭）。</p>
+     */
+    public static class Vision {
+
+        /** 严格逐字转录提示（不改写/不润色/不总结/不补全/不翻译；表格 GFM；看不清写 ⌷；只输出正文）。 */
+        public static final String DEFAULT_PROMPT =
+                "你是严格的文档转录引擎。逐字转录图片中的全部可见文字：不改写、不润色、不总结、不补全、不翻译；"
+                        + "保留原有行序与段落；表格用 Markdown 表格表示（行列一致）；看不清的字符写 ⌷；"
+                        + "只输出正文，不要代码围栏或解释。";
+
+        private String baseUrl = "";
+        private String model = "";
+        private String apiKey = "";
+        /** 渲染 dpi：视觉链路默认 200（150 已够，上限 300；300 会把图 token 抬数倍）。 */
+        private int dpi = 200;
+        private int timeoutMs = 60_000;
+        private double temperature = 0.0;
+        private int maxTokens = 4096;
+        private Map<String, Object> extraBody = new LinkedHashMap<>();
+        private String prompt = DEFAULT_PROMPT;
+        private Fidelity fidelity = new Fidelity();
+
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+        public String getModel() { return model; }
+        public void setModel(String model) { this.model = model; }
+        public String getApiKey() { return apiKey; }
+        public void setApiKey(String apiKey) { this.apiKey = apiKey; }
+        public int getDpi() { return dpi; }
+        public void setDpi(int dpi) { this.dpi = dpi; }
+        public int getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+        public double getTemperature() { return temperature; }
+        public void setTemperature(double temperature) { this.temperature = temperature; }
+        public int getMaxTokens() { return maxTokens; }
+        public void setMaxTokens(int maxTokens) { this.maxTokens = maxTokens; }
+        public Map<String, Object> getExtraBody() { return extraBody; }
+        public void setExtraBody(Map<String, Object> extraBody) {
+            this.extraBody = extraBody == null ? new LinkedHashMap<>() : new LinkedHashMap<>(extraBody);
+        }
+        public String getPrompt() { return prompt; }
+        public void setPrompt(String prompt) {
+            this.prompt = prompt == null || prompt.isBlank() ? DEFAULT_PROMPT : prompt;
+        }
+        public Fidelity getFidelity() { return fidelity; }
+        public void setFidelity(Fidelity fidelity) {
+            this.fidelity = fidelity == null ? new Fidelity() : fidelity;
+        }
+    }
+
+    /** 页级保真阈值（全部可配；默认“标记不阻断”）。 */
+    public static class Fidelity {
+
+        /** 输出正文 < 该字符数 → EMPTY。 */
+        private int emptyMinChars = 20;
+        /** ⌷ 占位符占比上限；超过 → LOW_QUALITY。 */
+        private double placeholderRatioMax = 0.05;
+        /** 同一行连续重复次数 ≥ 该值 → REPEATED。 */
+        private int repeatMin = 3;
+        /** 数字召回下限（对照文本层）；低于 → NUMBER_MISSING。 */
+        private double digitsRecallMin = 0.98;
+        /** 输出/文本层长度比区间；超出 → LEN_SUSPECT。 */
+        private double lenRatioMin = 0.7;
+        private double lenRatioMax = 1.3;
+        /** true = 有 needs-review 时阻断入库（默认 false：只标记）。 */
+        private boolean blockOnReview = false;
+
+        public int getEmptyMinChars() { return emptyMinChars; }
+        public void setEmptyMinChars(int emptyMinChars) { this.emptyMinChars = emptyMinChars; }
+        public double getPlaceholderRatioMax() { return placeholderRatioMax; }
+        public void setPlaceholderRatioMax(double placeholderRatioMax) {
+            this.placeholderRatioMax = placeholderRatioMax;
+        }
+        public int getRepeatMin() { return repeatMin; }
+        public void setRepeatMin(int repeatMin) { this.repeatMin = repeatMin; }
+        public double getDigitsRecallMin() { return digitsRecallMin; }
+        public void setDigitsRecallMin(double digitsRecallMin) { this.digitsRecallMin = digitsRecallMin; }
+        public double getLenRatioMin() { return lenRatioMin; }
+        public void setLenRatioMin(double lenRatioMin) { this.lenRatioMin = lenRatioMin; }
+        public double getLenRatioMax() { return lenRatioMax; }
+        public void setLenRatioMax(double lenRatioMax) { this.lenRatioMax = lenRatioMax; }
+        public boolean isBlockOnReview() { return blockOnReview; }
+        public void setBlockOnReview(boolean blockOnReview) { this.blockOnReview = blockOnReview; }
     }
 }

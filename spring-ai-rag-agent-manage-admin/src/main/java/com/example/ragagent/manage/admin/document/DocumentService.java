@@ -222,7 +222,7 @@ public class DocumentService {
                         throw new BizException(500, "OCR 任务入队失败：" + filename);
                     }
                     doc.setOcrStatus("PENDING");
-                    doc.setOcrEngine(OcrEngineVersion.CURRENT);
+                    doc.setOcrEngine(OcrEngineVersion.forMode(ocrProperties.getMode()));
                 } catch (org.springframework.core.task.TaskRejectedException e) {
                     // 队列满：删行 + 删对象，同批已完成文件不回收
                     rollbackUpload(doc, "OCR 队列已满");

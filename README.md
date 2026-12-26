@@ -142,13 +142,14 @@ npm run e2e:clean
 
 > 加权 RRF 的 `dense-weight` 默认 **1.0**（等权）：sweep 实测 w=2:1 会让 table recall 掉回 0.25，权重不是好旋钮。
 
-## OCR 模式（批 3-A）
+## OCR 模式（批 3-C）
 
 | 配置 | 说明 |
 |---|---|
-| `app.ocr.mode=vision`（默认） | 视觉大模型主线（OpenAI 兼容，下一批接入）。**本批适配器未接入 ⇒ 启动失败**（`vision 适配器未接入`），不静默降级 |
+| `app.ocr.mode=vision`（默认） | OpenAI 兼容视觉大模型（`POST {base-url}/chat/completions`）。必配 `app.ocr.vision.base-url/model/api-key`，缺任一即启动失败（错误消息点名具体键）；启动不探活、不发云端请求 |
 | `app.ocr.mode=remote` | 企业内网 OCR：必配 `APP_OCR_ENDPOINT`；启动时 `GET {endpoint}/health` 探活（3s）。缺失或不可达且 `health-required=true` → **启动失败** |
 | `app.ocr.mode=fake` | Java 内置确定性 fake：零 GPU/零联网/零端口/零费用，只用于本地调试与断网测试 |
+| `app.ocr.mode=off` | 运维关停：启动不探活，扫描件上传按既有文案 400「OCR 未启用」 |
 
 ```bash
 # 本地调试（fake）
@@ -156,6 +157,13 @@ mvn spring-boot:run -Dspring-boot.run.arguments=--app.ocr.mode=fake
 # 故障注入：第 3 页失败（验证页级重试/断点续跑）
 mvn spring-boot:run -Dspring-boot.run.arguments="--app.ocr.mode=fake --app.ocr.fake.fail-pages=3"
 ```
+
+vision 关键配置（环境变量）：`APP_OCR_VISION_BASE_URL` / `APP_OCR_VISION_MODEL` /
+`APP_OCR_VISION_API_KEY` / `APP_OCR_VISION_DPI`（默认 200，上限 300）/
+`APP_OCR_VISION_TIMEOUT_MS` / `APP_OCR_VISION_TEMPERATURE` / `APP_OCR_VISION_MAX_TOKENS`。
+`app.ocr.vision.extra-body` 原样透传厂商私有字段；默认为 DeepSeek 关思考（`thinking:{type:disabled}`，省钱红线）。
+页级保真复核（`app.ocr.vision.fidelity.*`）默认“标记不阻断”：可疑页原因追加进
+`document.ocr_fail_reason` 的 `fidelity-review: p3:CODE; p5:CODE`，不改变 `ocr_status` 语义。
 
 remote 线路（内部契约）：`POST {endpoint}/ocr`，JSON `{page_no,image_base64,content_type?,lang?}` →
 `{page_no?,markdown}`；`app.ocr.api-key` 非空时带 `Authorization: Bearer <key>`（不落日志）。

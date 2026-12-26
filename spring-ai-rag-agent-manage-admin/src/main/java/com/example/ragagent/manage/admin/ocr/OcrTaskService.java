@@ -134,24 +134,31 @@ public class OcrTaskService {
      * @throws TaskRejectedException 队列满（调用方必须回滚 document 行 + 对象）
      */
     public boolean enqueue(Long docId, boolean force) {
-        // force 重识别前先读旧状态：全成功文档必须清页缓存才会真重跑；
-        // PARTIAL/FAILED 保留缓存用于断点续跑（状态守卫通过后再清，避免清完却被拒绝）。
-        KbDocument before = force ? documentMapper.selectById(docId) : null;
+        // 先读旧状态：
+        // ① force 全成功文档必须清页缓存才会真重跑；
+        // ② 引擎指纹变化（如 fake→vision）也必须清页，保证 fake 产出永远不会被真实视觉复用。
+        KbDocument before = documentMapper.selectById(docId);
+        String expectedEngine = OcrEngineVersion.forMode(props.getMode());
+        boolean engineChanged = before != null && before.getOcrEngine() != null
+                && !expectedEngine.equals(before.getOcrEngine());
         boolean queued = force
-                ? stateWriter.markPendingForce(docId, OcrEngineVersion.CURRENT)
-                : stateWriter.markPending(docId, OcrEngineVersion.CURRENT);
+                ? stateWriter.markPendingForce(docId, expectedEngine)
+                : stateWriter.markPending(docId, expectedEngine);
         if (!queued) {
             return false;
         }
-        if (before != null && "SUCCESS".equals(before.getStatus())
-                && "SUCCESS".equals(before.getOcrStatus())) {
+        boolean fullSuccess = before != null && "SUCCESS".equals(before.getStatus())
+                && "SUCCESS".equals(before.getOcrStatus());
+        if (fullSuccess || engineChanged) {
             int removed = pageMapper.deleteByDoc(docId);
-            // P3：markPendingForce 已按旧页数派生过 done；删页后必须立即重派生回真实行数（0），
+            // P3：markPending(Force) 已按旧页数派生过 done；删页后必须立即重派生回真实行数（0），
             // 否则 PENDING 窗口内会出现 done=旧页数 / 页表 0 行。不许把删除挪到派生之前。
             if (!stateWriter.refreshDoneFromPages(docId)) {
                 log.warn("OCR 清页后进度重派生失败（状态已变？）docId={}", docId);
             }
-            log.info("OCR 手动重识别（全成功文档）：清理页缓存 {} 页 docId={}", removed, docId);
+            log.info("OCR 页缓存清理 {} 页 docId={} reason={}", removed, docId,
+                    engineChanged ? "engine-changed(" + before.getOcrEngine() + "→" + expectedEngine + ")"
+                            : "force-full-success");
         }
         plans.put(docId, force);
         try {
@@ -201,7 +208,7 @@ public class OcrTaskService {
                 return;
             }
             List<OcrPageRenderer.PageImage> images =
-                    renderer.render(doc.getExt(), bytes, decision.pages());
+                    renderer.render(doc.getExt(), bytes, decision.pages(), engine.renderDpi());
             if (images.isEmpty()) {
                 stateWriter.markFailed(docId, "OCR 无可识别页");
                 cleanupPlan(docId);
@@ -212,6 +219,7 @@ public class OcrTaskService {
             Map<Integer, String> hashes = new HashMap<>();
             Set<Integer> reusablePages = new HashSet<>();
             Map<Integer, OcrPageResult> results = new HashMap<>();
+            Map<Integer, String> fidelityReasons = new java.util.TreeMap<>();
             Map<Integer, DocumentOcrPage> existingByPage =
                     OcrResumePlanner.byPage(pageMapper.selectByDoc(docId));
             for (OcrPageRenderer.PageImage image : images) {
@@ -223,8 +231,13 @@ public class OcrTaskService {
                     reusablePages.add(image.pageNo());
                     String cachedMarkdown = cached.getMarkdown() == null || cached.getMarkdown().isBlank()
                             ? cached.getText() : cached.getMarkdown();
-                    results.put(image.pageNo(), new OcrPageResult(
-                            image.pageNo(), cachedMarkdown == null ? "" : cachedMarkdown, 0L));
+                    OcrPageResult cachedResult = new OcrPageResult(
+                            image.pageNo(), cachedMarkdown == null ? "" : cachedMarkdown, 0L);
+                    results.put(image.pageNo(), cachedResult);
+                    // P2-a：续跑复用的页也必须过保真复核——否则上次的 needs-review 会在
+                    // 本次 SUCCESS + ocr_fail_reason=null 中凭空消失（等于静默入库）。
+                    reviewFidelity(doc, bytes, image.pageNo(), cachedResult.markdown(),
+                            fidelityReasons);
                 }
             }
             // 从第一个缺口页继续；无缺口时等价 max(page_no)+1
@@ -250,6 +263,7 @@ public class OcrTaskService {
                 }
                 OcrPageResult pageResult = ocrWithRetry(docId, image);
                 if (pageResult != null) {
+                    reviewFidelity(doc, bytes, image.pageNo(), pageResult.markdown(), fidelityReasons);
                     // 最小契约只有 markdown：text=markdown，is_table 由 GFM 表格推导；
                     // 每页识别完立即 upsert（不是全跑完再批量写）；content_hash 判等复用
                     pageMapper.upsert(toPageRow(docId, image, pageResult,
@@ -272,13 +286,25 @@ public class OcrTaskService {
             String ocrStatus = missingPages.isEmpty() ? "SUCCESS" : "PARTIAL";
             String failReason = missingPages.isEmpty() ? null
                     : "部分页识别失败：第 " + missingPages + " 页";
+            String fidelitySummary = fidelitySummary(fidelityReasons);
+            // 保真原因必须跟着 replaceChunksAndComplete 的同一条 UPDATE 一起写入：
+            // indexParsed 会用这个值写 ocr_fail_reason（成功分支传 null 会置空，绝不能再单独 UPDATE）。
+            String effectiveFailReason = combineOcrFailReason(failReason, fidelitySummary);
+            if (!fidelitySummary.isEmpty()
+                    && props.getVision().getFidelity().isBlockOnReview()) {
+                // 阻断入库：同一个 UPDATE 写 status=FAILED + ocr_status（仍 SUCCESS/PARTIAL，绝不冒充失败页）。
+                stateWriter.markFidelityBlocked(docId, effectiveFailReason, ocrStatus);
+                cleanupPlan(docId);
+                return;
+            }
             ParsedDocument parsed = merger.assemble(doc.getExt(), bytes, decision.totalPages(),
                     decision.pages(), results);
             stateWriter.syncProgress(docId);
             try {
-                parseTaskService.indexParsed(docId, parsed, ocrStatus, failReason);
-                log.info("OCR 完成 docId={} status={} pages={} completed={} missing={}",
-                        docId, ocrStatus, images.size(), results.size(), missingPages.size());
+                parseTaskService.indexParsed(docId, parsed, ocrStatus, effectiveFailReason);
+                log.info("OCR 完成 docId={} status={} pages={} completed={} missing={} fidelityReview={}",
+                        docId, ocrStatus, images.size(), results.size(), missingPages.size(),
+                        fidelitySummary.isEmpty() ? "none" : fidelitySummary);
             } catch (Exception e) {
                 log.warn("OCR 成功但入库失败 docId={} reason={}", docId, e.getMessage());
                 stateWriter.markIndexFailed(docId, "OCR 已识别但切分/向量化失败：" + e.getMessage(), ocrStatus);
@@ -289,6 +315,72 @@ public class OcrTaskService {
             stateWriter.markFailed(docId, "OCR 任务异常：" + e.getMessage());
             cleanupPlan(docId);
         }
+    }
+
+    /** 页级保真复核（仅 vision 模式；fake/remote 不改既有语义）。 */
+    private void reviewFidelity(KbDocument doc, byte[] bytes, int pageNo, String text,
+                                Map<Integer, String> reasonsOut) {
+        if (props.getMode() != OcrProperties.Mode.VISION) {
+            return;
+        }
+        String textLayer = OcrFidelityChecker.textLayerOf(doc.getExt(), bytes, pageNo);
+        OcrFidelityChecker.Result result = OcrFidelityChecker.check(text, textLayer, props.getVision());
+        if (result.reviewRequired()) {
+            reasonsOut.put(pageNo, result.reasonCode());
+            log.warn("OCR 保真复核 needs-review docId={} page={} reason={} lenRatio={} numMissing={}",
+                    doc.getId(), pageNo, result.reasonCode(),
+                    String.format(java.util.Locale.ROOT, "%.3f", result.lenRatio()),
+                    result.numMissing());
+        }
+    }
+
+    /**
+     * 把「页级失败原因」与「保真复核前缀」合成一个值，随同一次 UPDATE 写入：
+     * <ul>
+     *   <li>两者都空 → null（全 OK，保持“成功=无话可说”）；</li>
+     *   <li>仅页级失败 → 原文案一字不改；</li>
+     *   <li>仅 needs-review → {@code fidelity-review: ...}（ocr_status 仍 SUCCESS）；</li>
+     *   <li>两者都有 → {@code 部分页识别失败：第 [3] 页；fidelity-review: p5:LOW_QUALITY}
+     *       （全角分号，页级失败文案在前）；</li>
+     * </ul>
+     * 500 字截断时保 {@code fidelity-review:} 前缀（先截页级失败文案）。
+     */
+    static String combineOcrFailReason(String pageFailure, String fidelitySummary) {
+        String add = fidelitySummary == null ? "" : fidelitySummary.strip();
+        String head = pageFailure == null ? "" : pageFailure.strip();
+        if (add.isEmpty()) {
+            return head.isEmpty() ? null : head;
+        }
+        if (add.length() > 500) {
+            add = add.substring(0, 500);
+        }
+        if (head.isEmpty()) {
+            return add;
+        }
+        String separator = "；";
+        int room = 500 - add.length() - separator.length();
+        if (room <= 0) {
+            return add;
+        }
+        String headPart = head.length() <= room ? head : head.substring(0, room);
+        return headPart + separator + add;
+    }
+
+    /** {@code fidelity-review: p3:LOW_QUALITY; p5:NUMBER_MISSING}（页号升序；空=无）。 */
+    static String fidelitySummary(Map<Integer, String> reasons) {
+        if (reasons == null || reasons.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder("fidelity-review: ");
+        boolean first = true;
+        for (Map.Entry<Integer, String> e : reasons.entrySet()) {
+            if (!first) {
+                sb.append("; ");
+            }
+            sb.append('p').append(e.getKey()).append(':').append(e.getValue());
+            first = false;
+        }
+        return sb.toString();
     }
 
     /** 落库行转换（包内可见便于单测）：text=markdown；is_table 由 GFM 分隔行推导。 */

@@ -27,13 +27,27 @@ class OcrEngineConfigTest {
     }
 
     @Test
-    void visionDefaultFailsFastUntilAdapterLands() {
-        OcrProperties props = new OcrProperties(); // 默认 mode=vision
+    void visionDefaultMissingApiKeyFailsFastWithKeyName() {
+        OcrProperties props = new OcrProperties(); // 默认 mode=vision，配置为空
 
         assertThat(props.getMode()).isEqualTo(OcrProperties.Mode.VISION);
         assertThatThrownBy(() -> config.ocrEngine(props, mapper))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("vision 适配器未接入");
+                .hasMessageContaining("app.ocr.vision.api-key");
+    }
+
+    @Test
+    void visionConfiguredBuildsEngineWithConfiguredDpi() {
+        OcrProperties props = new OcrProperties();
+        props.getVision().setApiKey("test-key");
+        props.getVision().setBaseUrl("http://127.0.0.1:18080");
+        props.getVision().setModel("test-vl");
+        props.getVision().setDpi(200);
+
+        OcrEngine engine = config.ocrEngine(props, mapper);
+
+        assertThat(engine.name()).isEqualTo("vision");
+        assertThat(engine.renderDpi()).isEqualTo(200f);
     }
 
     @Test

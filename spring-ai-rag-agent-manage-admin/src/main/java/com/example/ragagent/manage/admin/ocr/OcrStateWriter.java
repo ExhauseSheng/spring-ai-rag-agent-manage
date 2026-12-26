@@ -201,6 +201,22 @@ public class OcrStateWriter {
         return preempted + queued + running;
     }
 
+    /**
+     * 保真复核阻断入库：**单个 UPDATE** 同时写 status/ocr_status/fail_reason/ocr_fail_reason。
+     *
+     * <p>ocr_status 仍是 SUCCESS/PARTIAL（页级 OCR 成败），绝不因保真复核冒充 FAILED/PARTIAL；
+     * 三个原因列都来自同一个已合成的 {@code effectiveFailReason}（见 OcrTaskService
+     * {@code combineOcrFailReason}），不存在“完成后再补一次 UPDATE 被清掉”的窗口。</p>
+     */
+    public void markFidelityBlocked(Long docId, String effectiveFailReason, String ocrStatus) {
+        int rows = jdbc.update("UPDATE document SET status='FAILED', ocr_status=?, fail_reason=?, "
+                        + "ocr_fail_reason=?, updated_at=NOW() WHERE id=? AND status='PARSING'",
+                ocrStatus, truncate(effectiveFailReason), truncate(effectiveFailReason), docId);
+        if (rows == 0) {
+            log.warn("保真复核阻断入库被丢弃（状态已非解析中）docId={}", docId);
+        }
+    }
+
     private static String truncate(String s) {
         if (s == null) {
             return null;

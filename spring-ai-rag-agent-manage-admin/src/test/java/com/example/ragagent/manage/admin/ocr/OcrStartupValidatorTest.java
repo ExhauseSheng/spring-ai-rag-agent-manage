@@ -104,15 +104,13 @@ class OcrStartupValidatorTest {
     }
 
     @Test
-    void visionDefaultFailsFastUntilAdapterLands() {
+    void visionModeStartsWithoutProbingAnyEndpoint() {
         OcrProperties props = new OcrProperties(); // 默认 mode=vision
+        props.setEndpoint(""); // vision 不探活；配置合法性由 OcrEngineConfig 装配校验
 
         try (AnnotationConfigApplicationContext ctx = context(props)) {
-            assertThatThrownBy(ctx::refresh)
-                    .isInstanceOf(ApplicationContextException.class)
-                    .hasRootCauseInstanceOf(IllegalStateException.class)
-                    .hasRootCauseMessage(OcrProperties.VISION_NOT_READY_MESSAGE);
-            assertThat(ctx.isActive()).isFalse();
+            assertThatCode(ctx::refresh).doesNotThrowAnyException();
+            assertThat(ctx.getBean(OcrStartupValidator.class).isRunning()).isTrue();
         }
     }
 

@@ -26,6 +26,15 @@ public class OcrPageRenderer {
     }
 
     public List<PageImage> render(String ext, byte[] bytes, List<Integer> pages) throws Exception {
+        return render(ext, bytes, pages, DPI);
+    }
+
+    /**
+     * 带 dpi 的重载（批 3-C）：旧调用方走上面的 300dpi 保行为不变；视觉链路传
+     * {@code app.ocr.vision.dpi}（默认 200）以避免 300dpi 大图拖慢上传/抬高图 token。
+     */
+    public List<PageImage> render(String ext, byte[] bytes, List<Integer> pages, double dpi)
+            throws Exception {
         if (OcrDecisionService.isImage(ext)) {
             BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
             if (image == null) {
@@ -40,7 +49,7 @@ public class OcrPageRenderer {
                 if (page < 1 || page > pdf.getNumberOfPages()) {
                     continue;
                 }
-                BufferedImage image = renderer.renderImageWithDPI(page - 1, DPI);
+                BufferedImage image = renderer.renderImageWithDPI(page - 1, (float) dpi);
                 out.add(new PageImage(page, png(image)));
             }
         }

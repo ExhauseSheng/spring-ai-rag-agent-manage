@@ -26,8 +26,8 @@ import org.springframework.stereotype.Component;
  *   <li>{@code mode=remote}：{@code app.ocr.endpoint} 为空 ⇒ 启动失败；否则
  *       {@code GET endpoint/health}（3s 超时）：不可达且 {@code health-required=true} ⇒
  *       启动失败，{@code false} ⇒ WARN 后继续。日志 device=remote（不再谎报 cuda）；</li>
- *   <li>{@code mode=vision}（默认主线，批 3-A 预留）：适配器未接入 ⇒ 启动失败
- *       （{@link OcrProperties#VISION_NOT_READY_MESSAGE}），绝不静默降级 fake/remote。</li>
+ *   <li>{@code mode=vision}（默认主线）：配置由 {@code OcrEngineConfig} 校验（缺 api-key/
+ *       base-url/model 即启动失败）；这里不探活、不发任何云端请求（省钱红线）。</li>
  * </ul></p>
  */
 @Component
@@ -67,8 +67,10 @@ public class OcrStartupValidator implements SmartLifecycle {
             return;
         }
         if (props.getMode() == OcrProperties.Mode.VISION) {
-            // 与 OcrEngineConfig 同一口径：主线适配器未接入，启动即失败（不静默降级 fake/remote）。
-            throw new IllegalStateException(OcrProperties.VISION_NOT_READY_MESSAGE);
+            // 配置合法性由 OcrEngineConfig 在装配时校验；这里绝不发云端请求（省钱红线）。
+            log.info("OCR 启动校验：mode=vision device=vision（配置装配校验，不探活）");
+            running = true;
+            return;
         }
         String endpoint = props.getEndpoint();
         if (endpoint == null || endpoint.isBlank()) {
