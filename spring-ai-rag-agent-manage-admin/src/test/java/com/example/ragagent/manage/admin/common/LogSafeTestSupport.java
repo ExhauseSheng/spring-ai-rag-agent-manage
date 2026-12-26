@@ -18,6 +18,11 @@ public final class LogSafeTestSupport {
     }
 
     public static void assertNoLeak(Class<?> owner, String secret, Runnable action) {
+        assertNoLeak(owner, secret, action, (String[]) null);
+    }
+
+    /** 额外断言：日志里出现了某个稳定原因码。 */
+    public static void assertNoLeak(Class<?> owner, String secret, Runnable action, String... codes) {
         Logger logger = (Logger) LoggerFactory.getLogger(owner);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
@@ -46,6 +51,12 @@ public final class LogSafeTestSupport {
             }
             assertThat(leaks).as("日志不得含用户问题原文").isEmpty();
             assertThat(breaks).as("日志不得含换行/回车").isEmpty();
+            if (codes != null) {
+                for (String code : codes) {
+                    assertThat(appender.list).as("日志里应出现稳定码 " + code)
+                            .anyMatch(e -> e.getFormattedMessage().contains(code));
+                }
+            }
         } finally {
             logger.detachAppender(appender);
         }

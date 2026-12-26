@@ -1,13 +1,13 @@
 package com.example.ragagent.manage.admin.recall;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +33,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
+import com.example.ragagent.manage.admin.common.BizException;
+import com.example.ragagent.manage.admin.common.LogSafe;
 import com.example.ragagent.manage.admin.eval.QaTraceService;
 import com.example.ragagent.manage.admin.knowledge.KnowledgeBaseMapper;
 import com.example.ragagent.manage.admin.knowledge.QaConfigService;
@@ -47,10 +49,8 @@ import com.example.ragagent.manage.admin.retrieval.RetrievalProperties;
 import com.example.ragagent.manage.admin.retrieval.TableLookupRouter;
 
 /**
- * 推送安全审查（customer content in logs）：召回日志**不得**落地用户问题内容。
- *
- * <p>覆盖两处：①子查询异常日志只记 `subIndex/subLen/reason(≤200)`，不含子查询原文；
- * ②表题守卫日志只记 `numberCount`，不含题号列表。断言同时看格式化消息与原始参数。</p>
+ * 召回日志：四个降级/回退 catch 只记**稳定原因码 + 异常类名**，上游消息（可能夹带用户查询的
+ * 明文/URL 编码/JSON 转义）一律不落盘。
  */
 class RecallServiceLogPrivacyTest {
 
@@ -62,12 +62,13 @@ class RecallServiceLogPrivacyTest {
     private JdbcTemplate jdbc;
     private RetrievalProperties props;
     private HybridRetrievalService hybrid;
+    private QaTraceService qaTraceService;
+    private RetrievalPolicyResolver policyResolver;
     private RecallService service;
     private ListAppender<ILoggingEvent> appender;
     private Logger logger;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
         vectorStore = mock(VectorStore.class);
         jdbc = mock(JdbcTemplate.class);
@@ -80,15 +81,16 @@ class RecallServiceLogPrivacyTest {
         when(rerank.isEnabled()).thenReturn(false);
         QueryRewriteService rewrite = mock(QueryRewriteService.class);
         when(rewrite.rewrite(anyString(), anyBoolean())).thenAnswer(inv -> inv.getArgument(0));
-        RetrievalPolicyResolver policy = mock(RetrievalPolicyResolver.class);
-        when(policy.resolve(any())).thenReturn(
+        policyResolver = mock(RetrievalPolicyResolver.class);
+        when(policyResolver.resolve(any())).thenReturn(
                 new RetrievalPolicyResolver.Policy(RetrievalProperties.Mode.VECTOR, false, false));
+        qaTraceService = mock(QaTraceService.class);
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
                 1L, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
         when(kbMapper.selectById(KB_ID)).thenReturn(new KnowledgeBase());
         when(qaConfigService.effective(KB_ID)).thenReturn(new QaConfigService.Effective(5, 0.5));
         service = new RecallService(vectorStore, jdbc, kbMapper, qaConfigService, hybrid, props,
-                rerank, rewrite, mock(QaTraceService.class), policy, new TableLookupRouter(props),
+                rerank, rewrite, qaTraceService, policyResolver, new TableLookupRouter(props),
                 new MultiHopDecomposer(props), new AdjacentContextAssembler(jdbc, props));
 
         logger = (Logger) LoggerFactory.getLogger(RecallService.class);
@@ -105,59 +107,77 @@ class RecallServiceLogPrivacyTest {
         SecurityContextHolder.clearContext();
     }
 
-    private List<ILoggingEvent> eventsContaining(String needle) {
-        List<ILoggingEvent> hits = new ArrayList<>();
-        for (ILoggingEvent event : appender.list) {
-            String formatted = event.getFormattedMessage();
-            boolean inArgs = false;
-            if (event.getArgumentArray() != null) {
-                for (Object arg : event.getArgumentArray()) {
-                    if (arg != null && String.valueOf(arg).contains(needle)) {
-                        inArgs = true;
-                        break;
-                    }
-                }
-            }
-            if ((formatted != null && formatted.contains(needle)) || inArgs) {
-                hits.add(event);
-            }
-        }
-        return hits;
+    /** 捕获含某稳定码的 WARN/ERROR，并统一断言“不含 message 任何内容”。 */
+    private String logWithCode(String code, Level level) {
+        ILoggingEvent event = appender.list.stream()
+                .filter(e -> e.getLevel() == level && e.getFormattedMessage().contains(code))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("未捕获到含 " + code + " 的日志"));
+        String message = event.getFormattedMessage();
+        assertThat(message).doesNotContain(SECRET).doesNotContain("\u673a")
+                .doesNotContain("%E6%9C%BA").doesNotContain("FAKE").doesNotContain("\n");
+        return message;
     }
 
     @Test
-    void subQueryExceptionLogNeverCarriesSubQueryText() {
-        // 第一路（含机密片段）抛异常 → 回退原 query；日志里不得出现该片段
+    void subQueryFailureLogsStableCodeOnly() {
         when(vectorStore.similaritySearch(any(SearchRequest.class))).thenAnswer(inv -> {
             SearchRequest request = inv.getArgument(0);
             String query = request.getQuery() == null ? "" : request.getQuery();
-            // 只让「不含结尾问号」的第一路子句抛（原 query 以「？」结尾 → 回退路径仍可命中）
             if (query.contains(SECRET) && !query.endsWith("？")) {
-                // 关键：异常消息里**真的带上**子查询原文 + 换行（模拟 "search failed for query=..."）
-                throw new IllegalStateException(
-                        "search failed for query=" + query + "\nFAKE 2026-01-01 ERROR injected\r"
-                                + "x".repeat(300));
+                throw new IllegalStateException("search failed for query=" + query
+                        + "\nFAKE 2026-01-01 ERROR injected");
             }
             return List.of(Document.builder().id("11").text("向量文本").score(0.8).build());
         });
 
         service.recall(KB_ID, TWO_HOP, null, null);
 
-        assertThat(eventsContaining(SECRET)).as("日志不得包含子查询原文").isEmpty();
+        String message = logWithCode(LogSafe.SUB_QUERY_FAILED, Level.WARN);
+        assertThat(message).contains("subIndex=").contains("subLen=")
+                .contains("sub_query_failed:");
+    }
 
-        assertThat(warnLineBreaks()).as("日志不得含换行/回车").isEmpty();
+    @Test
+    void hybridFailureLogsStableCodeOnly() {
+        when(policyResolver.resolve(any())).thenReturn(
+                new RetrievalPolicyResolver.Policy(RetrievalProperties.Mode.HYBRID, false, false));
+        when(hybrid.search(anyLong(), anyString(), anyInt(), anyDouble()))
+                .thenThrow(new IllegalStateException("hybrid failed for query=" + SECRET));
+        when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(
+                List.of(Document.builder().id("11").text("向量文本").score(0.8).build()));
+        stubRows(Map.of(11, "库内正文"));
 
-        ILoggingEvent warn = appender.list.stream()
-                .filter(e -> e.getLevel() == Level.WARN
-                        && e.getFormattedMessage().contains("子查询检索异常"))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("未捕获到子查询异常日志"));
-        String message = warn.getFormattedMessage();
-        assertThat(message).contains("subIndex=0").contains("subLen=");
-        assertThat(message).doesNotContain("sub=");
-        // reason 有界：整行长度里 reason 部分 ≤ 200（整行含固定前缀也远小于 300）
-        assertThat(message.length()).isLessThan(400);
-        assertThat(message).doesNotContain("x".repeat(201));
+        service.recall(KB_ID, "珀金几岁进入皇家化学学院？", null, null);
+
+        assertThat(logWithCode(LogSafe.HYBRID_UNAVAILABLE, Level.WARN))
+                .contains("hybrid_unavailable:IllegalStateException");
+    }
+
+    @Test
+    void vectorSearchFailureLogsStableCodeOnly() {
+        when(vectorStore.similaritySearch(any(SearchRequest.class)))
+                .thenThrow(new IllegalStateException("vector failed for query=" + SECRET));
+
+        assertThatThrownBy(() -> service.recall(KB_ID, "珀金几岁进入皇家化学学院？", null, null))
+                .isInstanceOf(BizException.class);
+
+        assertThat(logWithCode(LogSafe.VECTOR_SEARCH_FAILED, Level.ERROR))
+                .contains("vector_search_failed:IllegalStateException");
+    }
+
+    @Test
+    void traceWriteFailureLogsStableCodeOnly() {
+        when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(
+                List.of(Document.builder().id("11").text("向量文本").score(0.8).build()));
+        stubRows(Map.of(11, "库内正文"));
+        when(qaTraceService.record(any())).thenThrow(
+                new IllegalStateException("trace failed for query=" + SECRET));
+
+        service.recall(KB_ID, "珀金几岁进入皇家化学学院？", null, null);
+
+        assertThat(logWithCode(LogSafe.TRACE_WRITE_FAILED, Level.WARN))
+                .contains("trace_write_failed:IllegalStateException");
     }
 
     @Test
@@ -176,21 +196,7 @@ class RecallServiceLogPrivacyTest {
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("未捕获到守卫日志"));
         String message = guard.getFormattedMessage();
-        assertThat(message).contains("numberCount=1");
-        assertThat(message).doesNotContain("numbers=").doesNotContain("99");
-        assertThat(eventsContaining("99")).as("题号原文不得进日志").isEmpty();
-    }
-
-    /** 捕获到的日志里出现的换行/回车（应为空）。 */
-    private List<String> warnLineBreaks() {
-        List<String> hits = new ArrayList<>();
-        for (ILoggingEvent event : appender.list) {
-            String message = event.getFormattedMessage();
-            if (message != null && (message.contains("\n") || message.contains("\r"))) {
-                hits.add(message);
-            }
-        }
-        return hits;
+        assertThat(message).contains("numberCount=1").doesNotContain("numbers=").doesNotContain("99");
     }
 
     private void stubRows(Map<Integer, String> rows) {

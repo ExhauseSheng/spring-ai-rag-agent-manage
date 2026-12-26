@@ -160,7 +160,10 @@ class QueryRewriteServiceTest {
         when(client.rewrite(anyString())).thenThrow(new IllegalStateException(
                 "llm failed for query=" + secret + "\nFAKE 2026-01-01 ERROR injected\r"));
 
+        // 问题要过「编号/过短/无指示代词」的规则短路，才会真的调 client 并抛异常
         com.example.ragagent.manage.admin.common.LogSafeTestSupport.assertNoLeak(
-                QueryRewriteService.class, secret, () -> service.rewrite(secret + " 怎么配置？"));
+                QueryRewriteService.class, secret,
+                () -> service.rewrite("关于知识库索引配置的说明，" + secret + " 应该怎么写才合适？"),
+                com.example.ragagent.manage.admin.common.LogSafe.REWRITE_FAILED);
     }
 }

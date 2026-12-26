@@ -159,7 +159,7 @@ public class RecallService {
                 // 安全：子查询原文属客户内容，只记序号/长度/有界原因
                 log.warn("子查询检索异常，回退原 query kbId={} subIndex={} subLen={} reason={}",
                         kbId, subIndex, subQuery.length(),
-                        LogSafe.reason(e, subQuery, question));
+                        LogSafe.reason(LogSafe.SUB_QUERY_FAILED, e));
                 subException = true;
                 break;
             }
@@ -368,7 +368,7 @@ public class RecallService {
                 usedHybrid = true;
             } catch (Exception e) {
                 log.warn("hybrid 检索失败，降级纯向量 kbId={} reason={}", kbId,
-                    LogSafe.reason(e, effectiveQuery, question));
+                    LogSafe.reason(LogSafe.HYBRID_UNAVAILABLE, e));
             }
             if (routeApplied && (candidates == null || candidates.isEmpty())) {
                 // 表题不许因为「hybrid 没命中」就返回空：回退纯向量再取一次
@@ -584,7 +584,7 @@ public class RecallService {
             raw = vectorStore.similaritySearch(
                     VectorSyncService.searchRequest(query, candidateLimit, threshold, kbId));
         } catch (Exception e) {
-            log.error("召回检索失败 kbId={} reason={}", kbId, LogSafe.reason(e, query));
+            log.error("召回检索失败 kbId={} reason={}", kbId, LogSafe.reason(LogSafe.VECTOR_SEARCH_FAILED, e));
             throw new BizException(503, "召回服务不可用（向量模型未就绪），请稍后重试");
         }
         if (raw == null || raw.isEmpty()) {
@@ -702,7 +702,7 @@ public class RecallService {
                     (int) Math.max(0, System.currentTimeMillis() - traceStart - rerankMs),
                     rerankMs));
         } catch (Exception e) {
-            log.warn("qa_trace 记录失败（不影响召回）reason={}", LogSafe.reason(e, question, effectiveQuery));
+            log.warn("qa_trace 记录失败（不影响召回）reason={}", LogSafe.reason(LogSafe.TRACE_WRITE_FAILED, e));
             return null;
         }
     }
