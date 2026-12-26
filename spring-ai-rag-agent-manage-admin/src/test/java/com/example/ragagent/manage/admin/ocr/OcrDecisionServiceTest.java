@@ -48,6 +48,34 @@ class OcrDecisionServiceTest {
     }
 
     @Test
+    void textBudgetExceededFallsBackToParseInsteadOfOcr() throws Exception {
+        // S1：超预算不 OCR（也不 400），交既有解析链路；reason 带实际字符数便于运维调阈值
+        OcrProperties props = new OcrProperties();
+        props.getDecision().setMaxTotalChars(10);
+        OcrDecisionService limited = new OcrDecisionService(props);
+        byte[] pdf = pdf(2, new boolean[]{true, true});
+
+        OcrDecision d = limited.decide("pdf", pdf, "auto");
+
+        assertThat(d.needOcr()).isFalse();
+        assertThat(d.reason()).startsWith("pdf-text-budget-exceeded:totalChars=");
+        assertThat(d.reason()).contains("/10");
+        assertThat(d.pages()).isEmpty();
+        // off 模式同一路径：needOcr=false ⇒ 上传层不会按「扫描件」400
+        assertThat(limited.decide("pdf", pdf, "off").needOcr()).isFalse();
+    }
+
+    @Test
+    void textBudgetUnlimitedWhenConfiguredToZero() throws Exception {
+        OcrProperties props = new OcrProperties();
+        props.getDecision().setMaxTotalChars(0);
+        props.getDecision().setMaxZoneKeyChars(0);
+
+        assertThat(new OcrDecisionService(props)
+                .decide("pdf", pdf(2, new boolean[]{true, true}), "auto").needOcr()).isFalse();
+    }
+
+    @Test
     void textLayerPdfNeedsNoOcr() throws Exception {
         OcrDecision d = service.decide("pdf", pdf(2, new boolean[]{true, true}), "auto");
         assertThat(d.needOcr()).isFalse();

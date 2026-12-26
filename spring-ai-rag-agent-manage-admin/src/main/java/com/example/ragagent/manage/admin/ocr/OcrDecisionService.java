@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 import com.example.ragagent.manage.admin.ocr.OcrPageClassifier.PageQuality;
 import com.example.ragagent.manage.admin.ocr.OcrPageClassifier.PageStat;
-import com.example.ragagent.manage.admin.ocr.OcrPageClassifier.PageText;
+import com.example.ragagent.manage.admin.ocr.OcrPageClassifier.PageSummary;
 
 /**
  * 判断上传文件是否需要 OCR（S39 §1 / A1 §2）。
@@ -54,16 +54,24 @@ public class OcrDecisionService {
             return new OcrDecision(false, List.of(), 0, "not-ocr-format", Map.of());
         }
         OcrProperties.Decision cfg = props.getDecision();
-        List<PageText> pageTexts;
+        List<PageSummary> summaries;
         try {
-            pageTexts = OcrPageClassifier.extractPdf(bytes);
+            summaries = OcrPageClassifier.extractPdf(bytes, cfg);
+        } catch (OcrPageClassifier.BudgetExceededException budget) {
+            // 预算护栏：超限不 OCR（也不 400），交既有解析链路；WARN 带实际字符数便于调阈值
+            log.warn("event=ocr_decision_budget kind={} chars={} limit={} action=text-layer-parse",
+                    budget.kind(), budget.chars(), budget.limit());
+            return new OcrDecision(false, List.of(), 0,
+                    "pdf-text-budget-exceeded:" + budget.kind() + "=" + budget.chars()
+                            + "/" + budget.limit(),
+                    Map.of());
         } catch (Exception ex) {
             // 损坏 PDF 交给既有解析链路落 FAILED（不在此处吞成“无需 OCR”，也不送云 OCR 白花钱）
             return new OcrDecision(false, List.of(), 0, "pdf-parse-error:" + ex.getMessage(),
                     Map.of());
         }
-        int total = pageTexts.size();
-        Map<Integer, PageStat> stats = OcrPageClassifier.analyze(pageTexts, cfg);
+        int total = summaries.size();
+        Map<Integer, PageStat> stats = OcrPageClassifier.analyze(summaries, cfg);
         Map<Integer, PageQuality> quality = new LinkedHashMap<>();
         List<Integer> needPages = new ArrayList<>();
         for (PageStat stat : stats.values()) {

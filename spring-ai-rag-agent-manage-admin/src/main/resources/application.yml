@@ -188,6 +188,11 @@ app:
       # U+FFFD/PUA/非法控制字符占比上限，超过 ⇒ NOISY_TEXT 送 OCR。
       # 10%：图标字体（Wingdings/复选框）掺几个 PUA 的正常正文页不该被误送 OCR；坏 CMap 页远超 10%。
       garbled-ratio-max: 0.10
+      # S1 流式抽取护栏：全档累计文字层字符（UTF-16 code unit）。常规 500 页书 1–2M；
+      # 超限不 OCR（回退文字层解析，不 400）。<=0 = 不限制（运维逃生）。
+      max-total-chars: ${APP_OCR_DECISION_MAX_TOTAL_CHARS:20000000}
+      # 全档累计保留的页眉页脚 key 字符；<=0 = 不限制。
+      max-zone-key-chars: ${APP_OCR_DECISION_MAX_ZONE_KEY_CHARS:4000000}
     vision:
       # 只填根地址，代码自己拼 /chat/completions。示例（企业换私有云或其它 OpenAI 兼容视觉模型）：
       #   DeepSeek 官方: https://api.deepseek.com + deepseek-flash；

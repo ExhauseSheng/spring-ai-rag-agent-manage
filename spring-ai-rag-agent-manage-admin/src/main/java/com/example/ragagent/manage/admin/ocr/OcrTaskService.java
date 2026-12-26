@@ -20,6 +20,9 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.example.ragagent.manage.admin.chunk.ParsedDocument;
@@ -64,6 +67,7 @@ public class OcrTaskService {
     private final ParseTaskService parseTaskService;
     private final OcrProperties props;
     private final ThreadPoolTaskExecutor executor;
+    private final TransactionTemplate txTemplate;
 
     /** 进程内存态：force 计划 + 在线抢占计数（重启清零，已知限制，不加表不加列）。 */
     private final Map<Long, Boolean> plans = new ConcurrentHashMap<>();
@@ -82,7 +86,8 @@ public class OcrTaskService {
                           OcrPageRenderer renderer, OcrEngine engine,
                           OcrMarkdownMerger merger, ParseTaskService parseTaskService,
                           OcrProperties props,
-                          @Qualifier("ocrExecutor") ThreadPoolTaskExecutor executor) {
+                          @Qualifier("ocrExecutor") ThreadPoolTaskExecutor executor,
+                          TransactionTemplate txTemplate) {
         this.documentMapper = documentMapper;
         this.pageMapper = pageMapper;
         this.storageService = storageService;
@@ -94,6 +99,29 @@ public class OcrTaskService {
         this.parseTaskService = parseTaskService;
         this.props = props;
         this.executor = executor;
+        this.txTemplate = txTemplate;
+    }
+
+    /**
+     * A4：事务内进度重派生失败 —— 与「状态守卫拒绝（409）」严格区分：
+     * 前者是服务内部错误（已回滚、可重试），后者是用户操作不允许。
+     */
+    public static class ProgressRefreshException extends RuntimeException {
+        public ProgressRefreshException(Long docId) {
+            super("OCR 进度重派生失败（已回滚，可重试）：docId=" + docId);
+        }
+    }
+
+    /**
+     * A4 深审 P2：入队事务因 DB 故障失败，或唤醒异步任务失败。
+     *
+     * <p>以前这里 `return false` ⇒ {@code retry} 一律抛「状态不允许」409，把服务内部错误说成
+     * 用户操作问题。现在按内部错误抛出，由调用方映射 5xx（{@code action} 标明是否已回滚）。</p>
+     */
+    public static class EnqueueTransactionException extends RuntimeException {
+        public EnqueueTransactionException(Long docId, String action, Throwable cause) {
+            super("OCR " + action + "失败，可重试：docId=" + docId, cause);
+        }
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -130,43 +158,80 @@ public class OcrTaskService {
     /**
      * 提交 OCR 任务（上传/手动重试共用）。
      *
+     * <p><b>A4 事务边界</b>：{@code markPending*(force) + 删页 + 重派生 done} 跨 {@code document}
+     * 与 {@code document_ocr_page} 两张表，必须在一个事务里，否则外部会看到「PENDING 且 done=旧页数」
+     * 或「页表已 0 行」的撕裂态。{@code submit} 只能在事务返回（已提交）之后——异步线程一被唤醒
+     * 就读 {@code document}，读不到未提交的新态会把任务丢弃。</p>
+     *
      * @return false=状态守卫拒绝（重复提交/状态已变）
-     * @throws TaskRejectedException 队列满（调用方必须回滚 document 行 + 对象）
+     * @throws IllegalStateException    在有外层事务时调用（submit 必须在提交后，禁止)
+     * @throws ProgressRefreshException 事务内进度重派生失败（已回滚，调用方按 5xx 处理）
+     * @throws TaskRejectedException    队列满（调用方必须回滚 document 行 + 对象）
      */
     public boolean enqueue(Long docId, boolean force) {
-        // 先读旧状态：
-        // ① force 全成功文档必须清页缓存才会真重跑；
-        // ② 引擎指纹变化（如 fake→vision）也必须清页，保证 fake 产出永远不会被真实视觉复用。
-        KbDocument before = documentMapper.selectById(docId);
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            // 硬保证：外层事务里调用会让 submit 跑在提交之前（异步线程读到旧状态 → 任务被丢弃）
+            throw new IllegalStateException(
+                    "enqueue 不可在事务内调用：OCR submit 必须在事务提交之后");
+        }
         String expectedEngine = OcrEngineVersion.forMode(props.getMode());
-        boolean engineChanged = before != null && before.getOcrEngine() != null
-                && !expectedEngine.equals(before.getOcrEngine());
-        boolean queued = force
-                ? stateWriter.markPendingForce(docId, expectedEngine)
-                : stateWriter.markPending(docId, expectedEngine);
+        boolean[] flags = new boolean[2];  // [0]=engineChanged, [1]=fullSuccess
+        int[] removedPages = new int[1];
+        boolean queued;
+        try {
+            queued = Boolean.TRUE.equals(txTemplate.execute(status -> {
+                // 读旧状态与写新状态在同一事务快照内：
+                // ① force 全成功文档必须清页缓存才会真重跑；
+                // ② 引擎指纹变化（如 fake→vision）也必须清页，保证 fake 产出不会被真实视觉复用。
+                KbDocument before = documentMapper.selectById(docId);
+                flags[0] = before != null && before.getOcrEngine() != null
+                        && !expectedEngine.equals(before.getOcrEngine());
+                boolean marked = force
+                        ? stateWriter.markPendingForce(docId, expectedEngine)
+                        : stateWriter.markPending(docId, expectedEngine);
+                if (!marked) {
+                    return false;
+                }
+                flags[1] = before != null && "SUCCESS".equals(before.getStatus())
+                        && "SUCCESS".equals(before.getOcrStatus());
+                if (flags[1] || flags[0]) {
+                    removedPages[0] = pageMapper.deleteByDoc(docId);
+                    // P3：markPending(Force) 已按旧页数派生过 done；删页后必须立即重派生回真实行数，
+                    // 否则 PENDING 窗口内会出现 done=旧页数 / 页表 0 行。不许把删除挪到派生之前。
+                    if (!stateWriter.refreshDoneFromPages(docId)) {
+                        // 回滚，让外部看不到半截态；异常类型与「状态守卫拒绝(409)」严格区分（§6 第 4 条）
+                        status.setRollbackOnly();
+                        throw new ProgressRefreshException(docId);
+                    }
+                }
+                return true;
+            }));
+        } catch (ProgressRefreshException e) {
+            log.error("OCR 入队失败：清页后进度重派生失败（已回滚）docId={}", docId, e);
+            throw e;
+        } catch (RuntimeException e) {
+            log.error("OCR 入队事务失败（已回滚）docId={} force={}", docId, force, e);
+            throw new EnqueueTransactionException(docId, "入队事务（已回滚）", e);
+        }
         if (!queued) {
             return false;
         }
-        boolean fullSuccess = before != null && "SUCCESS".equals(before.getStatus())
-                && "SUCCESS".equals(before.getOcrStatus());
-        if (fullSuccess || engineChanged) {
-            int removed = pageMapper.deleteByDoc(docId);
-            // P3：markPending(Force) 已按旧页数派生过 done；删页后必须立即重派生回真实行数（0），
-            // 否则 PENDING 窗口内会出现 done=旧页数 / 页表 0 行。不许把删除挪到派生之前。
-            if (!stateWriter.refreshDoneFromPages(docId)) {
-                log.warn("OCR 清页后进度重派生失败（状态已变？）docId={}", docId);
-            }
-            log.info("OCR 页缓存清理 {} 页 docId={} reason={}", removed, docId,
-                    engineChanged ? "engine-changed(" + before.getOcrEngine() + "→" + expectedEngine + ")"
-                            : "force-full-success");
+        if (removedPages[0] > 0) {
+            log.info("OCR 页缓存清理 {} 页 docId={} reason={}", removedPages[0], docId,
+                    flags[0] ? "engine-changed→" + expectedEngine : "force-full-success");
         }
+        // 到这里事务已提交，才允许唤醒异步任务
         plans.put(docId, force);
         try {
             submit(docId);
         } catch (TaskRejectedException e) {
-            // 队列满：调用方会回滚行/对象；这里清内存计划，避免残留
+            // 队列满：调用方会回滚行/对象；这里清内存计划，避免残留（保持 429 语义）
             plans.remove(docId);
             throw e;
+        } catch (RuntimeException e) {
+            // 深审建议 2：executor 未初始化等非 TaskRejected 运行时异常也不许留下脏计划
+            plans.remove(docId);
+            throw new EnqueueTransactionException(docId, "任务提交（入队已提交）", e);
         }
         return true;
     }

@@ -29,17 +29,36 @@ class OcrPageClassifierTest {
         return new OcrProperties().getDecision();
     }
 
-    private static List<OcrPageClassifier.PageText> pages(String... texts) {
-        List<OcrPageClassifier.PageText> out = new ArrayList<>(texts.length);
+    private static List<OcrPageClassifier.PageSummary> pages(String... texts) {
+        List<OcrPageClassifier.PageSummary> out = new ArrayList<>(texts.length);
         for (int i = 0; i < texts.length; i++) {
-            out.add(new OcrPageClassifier.PageText(i + 1, texts[i], false));
+            out.add(OcrPageClassifier.summarize(i + 1, texts[i], false));
         }
         return out;
     }
 
     private static Map<Integer, OcrPageClassifier.PageQuality> classify(
-            List<OcrPageClassifier.PageText> pages) {
+            List<OcrPageClassifier.PageSummary> pages) {
         return OcrPageClassifier.classify(pages, cfg());
+    }
+
+    @Test
+    void summaryKeepsCountersAndAtMostSixZoneKeys() {
+        // S1 §6.3：zoneKeys 是 List（保留重复行），且只有首/尾各 3 个非空行
+        OcrPageClassifier.PageSummary summary = OcrPageClassifier.summarize(3,
+                "页眉行\n正文甲乙丙丁戊己庚辛壬癸\n正文子丑寅卯辰巳午未申酉\n"
+                        + "正文戌亥角亢氐房心尾箕\n正文斗牛女虚危室壁\n页脚行", false);
+
+        assertThat(summary.pageNo()).isEqualTo(3);
+        assertThat(summary.extractionFailed()).isFalse();
+        assertThat(summary.zoneKeys()).hasSize(6);
+        assertThat(summary.zoneKeys()).containsExactly("页眉行", "正文甲乙丙丁戊己庚辛壬癸",
+                "正文子丑寅卯辰巳午未申酉", "正文戌亥角亢氐房心尾箕", "正文斗牛女虚危室壁", "页脚行");
+        assertThat(summary.nonEmptyLines()).isEqualTo(6);
+        assertThat(summary.nonBlankChars()).isEqualTo(summary.zoneKeys().stream()
+                .mapToInt(String::length).sum());
+        assertThat(summary.alnumChars()).isEqualTo(summary.nonBlankChars());
+        assertThat(summary.garbledChars()).isZero();
     }
 
     @Test
@@ -74,7 +93,7 @@ class OcrPageClassifierTest {
         // 剥离结果只进日志（strippedLines=1 证明页眉确实被识别出来，但不参与判定）。
         String header = "本文件为内部资料请勿外传严禁复制转载全文违者必究";
         String rest = "一二三四五六七八九十甲乙丙";
-        List<OcrPageClassifier.PageText> pages = pages(
+        List<OcrPageClassifier.PageSummary> pages = pages(
                 header + "\n" + "甲" + rest + "内容完整且足够长的描述性正文段落",
                 header + "\n" + "乙" + rest + "内容完整且足够长的描述性正文段落",
                 header + "\n" + "丙" + rest + "内容完整且足够长的描述性正文段落",
@@ -95,7 +114,7 @@ class OcrPageClassifierTest {
         // 深审 §1 P1 构造：每页 60 字重复页眉 + 30 字各自不同的正文 = 90 字。
         // 旧判定（整页 90）CLEAR；若用剥离后的 30 字判就会 3/3 翻 OCR —— 白花钱且可能改写数字。
         String header = "本文件为内部资料严禁外传".repeat(5);
-        List<OcrPageClassifier.PageText> pages = pages(
+        List<OcrPageClassifier.PageSummary> pages = pages(
                 header + "\n" + "甲" + BODY_TAIL,
                 header + "\n" + "乙" + BODY_TAIL,
                 header + "\n" + "丙" + BODY_TAIL);
@@ -115,7 +134,7 @@ class OcrPageClassifierTest {
         // 7 个非空行：第 0 行页眉跨页重复（剥），第 3 行跨页重复正文标签在页眉页脚区之外（留）。
         // strippedLines 必须只有 1；若误删正文中间行会变 2。
         String label = "重复出现的正文标签行".repeat(5);
-        List<OcrPageClassifier.PageText> pages = pages(
+        List<OcrPageClassifier.PageSummary> pages = pages(
                 "内部资料页眉\n甲一二三四五\n甲六七八九十\n" + label + "\n甲甲乙乙丙\n甲丙丁戊己\n甲庚辛壬癸",
                 "内部资料页眉\n乙一二三四五\n乙六七八九十\n" + label + "\n乙甲乙乙丙\n乙丙丁戊己\n乙庚辛壬癸",
                 "内部资料页眉\n丙一二三四五\n丙六七八九十\n" + label + "\n丙甲乙乙丙\n丙丙丁戊己\n丙庚辛壬癸",
@@ -175,7 +194,9 @@ class OcrPageClassifierTest {
         // 深审 P2-2：图标字体（Wingdings 项目符号/复选框）会给正文掺几个 PUA，默认阈值放到 10%
         String iconHeavy = "B".repeat(94) + "\uE000".repeat(6);
 
-        assertThat(OcrPageClassifier.garbledRatio(iconHeavy)).isBetween(0.055, 0.065);
+        OcrPageClassifier.PageSummary summary = OcrPageClassifier.summarize(1, iconHeavy, false);
+        assertThat((double) summary.garbledChars() / summary.nonWhitespaceChars())
+                .isBetween(0.055, 0.065);
         assertThat(classify(pages(iconHeavy)).get(1)).isEqualTo(CLEAR_TEXT);
     }
 
@@ -205,9 +226,9 @@ class OcrPageClassifierTest {
 
     @Test
     void singlePageExtractionFailureDoesNotAffectOtherPages() {
-        List<OcrPageClassifier.PageText> pages = List.of(
-                new OcrPageClassifier.PageText(1, "", true),
-                new OcrPageClassifier.PageText(2, "乙页正文" + FILLER.repeat(4), false));
+        List<OcrPageClassifier.PageSummary> pages = List.of(
+                OcrPageClassifier.summarize(1, "", true),
+                OcrPageClassifier.summarize(2, "乙页正文" + FILLER.repeat(4), false));
 
         Map<Integer, OcrPageClassifier.PageQuality> q = classify(pages);
 

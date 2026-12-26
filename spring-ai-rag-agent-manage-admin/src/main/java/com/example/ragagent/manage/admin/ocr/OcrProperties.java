@@ -239,6 +239,15 @@ public class OcrProperties {
          */
         private double garbledRatioMax = 0.10;
 
+        /**
+         * 全档累计文字层字符上限（UTF-16 code unit）。常规 500 页书 ~1–2M，默认 20M 约 10× 余量。
+         * {@code ≤0 = 不限制}（运维逃生）。超限 → 不 OCR，交既有解析链路。
+         */
+        private long maxTotalChars = 20_000_000L;
+
+        /** 全档累计保留的页眉页脚 key 字符上限（约 2B/字符）；{@code ≤0 = 不限制}。 */
+        private long maxZoneKeyChars = 4_000_000L;
+
         public double getWholeDocumentRatio() { return wholeDocumentRatio; }
         public void setWholeDocumentRatio(double wholeDocumentRatio) {
             this.wholeDocumentRatio = wholeDocumentRatio;
@@ -258,6 +267,12 @@ public class OcrProperties {
         public double getGarbledRatioMax() { return garbledRatioMax; }
         public void setGarbledRatioMax(double garbledRatioMax) {
             this.garbledRatioMax = garbledRatioMax;
+        }
+        public long getMaxTotalChars() { return maxTotalChars; }
+        public void setMaxTotalChars(long maxTotalChars) { this.maxTotalChars = maxTotalChars; }
+        public long getMaxZoneKeyChars() { return maxZoneKeyChars; }
+        public void setMaxZoneKeyChars(long maxZoneKeyChars) {
+            this.maxZoneKeyChars = maxZoneKeyChars;
         }
     }
 }

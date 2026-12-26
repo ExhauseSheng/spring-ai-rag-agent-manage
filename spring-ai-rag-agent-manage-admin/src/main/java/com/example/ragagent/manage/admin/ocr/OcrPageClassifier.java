@@ -1,20 +1,21 @@
 package com.example.ragagent.manage.admin.ocr;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 
 /**
- * 页级文字层抽取 + 分类（A1 §2.1）：决定哪些页可以「直取文字层」、哪些页必须送云 OCR。
+ * 页级文字层抽取 + 分类：决定哪些页可以「直取文字层」、哪些页必须送云 OCR。
  *
  * <p><b>三档</b>（每页一档，纯函数）：
  * <ul>
@@ -36,6 +37,11 @@ import org.apache.pdfbox.text.PDFTextStripper;
  * 结果只落 {@link PageStat#strippedLines()} 日志字段，<b>绝不改变 quality</b>。
  * 整页都是样板行时记 0（这页只有页眉，交给 min-content 与「可疑短页」日志暴露）。</p>
  *
+ * <p><b>流式（S1）</b>：{@link #extractPdf(byte[], OcrProperties.Decision)} 抽一页就总结一页、
+ * 只留 {@link PageSummary}（计数器 + ≤6 个样板行 key），正文随即丢弃 ⇒ 保留内存只与页数有关。
+ * 全档累计预算（{@code max-total-chars} / {@code max-zone-key-chars}，≤0 = 不限制）超限抛
+ * {@link BudgetExceededException}，由调用方回退文字层解析（不 OCR、不 400）。</p>
+ *
  * <p>本类不调模型、不写库、不落账；阈值全部来自 {@code app.ocr.decision.*}。</p>
  */
 public final class OcrPageClassifier {
@@ -47,10 +53,29 @@ public final class OcrPageClassifier {
         NOISY_TEXT
     }
 
-    /** 单页文字层。{@code extractionFailed}=该页抽取抛异常（只影响这一页）。 */
-    public record PageText(int pageNo, String text, boolean extractionFailed) {
-        public PageText {
-            text = text == null ? "" : text;
+    /**
+     * 单页摘要（**不含正文**，S1 内存护栏）。
+     *
+     * <p>三个计数口径<b>故意不统一</b>，统一就会让判定漂移（§6 第 2 条）：
+     * <ul>
+     *   <li>{@code nonBlankChars}：UTF-16 <b>code unit</b> 计，等价于旧的
+     *       {@code replaceAll("\\s","").length()}（ASCII {@code \s}）。判定下限「非空白字符 ≥ 50」
+     *       沿用的是这个口径；改成 codePoint 会让补充平面汉字页的阈值语义变宽。</li>
+     *   <li>{@code garbledChars / nonWhitespaceChars}：<b>char 循环</b> +
+     *       {@code Character.isWhitespace(char)}。旧实现就是按 char 数，改 codePoint 会改变
+     *       乱码占比（代理对被拆成两个 code unit 参与分母）。</li>
+     *   <li>{@code alnumChars}：<b>codePoint</b>。汉字与补充平面汉字都算字母，按 char 数会把
+     *       代理对漏计（𠀀 这类页会被误判 NO_TEXT）。</li>
+     * </ul></p>
+     *
+     * @param zoneKeys 首 3 + 尾 3 个非空行的归一化 key（≤6；<b>List 保留重复</b>：同页两条
+     *                 相同文本行都在 zone 内时必须算 2 行）
+     */
+    public record PageSummary(int pageNo, boolean extractionFailed, int nonBlankChars,
+                              int alnumChars, int garbledChars, int nonWhitespaceChars,
+                              int nonEmptyLines, List<String> zoneKeys) {
+        public PageSummary {
+            zoneKeys = zoneKeys == null ? List.of() : List.copyOf(zoneKeys);
         }
     }
 
@@ -65,76 +90,185 @@ public final class OcrPageClassifier {
     static final int SUSPICIOUS_SHORT_CHARS = 150;
     static final int SUSPICIOUS_SHORT_LINES = 3;
 
+    /** 全档文字层预算超限（S1 护栏）：{@code chars}=触发时累计值，{@code limit}=配置值。 */
+    public static class BudgetExceededException extends RuntimeException {
+
+        private final String kind;
+        private final long chars;
+        private final long limit;
+
+        public BudgetExceededException(String kind, long chars, long limit) {
+            super("PDF 文字层预算超限：" + kind + "=" + chars + "/" + limit);
+            this.kind = kind;
+            this.chars = chars;
+            this.limit = limit;
+        }
+
+        public String kind() {
+            return kind;
+        }
+
+        public long chars() {
+            return chars;
+        }
+
+        public long limit() {
+            return limit;
+        }
+    }
+
     /**
-     * 逐页抽取 PDF 文字层。整档 {@code Loader.loadPDF} 失败向上抛（调用方落
-     * {@code pdf-parse-error}，不送云 OCR）；单页抽取异常只标记该页。
+     * 逐页抽取 PDF 文字层并流式总结：抽一页 → 统计 → 只留摘要 → 丢弃正文。
+     *
+     * <p>整档 {@code Loader.loadPDF} 失败向上抛（调用方落 {@code pdf-parse-error}，不送云 OCR）；
+     * 单页抽取异常只标记该页。预算超限抛 {@link BudgetExceededException}。</p>
      */
-    static List<PageText> extractPdf(byte[] bytes) throws Exception {
+    static List<PageSummary> extractPdf(byte[] bytes, OcrProperties.Decision cfg) throws Exception {
+        long maxTotalChars = cfg.getMaxTotalChars();
+        long maxZoneKeyChars = cfg.getMaxZoneKeyChars();
         try (PDDocument pdf = Loader.loadPDF(bytes)) {
             int total = pdf.getNumberOfPages();
-            List<PageText> out = new ArrayList<>(total);
+            List<PageSummary> out = new ArrayList<>(total);
+            long totalChars = 0;
+            long zoneKeyChars = 0;
             for (int p = 1; p <= total; p++) {
+                String text;
                 try {
                     PDFTextStripper stripper = new PDFTextStripper();
                     stripper.setStartPage(p);
                     stripper.setEndPage(p);
-                    out.add(new PageText(p, stripper.getText(pdf), false));
+                    text = stripper.getText(pdf);
                 } catch (Exception e) {
                     // 单页抽不出 ≠ 整档读不了：这一页本来就没文字可用 → 交给 OCR
-                    out.add(new PageText(p, "", true));
+                    out.add(summarize(p, "", true));
+                    continue;
+                }
+                PageSummary summary = summarize(p, text, false);
+                out.add(summary);
+                // 到这里 text 已无引用（只被 summarize 用过）→ 可回收，正文不进 summaries
+                totalChars += text.length();
+                for (String key : summary.zoneKeys()) {
+                    zoneKeyChars += key.length();
+                }
+                if (maxTotalChars > 0 && totalChars > maxTotalChars) {
+                    throw new BudgetExceededException("totalChars", totalChars, maxTotalChars);
+                }
+                if (maxZoneKeyChars > 0 && zoneKeyChars > maxZoneKeyChars) {
+                    throw new BudgetExceededException("zoneKeyChars", zoneKeyChars, maxZoneKeyChars);
                 }
             }
             return out;
         }
     }
 
+    /**
+     * 单页总结：三个计数口径按 {@link PageSummary} 的约定分别统计（<b>不要合并</b>成一个循环，
+     * 也不要把口径统一 —— 那会让判定漂移）。
+     *
+     * @param extractionFailed true=该页抽取抛异常，只影响这一页
+     */
+    static PageSummary summarize(int pageNo, String text, boolean extractionFailed) {
+        if (extractionFailed) {
+            return new PageSummary(pageNo, true, 0, 0, 0, 0, 0, List.of());
+        }
+        String body = text == null ? "" : text;
+        int nonBlank = 0;
+        for (int i = 0; i < body.length(); i++) {
+            if (!isAsciiWhitespace(body.charAt(i))) {
+                nonBlank++;
+            }
+        }
+        int nonWhitespace = 0;
+        int garbled = 0;
+        for (int i = 0; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (Character.isWhitespace(c)) {
+                continue;
+            }
+            nonWhitespace++;
+            if (isGarbled(c)) {
+                garbled++;
+            }
+        }
+        int nonEmptyLines = 0;
+        List<KeyedLine> first = new ArrayList<>(HEADER_FOOTER_LINES);
+        Deque<KeyedLine> last = new ArrayDeque<>(HEADER_FOOTER_LINES);
+        for (String line : body.split("\\R", -1)) {
+            if (line.isBlank()) {
+                continue;
+            }
+            String key = normalizeLine(line);
+            if (nonEmptyLines < HEADER_FOOTER_LINES) {
+                first.add(new KeyedLine(nonEmptyLines, key));
+            }
+            if (!key.isEmpty()) {
+                last.addLast(new KeyedLine(nonEmptyLines, key));
+                if (last.size() > HEADER_FOOTER_LINES) {
+                    last.removeFirst();
+                }
+            }
+            nonEmptyLines++;
+        }
+        List<String> zoneKeys = new ArrayList<>(HEADER_FOOTER_LINES * 2);
+        for (KeyedLine keyed : first) {
+            if (!keyed.key().isEmpty()) {
+                zoneKeys.add(keyed.key());
+            }
+        }
+        for (KeyedLine keyed : last) {
+            if (keyed.index() >= HEADER_FOOTER_LINES && !keyed.key().isEmpty()) {
+                zoneKeys.add(keyed.key());
+            }
+        }
+        return new PageSummary(pageNo, false, nonBlank, alnumChars(body), garbled,
+                nonWhitespace, nonEmptyLines, zoneKeys);
+    }
+
+    /** 页眉页脚区里的一行：{@code index}=非空行序号（用于首/尾区拼接）。 */
+    private record KeyedLine(int index, String key) {
+    }
+
     /** 页号 → 质量（按页序，未分类页不出现）。 */
-    static Map<Integer, PageQuality> classify(List<PageText> pages, OcrProperties.Decision cfg) {
+    static Map<Integer, PageQuality> classify(List<PageSummary> pages, OcrProperties.Decision cfg) {
         Map<Integer, PageQuality> out = new LinkedHashMap<>();
         analyze(pages, cfg).forEach((pageNo, stat) -> out.put(pageNo, stat.quality()));
         return out;
     }
 
     /** 页号 → 判定明细（日志用；单一来源给 classify 复用，避免判定两遍口径漂移）。 */
-    static Map<Integer, PageStat> analyze(List<PageText> pages, OcrProperties.Decision cfg) {
+    static Map<Integer, PageStat> analyze(List<PageSummary> pages, OcrProperties.Decision cfg) {
         Map<Integer, PageStat> out = new LinkedHashMap<>();
         if (pages == null || pages.isEmpty()) {
             return out;
         }
-        Map<Integer, List<String>> linesByPage = new LinkedHashMap<>();
-        for (PageText page : pages) {
-            linesByPage.put(page.pageNo(),
-                    page.extractionFailed() ? List.of() : splitLines(page.text()));
-        }
-        Set<String> boilerplate = boilerplateKeys(linesByPage, cfg);
+        Set<String> boilerplate = boilerplateKeys(pages, cfg);
         int minContent = Math.max(1, cfg.getMinContentChars());
         int minAlnum = Math.max(1, cfg.getMinAlnumChars());
-        for (PageText page : pages) {
+        for (PageSummary page : pages) {
             if (page.extractionFailed()) {
                 out.put(page.pageNo(),
                         new PageStat(page.pageNo(), PageQuality.NO_TEXT, 0, 0, 0.0, 0, 0));
                 continue;
             }
-            List<String> lines = linesByPage.get(page.pageNo());
-            // 判定一律用**原始页文本**（§13 第 2 条「非空白字符 ≥ 50 与今天完全一致」）：
-            // 剥离只进日志。若用剥离后的正文判，重复页眉 + 短正文页会从 CLEAR 翻成 OCR，
-            // 方向是白花钱、还可能把精确的数字文字层换成模型转录（深审 §1 P1）。
-            String raw = page.text();
-            int nonBlank = contentChars(raw);
-            int alnum = alnumChars(raw);
-            double garbled = garbledRatio(raw);
+            // 判定一律用**原始页文本**的计数（§13 第 2 条）：样板行识别只落 strippedLines。
+            // 若拿剥离后的正文判，重复页眉 + 短正文页会从 CLEAR 翻成 OCR —— 白花钱、还可能把
+            // 精确的数字文字层换成模型转录（深审 §1 P1）。
+            double garbledRatio = page.nonWhitespaceChars() == 0
+                    ? 0.0
+                    : (double) page.garbledChars() / page.nonWhitespaceChars();
             PageQuality quality;
-            if (nonBlank == 0 || alnum < minAlnum) {
+            if (page.nonBlankChars() == 0 || page.alnumChars() < minAlnum) {
                 quality = PageQuality.NO_TEXT;
-            } else if (nonBlank < minContent) {
+            } else if (page.nonBlankChars() < minContent) {
                 quality = PageQuality.NO_TEXT;
-            } else if (garbled > cfg.getGarbledRatioMax()) {
+            } else if (garbledRatio > cfg.getGarbledRatioMax()) {
                 quality = PageQuality.NOISY_TEXT;
             } else {
                 quality = PageQuality.CLEAR_TEXT;
             }
-            out.put(page.pageNo(), new PageStat(page.pageNo(), quality, nonBlank, alnum, garbled,
-                    countNonEmpty(lines), strippableLines(lines, boilerplate)));
+            out.put(page.pageNo(), new PageStat(page.pageNo(), quality, page.nonBlankChars(),
+                    page.alnumChars(), garbledRatio, page.nonEmptyLines(),
+                    strippableLines(page, boilerplate)));
         }
         return out;
     }
@@ -163,11 +297,6 @@ public final class OcrPageClassifier {
         return line.replaceAll("\\d+", "#").replaceAll("\\s+", " ").strip();
     }
 
-    /** 非空白字符数（与旧判定完全一致：{@code replaceAll("\\s","").length()}）。 */
-    static int contentChars(String text) {
-        return text == null ? 0 : text.replaceAll("\\s", "").length();
-    }
-
     /** 字母 + 数字字符数（CJK 汉字算字母；按 codePoint 计，含补充平面 𠀀 等代理对字符）。 */
     static int alnumChars(String text) {
         if (text == null) {
@@ -184,67 +313,29 @@ public final class OcrPageClassifier {
         return n;
     }
 
-    /** 不可信字符占比：U+FFFD + PUA（U+E000–U+F8FF）+ 非 {@code \n\t\r} 的控制字符。 */
-    static double garbledRatio(String text) {
-        if (text == null || text.isEmpty()) {
-            return 0.0;
-        }
-        int total = 0;
-        int bad = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (Character.isWhitespace(c)) {
-                continue;
-            }
-            total++;
-            if (c == '\uFFFD' || (c >= '\uE000' && c <= '\uF8FF') || isIllegalControl(c)) {
-                bad++;
-            }
-        }
-        return total == 0 ? 0.0 : (double) bad / total;
+    /** 不可信字符（char 口径）：U+FFFD + PUA（U+E000–U+F8FF）+ 非 {@code \n\t\r} 的控制字符。 */
+    static boolean isGarbled(char c) {
+        return c == '\uFFFD' || (c >= '\uE000' && c <= '\uF8FF') || isIllegalControl(c);
     }
 
     private static boolean isIllegalControl(char c) {
         return (c < 0x20 || (c >= 0x7F && c <= 0x9F)) && c != '\n' && c != '\t' && c != '\r';
     }
 
-    private static List<String> splitLines(String text) {
-        return List.of(text.split("\\R", -1));
+    /** Java 正则 {@code \s} 的 ASCII 集合：{@code [ \t\n\x0B\f\r]}（旧 contentChars 口径）。 */
+    private static boolean isAsciiWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r';
     }
 
-    /** 页眉页脚区：前 N 个非空行 + 后 N 个非空行（行下标，升序）。 */
-    private static Set<Integer> headerFooterIndices(List<String> lines) {
-        List<Integer> nonEmpty = new ArrayList<>();
-        for (int i = 0; i < lines.size(); i++) {
-            if (!lines.get(i).isBlank()) {
-                nonEmpty.add(i);
-            }
-        }
-        Set<Integer> out = new TreeSet<>();
-        for (int i = 0; i < Math.min(HEADER_FOOTER_LINES, nonEmpty.size()); i++) {
-            out.add(nonEmpty.get(i));
-        }
-        for (int i = Math.max(0, nonEmpty.size() - HEADER_FOOTER_LINES); i < nonEmpty.size(); i++) {
-            out.add(nonEmpty.get(i));
-        }
-        return out;
-    }
-
-    /** 出现在足够多页的页眉/页脚区里的归一化行 → 样板行。 */
-    private static Set<String> boilerplateKeys(Map<Integer, List<String>> linesByPage,
-                                               OcrProperties.Decision cfg) {
+    /** 出现在足够多页的页眉/页脚区里的归一化行 → 样板行（聚合时按 key→页号集合去重）。 */
+    private static Set<String> boilerplateKeys(List<PageSummary> pages, OcrProperties.Decision cfg) {
         Map<String, Set<Integer>> pagesWithKey = new HashMap<>();
-        for (Map.Entry<Integer, List<String>> entry : linesByPage.entrySet()) {
-            List<String> lines = entry.getValue();
-            for (int index : headerFooterIndices(lines)) {
-                String key = normalizeLine(lines.get(index));
-                if (key.isEmpty()) {
-                    continue;
-                }
-                pagesWithKey.computeIfAbsent(key, k -> new HashSet<>()).add(entry.getKey());
+        for (PageSummary page : pages) {
+            for (String key : page.zoneKeys()) {
+                pagesWithKey.computeIfAbsent(key, k -> new HashSet<>()).add(page.pageNo());
             }
         }
-        int total = linesByPage.size();
+        int total = pages.size();
         int threshold = Math.max(Math.max(1, cfg.getBoilerplateMinPages()),
                 (int) Math.ceil(total * cfg.getBoilerplateMinPageRatio()));
         Set<String> out = new HashSet<>();
@@ -262,33 +353,17 @@ public final class OcrPageClassifier {
      * <p>整页都是样板行时返回 0：这页只有页眉，交给 min-content/短页日志去暴露，
      * 报成「整页被剥」没有可对比的正文行，反而会误导运维。</p>
      */
-    static int strippableLines(List<String> lines, Set<String> boilerplate) {
-        if (boilerplate.isEmpty() || lines.isEmpty()) {
+    static int strippableLines(PageSummary page, Set<String> boilerplate) {
+        if (boilerplate.isEmpty() || page.zoneKeys().isEmpty()) {
             return 0;
         }
-        Set<Integer> zone = headerFooterIndices(lines);
         int removed = 0;
-        int keptNonEmpty = 0;
-        for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
-            String key = normalizeLine(line);
-            if (zone.contains(i) && !key.isEmpty() && boilerplate.contains(key)) {
+        for (String key : page.zoneKeys()) {
+            if (boilerplate.contains(key)) {
                 removed++;
-            } else if (!line.isBlank()) {
-                keptNonEmpty++;
             }
         }
-        return keptNonEmpty == 0 ? 0 : removed;
-    }
-
-    private static int countNonEmpty(List<String> lines) {
-        int n = 0;
-        for (String line : lines) {
-            if (!line.isBlank()) {
-                n++;
-            }
-        }
-        return n;
+        return page.nonEmptyLines() - removed == 0 ? 0 : removed;
     }
 
     private OcrPageClassifier() {

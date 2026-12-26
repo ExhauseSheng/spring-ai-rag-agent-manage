@@ -11,6 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.ragagent.manage.admin.document.DocumentMapper;
 import com.example.ragagent.manage.admin.document.parse.ParseTaskService;
@@ -41,6 +42,9 @@ class OcrForceReenqueueProgressTest {
     private OcrStateWriter stateWriter;
     @Autowired
     private JdbcTemplate jdbc;
+    /** A4：enqueue 已事务化，这里直接复用 Boot 自动配置的 TransactionTemplate。 */
+    @Autowired
+    private TransactionTemplate txTemplate;
 
     private OcrTaskService service;
 
@@ -61,7 +65,7 @@ class OcrForceReenqueueProgressTest {
                 mock(OcrDecisionService.class), mock(OcrPageRenderer.class),
                 mock(OcrEngine.class), mock(OcrMarkdownMerger.class),
                 mock(ParseTaskService.class),
-                new OcrProperties(), executor);
+                new OcrProperties(), executor, txTemplate);
     }
 
     private void insertDocument(long id, String status, String ocrStatus, int done) {

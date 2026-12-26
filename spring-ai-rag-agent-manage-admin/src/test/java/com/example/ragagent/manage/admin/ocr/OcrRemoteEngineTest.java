@@ -7,10 +7,13 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import com.sun.net.httpserver.HttpServer;
 
@@ -121,11 +124,19 @@ class OcrRemoteEngineTest {
                         e -> assertThat(e.isRetryable()).isTrue());
     }
 
+    /**
+     * A3：原「服务端睡 500ms」改为「服务端被 latch hold 住」——证明的是同一件事（客户端先超时），
+     * 但耗时可压缩到 ~120ms，且用 {@code gate.getCount()==1} 反证「服务端确实还没应答」。
+     */
     @Test
+    @Timeout(15)
     void timeoutBecomesEngineException() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch gate = new CountDownLatch(1);
         String endpoint = start(exchange -> {
+            entered.countDown();
             try {
-                Thread.sleep(500L);
+                gate.await(5, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -137,10 +148,32 @@ class OcrRemoteEngineTest {
         });
         OcrProperties props = new OcrProperties();
         props.setEndpoint(endpoint);
-        props.setPageTimeoutMs(120);
+        // 深审硬化：120ms 在冷 JVM/重载下可能在请求到达服务端前就超时 → handler 从未 countDown 而假红。
+        // 500ms 仍是服务端 5s hold 的 1/10，证明强度不变。
+        props.setPageTimeoutMs(500);
+        OcrRemoteEngine engine = new OcrRemoteEngine(props, new ObjectMapper());
 
-        assertThatThrownBy(() -> new OcrRemoteEngine(props, new ObjectMapper()).recognize(request()))
-                .isInstanceOf(OcrEngineException.class)
-                .hasMessageContaining("OCR remote 请求失败");
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread call = new Thread(() -> {
+            try {
+                engine.recognize(request());
+            } catch (Throwable t) {
+                failure.set(t);
+            }
+        });
+        long begin = System.nanoTime();
+        call.start();
+        try {
+            assertThat(entered.await(3, TimeUnit.SECONDS)).as("服务端已进入并被 hold").isTrue();
+            call.join(3000L);
+            assertThat(call.isAlive()).as("客户端应在 500ms 后超时返回，不等服务端应答").isFalse();
+            assertThat((System.nanoTime() - begin) / 1_000_000L)
+                    .as("耗时应在客户端超时量级，不是服务端 5s").isLessThan(3000L);
+            assertThat(failure.get()).isInstanceOf(OcrEngineException.class)
+                    .hasMessageContaining("OCR remote 请求失败");
+            assertThat(gate.getCount()).as("服务端还没应答 → 确实是客户端超时").isEqualTo(1L);
+        } finally {
+            gate.countDown();
+        }
     }
 }

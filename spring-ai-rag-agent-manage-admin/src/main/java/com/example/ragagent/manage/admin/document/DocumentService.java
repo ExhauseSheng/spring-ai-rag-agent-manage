@@ -232,10 +232,18 @@ public class DocumentService {
                     }
                     doc.setOcrStatus("PENDING");
                     doc.setOcrEngine(OcrEngineVersion.forMode(ocrProperties.getMode()));
+                } catch (OcrTaskService.ProgressRefreshException e) {
+                    // A4 §6 第 4 条：内部错误不能伪装成「状态不允许」；回滚这条文档再按 5xx 报
+                    rollbackUpload(doc, "OCR 进度重派生失败");
+                    throw new BizException(500, "识别进度更新失败，请稍后重试：" + filename);
                 } catch (org.springframework.core.task.TaskRejectedException e) {
                     // 队列满：删行 + 删对象，同批已完成文件不回收
                     rollbackUpload(doc, "OCR 队列已满");
                     throw new BizException(429, "识别队列已满，请稍后重试：" + filename);
+                } catch (OcrTaskService.EnqueueTransactionException e) {
+                    // A4 深审 P2：内部错误（事务已回滚 / 唤醒任务失败）按 5xx 报，不能说成「状态不允许」
+                    rollbackUpload(doc, "OCR 任务提交失败");
+                    throw new BizException(500, "识别任务提交失败，请稍后重试：" + filename);
                 }
             } else {
                 parseTaskService.submit(doc.getId());
@@ -339,6 +347,12 @@ public class DocumentService {
             ocrTaskService.retry(docId);
         } catch (org.springframework.core.task.TaskRejectedException e) {
             throw new BizException(429, "识别队列已满，请稍后重试");
+        } catch (OcrTaskService.ProgressRefreshException e) {
+            // A4 §6 第 4 条：区别于「状态不允许」409 —— 这是服务内部错误（已回滚、可重试）
+            throw new BizException(500, "识别进度更新失败，请稍后重试");
+        } catch (OcrTaskService.EnqueueTransactionException e) {
+            // A4 深审 P2：数据库/唤醒任务故障同样不许伪装成 409「状态不允许」
+            throw new BizException(500, "识别任务提交失败，请稍后重试");
         } catch (IllegalStateException e) {
             throw new BizException(409, e.getMessage());
         }

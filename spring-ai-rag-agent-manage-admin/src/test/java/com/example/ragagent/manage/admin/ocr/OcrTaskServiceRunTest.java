@@ -28,6 +28,9 @@ import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.ragagent.manage.admin.chunk.ParsedDocument;
 import com.example.ragagent.manage.admin.document.DocumentMapper;
@@ -126,7 +129,7 @@ class OcrTaskServiceRunTest {
         OcrTaskService service = new OcrTaskService(
                 documentMapper, pageMapper, storageService, stateWriter, decisionService,
                 renderer, engine, merger, parseTaskService, new OcrProperties(),
-                mock(ThreadPoolTaskExecutor.class));
+                mock(ThreadPoolTaskExecutor.class), passthroughTxTemplate());
 
         KbDocument doc = new KbDocument();
         doc.setId(DOC_ID);
@@ -152,6 +155,18 @@ class OcrTaskServiceRunTest {
         when(merger.assemble(eq(ext), any(byte[].class), eq(pages.size()), eq(pages), any()))
                 .thenReturn(new ParsedDocument("ocr text", List.of()));
         return new Fixture(service, engine, pageMapper, stateWriter, parseTaskService, renderer);
+    }
+
+    /** A4：本类只驱动 run()，事务边界用「立即执行回调」的直通模板，不涉及真实提交。 */
+    @SuppressWarnings("unchecked")
+    private static TransactionTemplate passthroughTxTemplate() {
+        TransactionTemplate txTemplate = mock(TransactionTemplate.class);
+        TransactionStatus status = mock(TransactionStatus.class);
+        when(txTemplate.execute(any(TransactionCallback.class))).thenAnswer(inv -> {
+            TransactionCallback<Object> callback = inv.getArgument(0);
+            return callback.doInTransaction(status);
+        });
+        return txTemplate;
     }
 
     private static void invokeRun(OcrTaskService service) throws Exception {
