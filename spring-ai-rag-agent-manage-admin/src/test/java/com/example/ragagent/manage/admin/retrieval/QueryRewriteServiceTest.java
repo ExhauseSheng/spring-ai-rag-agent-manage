@@ -152,4 +152,15 @@ class QueryRewriteServiceTest {
         assertThat(service.rewrite(QUESTION, false)).isEqualTo(QUESTION);
         verify(client, never()).rewrite(anyString());
     }
+
+    @Test
+    void rewriteFailureLogNeverCarriesQuestionTextOrLineBreaks() throws Exception {
+        // CWE-117/532：异常消息里带上原问题 + 换行，日志必须经 LogSafe 处理后不含原文、不含换行
+        String secret = "机密问题片段XYZ";
+        when(client.rewrite(anyString())).thenThrow(new IllegalStateException(
+                "llm failed for query=" + secret + "\nFAKE 2026-01-01 ERROR injected\r"));
+
+        com.example.ragagent.manage.admin.common.LogSafeTestSupport.assertNoLeak(
+                QueryRewriteService.class, secret, () -> service.rewrite(secret + " 怎么配置？"));
+    }
 }

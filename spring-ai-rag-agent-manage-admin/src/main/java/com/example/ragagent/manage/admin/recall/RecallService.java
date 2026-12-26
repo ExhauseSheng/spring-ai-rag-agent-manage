@@ -16,6 +16,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import com.example.ragagent.manage.admin.chunk.VectorSyncService;
+import com.example.ragagent.manage.admin.common.LogSafe;
 import com.example.ragagent.manage.admin.common.BizException;
 import com.example.ragagent.manage.admin.knowledge.KnowledgeBaseMapper;
 import com.example.ragagent.manage.admin.knowledge.QaConfigService;
@@ -157,7 +158,8 @@ public class RecallService {
             } catch (RuntimeException e) {
                 // 安全：子查询原文属客户内容，只记序号/长度/有界原因
                 log.warn("子查询检索异常，回退原 query kbId={} subIndex={} subLen={} reason={}",
-                        kbId, subIndex, subQuery.length(), bounded(e.getMessage()));
+                        kbId, subIndex, subQuery.length(),
+                        LogSafe.reason(e, subQuery, question));
                 subException = true;
                 break;
             }
@@ -191,14 +193,6 @@ public class RecallService {
                         + "decompFallback=null subRerank=false subRewrite=false hits={}",
                 kbId, subCount, merged.hits().size());
         return attachContext(withMergedTrace(kbId, question, merged, sessionId, startedAt));
-    }
-
-    /** 日志用：异常原因最多 200 字符，避免把超长消息（可能夹带查询文本）整段落盘。 */
-    static String bounded(String reason) {
-        if (reason == null) {
-            return "";
-        }
-        return reason.length() <= 200 ? reason : reason.substring(0, 200);
     }
 
     /** 子路模式实验臂：INHERIT → null（跟随库策略）；VECTOR/HYBRID → 覆盖。 */
@@ -373,7 +367,8 @@ public class RecallService {
                 candidates = hybridCandidates(kbId, effectiveQuery, candidateLimit, effectiveThreshold);
                 usedHybrid = true;
             } catch (Exception e) {
-                log.warn("hybrid 检索失败，降级纯向量 kbId={} reason={}", kbId, bounded(e.getMessage()));
+                log.warn("hybrid 检索失败，降级纯向量 kbId={} reason={}", kbId,
+                    LogSafe.reason(e, effectiveQuery, question));
             }
             if (routeApplied && (candidates == null || candidates.isEmpty())) {
                 // 表题不许因为「hybrid 没命中」就返回空：回退纯向量再取一次
@@ -589,7 +584,7 @@ public class RecallService {
             raw = vectorStore.similaritySearch(
                     VectorSyncService.searchRequest(query, candidateLimit, threshold, kbId));
         } catch (Exception e) {
-            log.error("召回检索失败 kbId={} reason={}", kbId, bounded(e.getMessage()));
+            log.error("召回检索失败 kbId={} reason={}", kbId, LogSafe.reason(e, query));
             throw new BizException(503, "召回服务不可用（向量模型未就绪），请稍后重试");
         }
         if (raw == null || raw.isEmpty()) {
@@ -707,7 +702,7 @@ public class RecallService {
                     (int) Math.max(0, System.currentTimeMillis() - traceStart - rerankMs),
                     rerankMs));
         } catch (Exception e) {
-            log.warn("qa_trace 记录失败（不影响召回）reason={}", bounded(e.getMessage()));
+            log.warn("qa_trace 记录失败（不影响召回）reason={}", LogSafe.reason(e, question, effectiveQuery));
             return null;
         }
     }

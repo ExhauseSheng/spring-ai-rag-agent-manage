@@ -133,7 +133,10 @@ class RecallServiceLogPrivacyTest {
             String query = request.getQuery() == null ? "" : request.getQuery();
             // 只让「不含结尾问号」的第一路子句抛（原 query 以「？」结尾 → 回退路径仍可命中）
             if (query.contains(SECRET) && !query.endsWith("？")) {
-                throw new IllegalStateException("milvus down: " + "x".repeat(500));
+                // 关键：异常消息里**真的带上**子查询原文 + 换行（模拟 "search failed for query=..."）
+                throw new IllegalStateException(
+                        "search failed for query=" + query + "\nFAKE 2026-01-01 ERROR injected\r"
+                                + "x".repeat(300));
             }
             return List.of(Document.builder().id("11").text("向量文本").score(0.8).build());
         });
@@ -141,6 +144,8 @@ class RecallServiceLogPrivacyTest {
         service.recall(KB_ID, TWO_HOP, null, null);
 
         assertThat(eventsContaining(SECRET)).as("日志不得包含子查询原文").isEmpty();
+
+        assertThat(warnLineBreaks()).as("日志不得含换行/回车").isEmpty();
 
         ILoggingEvent warn = appender.list.stream()
                 .filter(e -> e.getLevel() == Level.WARN
@@ -174,6 +179,18 @@ class RecallServiceLogPrivacyTest {
         assertThat(message).contains("numberCount=1");
         assertThat(message).doesNotContain("numbers=").doesNotContain("99");
         assertThat(eventsContaining("99")).as("题号原文不得进日志").isEmpty();
+    }
+
+    /** 捕获到的日志里出现的换行/回车（应为空）。 */
+    private List<String> warnLineBreaks() {
+        List<String> hits = new ArrayList<>();
+        for (ILoggingEvent event : appender.list) {
+            String message = event.getFormattedMessage();
+            if (message != null && (message.contains("\n") || message.contains("\r"))) {
+                hits.add(message);
+            }
+        }
+        return hits;
     }
 
     private void stubRows(Map<Integer, String> rows) {

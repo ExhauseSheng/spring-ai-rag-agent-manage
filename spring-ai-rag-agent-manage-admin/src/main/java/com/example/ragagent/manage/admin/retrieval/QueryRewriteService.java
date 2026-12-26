@@ -100,7 +100,8 @@ public class QueryRewriteService {
             cachePut(query, cleaned);
             return cleaned;
         } catch (Exception e) {
-            log.warn("查询改写失败（回退原 query）reason={}", e.getMessage());
+            log.warn("查询改写失败（回退原 query）reason={}",
+                    com.example.ragagent.manage.admin.common.LogSafe.reason(e, query, original));
             return original;
         }
     }
