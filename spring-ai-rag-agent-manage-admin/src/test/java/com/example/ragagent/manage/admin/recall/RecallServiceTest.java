@@ -101,7 +101,8 @@ class RecallServiceTest {
                         retrievalProperties.getQueryRewrite().isEnabled()));
         service = new RecallService(vectorStore, jdbc, kbMapper, qaConfigService,
                 hybridRetrievalService, retrievalProperties, rerankService, queryRewriteService,
-                qaTraceService, policyResolver);
+                qaTraceService, policyResolver,
+                new com.example.ragagent.manage.admin.retrieval.TableLookupRouter(retrievalProperties));
         this.hybridRetrievalService = hybridRetrievalService;
         this.retrievalProperties = retrievalProperties;
         this.rerankService = rerankService;

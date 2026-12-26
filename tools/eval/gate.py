@@ -30,6 +30,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import loose  # noqa: E402  (只读 DB 的 ±radius 邻接口径；仅诊断)
+
 TOL = 1e-9
 DEFAULT_OUT = "docs/eval/gate-last.json"
 
@@ -158,8 +162,26 @@ def load_baseline(path_arg: str) -> tuple[dict[str, Any], Path, dict[str, dict[s
     actual_results_sha = hashlib.sha256(canonical_results.encode("utf-8")).hexdigest()
     if actual_results_sha != summary["results_sha256"]:
         raise GateError(
-            "基线不是 run_baseline 产物（逐题校验和不符），请重新生成："
+            "基线不是 run_baseline/slim_baseline 产物（逐题校验和不符），请重新生成："
             f"实际={actual_results_sha} 基线={summary['results_sha256']}")
+    # B1-A v3：严格投影指纹（只含 {id,passed,ndcg_at_5}）必须自洽；跨版本对比用 strict 指纹
+    if not isinstance(summary.get("strict_results_sha256"), str) \
+            or not summary["strict_results_sha256"]:
+        raise GateError(
+            f"基线不是 v3（{path} 缺少 summary.strict_results_sha256）；"
+            "请用 run_baseline.py --table-route off --loose-radius 3 + slim_baseline.py 生成 v3")
+    strict_projection = [{"id": str(row.get("id")), "passed": bool(row.get("passed")),
+                          "ndcg_at_5": float(row.get("ndcg_at_5"))} for row in results]
+    actual_strict_sha = hashlib.sha256(json.dumps(
+        strict_projection, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        allow_nan=False).encode("utf-8")).hexdigest()
+    if actual_strict_sha != summary["strict_results_sha256"]:
+        raise GateError(
+            "基线严格指纹不符（逐题 passed/ndcg 被改过？）："
+            f"实际={actual_strict_sha} 基线={summary['strict_results_sha256']}")
+    if summary.get("loose_radius") not in (None, 0):
+        if not isinstance(summary.get("recall_at_5_loose"), (int, float)):
+            raise GateError(f"基线格式错误：{path} summary.recall_at_5_loose 缺失（v3 诊断字段）")
     by_id: dict[str, dict[str, Any]] = {}
     for index, row in enumerate(results, start=1):
         if not isinstance(row, dict):
@@ -382,12 +404,16 @@ def current_rows(detail: dict[str, Any], question_by_id: dict[str, dict[str, Any
             "passed": bool(case.get("passed")),
             "rank": int(case.get("rank") or 0),
             "ndcg": ndcg_at_5(case.get("hits") or [], spans, mode),
+            "no_hits": not bool(case.get("hits") or []),
+            "hits": case.get("hits") or [],
         })
     return rows
 
 
 def compare(baseline_summary: dict[str, Any], baseline_by_id: dict[str, dict[str, Any]],
-            rows: list[dict[str, Any]], reported: dict[str, Any]) -> dict[str, Any]:
+            rows: list[dict[str, Any]], reported: dict[str, Any],
+            min_strict_passed: int | None = None,
+            min_table_passed: int | None = None) -> dict[str, Any]:
     current_by_id = {row["id"]: row for row in rows}
     baseline_ids = set(baseline_by_id)
     current_ids = set(current_by_id)
@@ -435,6 +461,26 @@ def compare(baseline_summary: dict[str, Any], baseline_by_id: dict[str, dict[str
         if current_metrics[metric] < baseline_metrics[metric] - TOL:
             violations.append({"metric": metric, "baseline": baseline_metrics[metric],
                                "current": current_metrics[metric]})
+    # B1-A：严格验收按**整数题数**判定（48/79=0.60759494 < 0.6076，浮点直接比会误判 5e-6）
+    strict_target = int(min_strict_passed) if min_strict_passed is not None else None
+    if strict_target is not None and passed_count < strict_target:
+        violations.append({"metric": "min_strict_passed", "baseline": strict_target,
+                           "current": passed_count})
+    # B1-A：拒答不得下降（防路由把 no_answer 变成有命中）
+    no_answer_rows = [row for row in rows if str(row.get("difficulty")) == "no_answer"]
+    current_refusal = (sum(1 for row in no_answer_rows if row.get("no_hits")) / len(no_answer_rows)) \
+        if no_answer_rows else 0.0
+    baseline_refusal = float(baseline_summary.get("correct_refusal_rate") or 0.0)
+    if current_refusal < baseline_refusal - TOL:
+        violations.append({"metric": "correct_refusal_rate", "baseline": baseline_refusal,
+                           "current": current_refusal})
+    # B1-A（深审 P2）：表题组必须单独达标——"表题 1/4 + 其它题 +3" 也能凑到 48，不能放过
+    table_rows = [row for row in rows if str(row.get("difficulty")) == "table"]
+    table_passed = sum(1 for row in table_rows if row["passed"])
+    table_target = int(min_table_passed) if min_table_passed is not None else None
+    if table_target is not None and table_passed < table_target:
+        violations.append({"metric": "min_table_passed", "baseline": table_target,
+                           "current": table_passed})
 
     warnings = []
     for metric in ("recall_at_5", "mrr_at_5", "ndcg_at_5"):
@@ -470,6 +516,12 @@ def compare(baseline_summary: dict[str, Any], baseline_by_id: dict[str, dict[str
         "questions": question_diff,
         "answer_count": answer_count,
         "no_answer_count": len(rows) - answer_count,
+        "correct_refusal_rate": current_refusal,
+        "baseline_correct_refusal_rate": baseline_refusal,
+        "min_strict_passed": strict_target,
+        "table_passed": table_passed,
+        "table_count": len(table_rows),
+        "min_table_passed": table_target,
         "verdict": "PASS" if not lose and not regress and not violations else "FAIL",
     }
 
@@ -557,8 +609,21 @@ def _probe_one(base_url: str, token: str, question: dict[str, Any],
         "threshold": float(data.get("threshold")),
         "rerank_applied": bool(data.get("rerankApplied")),
         "reranked_count": int(data.get("rerankedCount") or 0),
+        "table_route_applied": bool(data.get("tableRouteApplied")),
+        "table_route_fallback": bool(data.get("tableRouteFallback")),
     }
-    if actual["retrieval_mode"] != declared_mode:
+    if actual["table_route_applied"]:
+        # B1-A：路由题允许 基线 vector → 本次 hybrid（或 hybrid 失败回退 vector）；
+        # 其它情况仍按「实验设置不一致」ERROR
+        if actual["table_route_fallback"] and actual["retrieval_mode"] != "vector":
+            raise GateError(
+                f"实验设置错误（ERROR，非 FAIL）：题 {question['id']} tableRouteFallback=true "
+                f"但实测 mode={actual['retrieval_mode']}（回退应落 vector）：{url}")
+        if not actual["table_route_fallback"] and actual["retrieval_mode"] != "hybrid":
+            raise GateError(
+                f"实验设置错误（ERROR，非 FAIL）：题 {question['id']} tableRouteApplied=true "
+                f"且未回退，但实测 mode={actual['retrieval_mode']}（路由题应走 hybrid）：{url}")
+    elif actual["retrieval_mode"] != declared_mode:
         degraded = "（实测已降级 modeDegraded=true）" if actual["mode_degraded"] else ""
         raise GateError(
             f"实验设置错误（ERROR，非 FAIL）：声明 mode={declared_mode}，"
@@ -576,7 +641,7 @@ def _probe_one(base_url: str, token: str, question: dict[str, Any],
             f"kb={kb_id} 实测 rerankApplied={str(actual['rerank_applied']).lower()}"
             "（侧车不可用/熔断或服务未启用 rerank？）")
     mismatches: list[str] = []
-    if actual["retrieval_mode"] != str(kb_eff["retrieval_mode"]).lower():
+    if not actual["table_route_applied"] and actual["retrieval_mode"] != str(kb_eff["retrieval_mode"]).lower():
         mismatches.append(
             f"mode 基线={kb_eff['retrieval_mode']} 本次={actual['retrieval_mode']}")
     if actual["top_n"] != int(kb_eff["top_n"]):
@@ -584,7 +649,7 @@ def _probe_one(base_url: str, token: str, question: dict[str, Any],
     if abs(actual["threshold"] - float(kb_eff["threshold"])) > TOL:
         mismatches.append(
             f"threshold 基线={kb_eff['threshold']} 本次={actual['threshold']}")
-    if actual["rerank_applied"] != baseline_rerank:
+    if not actual["table_route_applied"] and actual["rerank_applied"] != baseline_rerank:
         mismatches.append(
             f"rerank 基线={str(baseline_rerank).lower()} "
             f"本次={str(actual['rerank_applied']).lower()}")
@@ -638,6 +703,39 @@ def probe_effective(base_url: str, token: str, question_by_id: dict[str, dict[st
         probes.append(_probe_one(base_url, token, question, entries[kb_id],
                                  declared_mode, declared_rerank))
     return probes, declared_mode, declared_rerank
+
+
+def compute_loose_diag(args: argparse.Namespace, rows: list[dict[str, Any]],
+                       question_by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """B1-A 宽松口径诊断（只报告，不参与 PASS/FAIL）：只读隔离库取 seq±radius 邻居。"""
+    radius = loose.check_radius(args.loose_radius)
+    conn = loose.connect(args.db_host, args.db_port, args.db_user,
+                         args.db_password or os.environ.get("EVAL_DB_PASSWORD"),
+                         args.db_name)
+    try:
+        cache: dict[tuple[str, int, int], str] = {}
+        passed = 0
+        ndcg_sum = 0.0
+        count = 0
+        for row in rows:
+            question = question_by_id[row["id"]]
+            spans = expected_spans(question)
+            if not spans:
+                continue
+            mode = str(question.get("match_mode") or "any")
+            contents = loose.loose_contents(conn, row.get("hits") or [], radius, cache)
+            result = loose.evaluate(spans, contents, mode)
+            count += 1
+            passed += 1 if result["loose_passed"] else 0
+            ndcg_sum += loose.ndcg(contents, spans, mode)
+        return {
+            "loose_radius": radius,
+            "loose_passed_count": passed,
+            "recall_at_5_loose": (passed / count) if count else None,
+            "loose_ndcg_at_5": (ndcg_sum / count) if count else None,
+        }
+    finally:
+        conn.close()
 
 
 def run(args: argparse.Namespace) -> int:
@@ -721,7 +819,11 @@ def run(args: argparse.Namespace) -> int:
 
         rows = current_rows(detail, question_by_id)
         result = compare(baseline.get("summary") or {}, baseline_by_id, rows,
-                         detail.get("metrics") or {})
+                         detail.get("metrics") or {}, args.min_strict_passed,
+                         args.min_table_passed)
+        loose_diag = None
+        if args.db_name:
+            loose_diag = compute_loose_diag(args, rows, question_by_id)
         report.update({
             "run_id": run_id,
             "elapsed_s": round(elapsed, 1),
@@ -737,12 +839,36 @@ def run(args: argparse.Namespace) -> int:
             "regress": result["regress"],
             "questions": result["questions"],
             "metric_violations": result["violations"],
+            "correct_refusal_rate": result["correct_refusal_rate"],
+            "baseline_correct_refusal_rate": result["baseline_correct_refusal_rate"],
+            "min_strict_passed": result["min_strict_passed"],
+            # B1-A：表题组验收证据落盘（判定与终端打印早就有，报告 JSON 之前缺这三个键）
+            "table_passed": result["table_passed"],
+            "table_count": result["table_count"],
+            "min_table_passed": result["min_table_passed"],
+            "loose": loose_diag,
+            "strict_results_sha256": baseline_summary.get("strict_results_sha256"),
             "warnings": result["warnings"],
             "verdict": result["verdict"],
             "exit_code": 0 if result["verdict"] == "PASS" else 1,
         })
         print_summary(result, dataset_name, str(baseline_path), baseline_sha256,
                       baseline_mtime, source_run_id, run_id, elapsed)
+        if result.get("min_strict_passed") is not None:
+            print(f"严格验收线: passed ≥ {result['min_strict_passed']}"
+                  f"（本次 {result['current']['passed_count']}）")
+        if result.get("min_table_passed") is not None:
+            print(f"表题: {result['table_passed']}/{result['table_count']}"
+                  f"（验收线 ≥ {result['min_table_passed']}）")
+        print(f"拒答: 基线 {result['baseline_correct_refusal_rate']:.4f} → "
+              f"本次 {result['correct_refusal_rate']:.4f}（≥基线才算通过）")
+        print(f"strict_results_sha256={str(baseline_summary.get('strict_results_sha256'))[:16]}")
+        if loose_diag:
+            value = loose_diag.get("recall_at_5_loose")
+            shown = "n/a" if value is None else f"{float(value):.6f}"
+            print(f"loose（诊断，不参与判定）: radius={loose_diag['loose_radius']} "
+                  f"recall@5_loose={shown} "
+                  f"（{loose_diag['loose_passed_count']}/{result['answer_count']}）")
         out = write_report(args.out, report)
         print(f"报告: {out}")
         return report["exit_code"]
@@ -788,6 +914,19 @@ def main() -> None:
                         help="管理员密码；必须用 --password 或环境变量 RAG_ADMIN_PASSWORD 传入，"
                              "脚本不内置默认口令")
     parser.add_argument("--label", default=None)
+    parser.add_argument("--min-strict-passed", type=int, default=48,
+                        help="B1-A 严格验收线（按整数题数判；默认 48/79，浮点 0.6076 会差 5e-6 误判）")
+    parser.add_argument("--loose-radius", type=int, default=loose.DEFAULT_RADIUS,
+                        help="宽松口径诊断半径（默认 3；±5 仅对照；不参与 PASS/FAIL）")
+    parser.add_argument("--db-host", default="127.0.0.1", help="只读隔离库 host（loose 诊断用）")
+    parser.add_argument("--db-port", type=int, default=3306)
+    parser.add_argument("--db-user", default="root")
+    parser.add_argument("--db-password", default=None,
+                        help="只读隔离库口令；取 --db-password 或环境变量 EVAL_DB_PASSWORD（必填，不兜底 root）")
+    parser.add_argument("--db-name", default=None,
+                        help="隔离库名（给了才算 loose 诊断；只读 SELECT document_chunk，拒绝线上/带教库）")
+    parser.add_argument("--min-table-passed", type=int, default=4,
+                        help="B1-A 表题验收线（table 组 passed 少于该值即 FAIL；默认 4）")
     parser.add_argument("--debug", action="store_true", help="未预期异常时打印栈")
     args = parser.parse_args()
     sys.exit(run(args))

@@ -85,8 +85,15 @@ public class RetrievalProperties {
     /** G3 Query 改写配置（本地 Ollama 小模型）。 */
     private QueryRewrite queryRewrite = new QueryRewrite();
 
+    /** B1-A 查表题路由（默认关闭；评测臂显式开）。 */
+    private TableRoute tableRoute = new TableRoute();
+
     public Mode getMode() { return mode; }
     public void setMode(Mode mode) { this.mode = mode; }
+    public TableRoute getTableRoute() { return tableRoute; }
+    public void setTableRoute(TableRoute tableRoute) {
+        this.tableRoute = tableRoute == null ? new TableRoute() : tableRoute;
+    }
     public String getCollectionName() { return collectionName; }
     public void setCollectionName(String collectionName) { this.collectionName = collectionName; }
     public long getRebuildTimeoutMs() { return rebuildTimeoutMs; }
@@ -113,6 +120,25 @@ public class RetrievalProperties {
     public void setRerank(Rerank rerank) { this.rerank = rerank; }
     public QueryRewrite getQueryRewrite() { return queryRewrite; }
     public void setQueryRewrite(QueryRewrite queryRewrite) { this.queryRewrite = queryRewrite; }
+
+    /**
+     * B1-A 查表题路由配置（全局开关）。
+     *
+     * <p><b>默认 false</b>：新路径先灰度，评测臂用 {@code --app.retrieval.table-route.enabled=true}
+     * 显式打开；库级三态（V17 + QaConfig 字段）等本批验收通过后再加（组长复审 §7 第 3 条）。</p>
+     *
+     * <p>开启后只对命中规则的题改变检索路径：{@code mode→HYBRID}，并<b>同时关闭该题的
+     * rerank 与 query 改写</b>——表题要的是 BM25 精确行，hybrid+rerank 历史实测净伤，
+     * 改写对「第N题答案」这类精确查询无益。hybrid 异常/空/全 stale 一律回退纯向量。</p>
+     */
+    public static class TableRoute {
+
+        /** 全局开关；默认关（关=与改造前逐字节等价的行为）。 */
+        private boolean enabled = false;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    }
 
     /**
      * rerank 参数（POC-2 选型：bge-reranker-base CPU，top20 P95 718.6ms）。

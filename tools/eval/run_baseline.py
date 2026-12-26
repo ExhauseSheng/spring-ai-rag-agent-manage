@@ -27,6 +27,9 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import loose  # noqa: E402  (同目录；只读 DB 的 ±radius 邻接口径)
 
 
 def percentile(values: list[float], p: float) -> float:
@@ -170,6 +173,18 @@ def main() -> None:
                              "defaults to env EVAL_DB_LABEL, else a clear unknown marker")
     parser.add_argument("--dataset-label", default=None,
                         help="dataset name recorded in summary.dataset; defaults to golden['dataset']")
+    parser.add_argument("--table-route", choices=["on", "off"], default="off",
+                        help="声明查表题路由开关（B1-A）；on 时允许逐题混合模式："
+                             "tableRouteApplied=true 的题可为 hybrid，或回退 vector（tableRouteFallback）")
+    parser.add_argument("--loose-radius", type=int, default=loose.DEFAULT_RADIUS,
+                        help=f"宽松口径邻接半径（0=关闭；默认 {loose.DEFAULT_RADIUS}；±5 仅对照）")
+    parser.add_argument("--db-host", default="127.0.0.1", help="只读隔离库 host（宽松口径用）")
+    parser.add_argument("--db-port", type=int, default=3306)
+    parser.add_argument("--db-user", default="root")
+    parser.add_argument("--db-password", default=None,
+                        help="只读隔离库口令；默认取环境变量 EVAL_DB_PASSWORD，兜底 root")
+    parser.add_argument("--db-name", default=None,
+                        help="隔离库名（宽松口径必需，如 b1a_1226）；只读 SELECT document_chunk")
     args = parser.parse_args()
 
     golden_path = Path(args.golden)
@@ -193,6 +208,15 @@ def main() -> None:
     if login_status != 200 or login_body.get("code") != 0:
         raise SystemExit(f"admin login failed: HTTP {login_status} body={login_body}")
     token = str(login_body["data"]["token"])
+
+    loose_radius = loose.check_radius(args.loose_radius)
+    route_declared = args.table_route == "on"
+    db_conn = None
+    neighbor_cache: dict[tuple[str, int, int], str] = {}
+    if loose_radius > 0:
+        db_conn = loose.connect(args.db_host, args.db_port, args.db_user,
+                                args.db_password or os.environ.get("EVAL_DB_PASSWORD"),
+                                args.db_name)
 
     results: list[dict[str, Any]] = []
     answer_rows: list[dict[str, Any]] = []
@@ -228,10 +252,30 @@ def main() -> None:
                 raise SystemExit(
                     f"错误：题 {question['id']} 实测 retrievalMode={actual_mode} 非法"
                     "（只接受 vector/hybrid）")
-            if args.mode and actual_mode != args.mode:
+            # B1-A 查表题路由：路由题允许逐题混合模式（hybrid 或回退 vector），非路由题仍须等于声明模式
+            route_applied = bool(data.get("tableRouteApplied"))
+            route_fallback = bool(data.get("tableRouteFallback"))
+            if route_applied:
+                if not route_declared:
+                    raise SystemExit(
+                        f"错误：题 {question['id']} 命中表题路由（tableRouteApplied=true），"
+                        "但本次未声明 --table-route on —— 实验设置不一致，拒绝生成基线")
+                if route_fallback and actual_mode != "vector":
+                    raise SystemExit(
+                        f"错误：题 {question['id']} tableRouteFallback=true 但实测 mode={actual_mode}"
+                        "（回退应落到 vector）")
+                if not route_fallback and actual_mode != "hybrid":
+                    raise SystemExit(
+                        f"错误：题 {question['id']} tableRouteApplied=true 且未回退，"
+                        f"但实测 mode={actual_mode}（路由题应走 hybrid）")
+                if route_fallback and args.mode == "hybrid":
+                    raise SystemExit(
+                        f"错误：题 {question['id']} 声明 hybrid 但表题回退为 vector"
+                        "（v2 集合不可用？请先修正环境）")
+            elif args.mode and actual_mode != args.mode:
                 raise SystemExit(
                     f"错误：题 {question['id']} 实测 retrievalMode={actual_mode}，"
-                    f"但声明 --mode={args.mode}（可能 v2 未就绪/降级；请先修正环境再生成基线）")
+                    f"但声明 --mode={args.mode}（路由题以外的题必须等于声明模式）")
             declared_rerank = None if args.rerank is None else args.rerank == "true"
             if declared_rerank is not None and bool(rerank_applied) != declared_rerank:
                 raise SystemExit(
@@ -245,6 +289,8 @@ def main() -> None:
                 "top_n": int(top_n),
                 "threshold": float(threshold),
                 "rerank_applied": bool(rerank_applied),
+                "table_route_applied": route_applied,
+                "table_route_fallback": route_fallback,
             })
             hits = data.get("hits") or []
             evaluation = evaluate_answer(question, hits)
@@ -266,7 +312,16 @@ def main() -> None:
                 "hits": compact_hits(hits),
                 **evaluation,
                 "ndcg_at_5": ndcg_at_5(hits, evaluation["expected_spans"], evaluation["mode"]),
+                "table_route_applied": route_applied,
+                "table_route_fallback": route_fallback,
             }
+            if loose_radius > 0 and evaluation["expected_spans"]:
+                contents = loose.loose_contents(db_conn, hits, loose_radius, neighbor_cache)
+                loose_eval = loose.evaluate(evaluation["expected_spans"], contents, evaluation["mode"])
+                row["loose_passed"] = loose_eval["loose_passed"]
+                row["loose_first_hit_rank"] = loose_eval["loose_first_hit_rank"]
+                row["loose_ndcg_at_5"] = loose.ndcg(contents, evaluation["expected_spans"],
+                                                    evaluation["mode"])
 
         results.append(row)
         if question["difficulty"] == "no_answer":
@@ -274,20 +329,46 @@ def main() -> None:
         else:
             answer_rows.append(row)
 
+    if db_conn is not None:
+        db_conn.close()
+
     if not effective_rows:
         raise SystemExit("错误：没有任何有效的实测参数，无法生成基线")
     modes = {row["retrieval_mode"] for row in effective_rows}
-    if len(modes) != 1:
-        raise SystemExit(
-            f"错误：实测 retrievalMode 出现多值 {sorted(modes)}；单次基线必须是同一实验")
-    resolved_mode = next(iter(modes))
-    rerank_values = {row["rerank_applied"] for row in effective_rows}
+    # B1-A：路由声明下允许逐题混合模式（routed=hybrid/回退 vector），只对非路由题做唯一性校验
+    plain_rows = [row for row in effective_rows if not row.get("table_route_applied")] \
+        if route_declared else effective_rows
+    if route_declared:
+        if not plain_rows:
+            raise SystemExit("错误：--table-route on 但没有任何非路由题，无法确定基线 mode")
+        plain_modes = {row["retrieval_mode"] for row in plain_rows}
+        if len(plain_modes) != 1:
+            raise SystemExit(
+                f"错误：非路由题实测 retrievalMode 出现多值 {sorted(plain_modes)}；"
+                "路由只允许改变命中题的检索路径")
+        resolved_mode = next(iter(plain_modes))
+        if args.mode and resolved_mode != args.mode:
+            raise SystemExit(
+                f"错误：非路由题实测 mode={resolved_mode}，但声明 --mode={args.mode}")
+    else:
+        if len(modes) != 1:
+            raise SystemExit(
+                f"错误：实测 retrievalMode 出现多值 {sorted(modes)}；"
+                "单次基线必须是同一实验（若开路由请用 --table-route on 声明）")
+        resolved_mode = next(iter(modes))
+    rerank_values = {row["rerank_applied"] for row in plain_rows}
     if len(rerank_values) != 1:
         raise SystemExit(
             f"错误：实测 rerankApplied 出现多值 {sorted(rerank_values)}；"
             "单次基线必须 rerank 全开或全关，否则会产出 0.8 这类无法判定的比例")
     rerank_ratio = 1.0 if rerank_values == {True} else 0.0
     degraded_ratio = sum(1 for row in effective_rows if row["mode_degraded"]) / len(effective_rows)
+    table_route_applied_count = sum(1 for row in effective_rows if row.get("table_route_applied"))
+    table_route_fallback_count = sum(1 for row in effective_rows if row.get("table_route_fallback"))
+    if route_declared and table_route_applied_count == 0:
+        print("WARN: --table-route on 但没有任何题命中路由（applied=0）："
+              "确认题库里有表题、服务端 table-route 开关已开、规则未被改窄",
+              file=sys.stderr)
     by_kb_eff: dict[str, dict[str, Any]] = {}
     for row in effective_rows:
         bucket = by_kb_eff.setdefault(row["kb_id"], {
@@ -297,10 +378,14 @@ def main() -> None:
         bucket["question_count"] += 1
         bucket["_top_n"].add(row["top_n"])
         bucket["_threshold"].add(round(row["threshold"], 9))
-        bucket["_modes"].add(row["retrieval_mode"])
+        if not (route_declared and row.get("table_route_applied")):
+            bucket["_modes"].add(row["retrieval_mode"])
         bucket["_rerank"] += 1 if row["rerank_applied"] else 0
         bucket["_degraded"] += 1 if row["mode_degraded"] else 0
     for kb, bucket in by_kb_eff.items():
+        if not bucket["_modes"]:
+            # 整库只有路由题（理论上不会）→ 回落声明模式，避免 next(iter()) 炸
+            bucket["_modes"].add(resolved_mode)
         if len(bucket["_top_n"]) != 1 or len(bucket["_threshold"]) != 1 or len(bucket["_modes"]) != 1:
             raise SystemExit(
                 f"错误：kb={kb} 内实测 top_n/threshold/mode 不唯一："
@@ -338,6 +423,13 @@ def main() -> None:
     ndcg = sum(row.get("ndcg_at_5", 0.0) for row in answer_rows) / answer_count
     correct_refusal = sum(1 for row in no_answer_rows if not row.get("hits")) / no_answer_count
 
+    # B1-A 宽松口径（±radius 邻接；只做诊断，不参与门禁 PASS/FAIL）
+    loose_rows = [row for row in answer_rows if "loose_passed" in row]
+    recall_loose = (sum(1 for row in loose_rows if row["loose_passed"]) / answer_count) \
+        if loose_rows and answer_count else None
+    ndcg_loose = (sum(float(row.get("loose_ndcg_at_5") or 0.0) for row in loose_rows) / answer_count) \
+        if loose_rows and answer_count else None
+
     by_difficulty: dict[str, dict[str, Any]] = {}
     for difficulty in sorted({question["difficulty"] for question in questions}):
         if difficulty == "no_answer":
@@ -367,7 +459,7 @@ def main() -> None:
         "collection": args.collection,
         "collection_note": "label only; not probe-verified",
         "recall_api": "POST /api/knowledge-bases/{kbId}/recall-test",
-        "profile": f"local (database={db_label})",
+        "profile": f"database={db_label}",
         "base_url": args.base_url,
         "question_count": len(questions),
         "answer_question_count": answer_count,
@@ -377,6 +469,15 @@ def main() -> None:
         "ndcg_at_5": ndcg,
         "correct_refusal_rate": correct_refusal,
         "passed_count": sum(1 for r in results if r.get("passed")),
+        # B1-A：宽松口径（loose_radius>0 才有值；只做诊断，gate 不据此判定 PASS/FAIL）
+        "loose_radius": loose_radius,
+        "recall_at_5_loose": recall_loose,
+        "loose_passed_count": sum(1 for r in loose_rows if r["loose_passed"]),
+        "loose_ndcg_at_5": ndcg_loose,
+        "table_route": args.table_route,
+        "table_route_applied_count": table_route_applied_count,
+        "table_route_fallback_count": table_route_fallback_count,
+        "retrieval_mode_mixed": bool(route_declared and table_route_applied_count > 0),
         "effective": effective,
         "tail_truncated_total": sum(int(r.get("tail_truncated") or 0) for r in results),
         "tail_truncated_max": max([int(r.get("tail_truncated") or 0) for r in results] or [0]),

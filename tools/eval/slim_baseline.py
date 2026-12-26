@@ -6,13 +6,17 @@
   summary: passed_count / recall_at_5 / mrr_at_5 / ndcg_at_5
   results: id / passed / ndcg_at_5
 
+B1-A（v3）：额外保留 loose 诊断字段（id/passed/ndcg_at_5 + loose_passed/loose_ndcg_at_5），
+并写入两个指纹：
+  - strict_results_sha256：只对 {id,passed,ndcg_at_5} 投影计算（必须等于 v2 的 results_sha256，
+    用来证明「严格结果逐题没变」）；
+  - results_sha256：对完整 v3 rows（含 loose 字段）计算，防混改。
+v2 文件保持原样（本脚本拒绝覆盖 gate-baseline-v2.json）。
+
 用法：
     python tools/eval/slim_baseline.py \
-        --in target/gate-baseline-full.json \
-        --out docs/eval/gate-baseline-v2.json
-
-瘦身版仍保留 dataset/system/retrieval_mode/题数等非敏感元数据
-（retrieval_mode 用于门禁默认检索模式），目标 ≤30KB。
+        --in target/gate-baseline-v3-full.json \
+        --out docs/eval/gate-baseline-v3.json
 """
 from __future__ import annotations
 
@@ -71,6 +75,7 @@ def load_source(path: Path) -> dict[str, Any]:
 def slim(data: dict[str, Any]) -> dict[str, Any]:
     summary = data["summary"]
     rows = data["results"]
+    loose_expected = summary.get("loose_radius") not in (None, 0)
     slim_rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     passed_count = 0
@@ -100,11 +105,27 @@ def slim(data: dict[str, Any]) -> dict[str, Any]:
             rank = row.get("first_hit_rank")
             if isinstance(rank, (int, float)) and rank > 0:
                 mrr_sum += 1.0 / float(rank)
-        slim_rows.append({"id": key, "passed": row["passed"], "ndcg_at_5": float(ndcg)})
+        slim_row: dict[str, Any] = {"id": key, "passed": row["passed"], "ndcg_at_5": float(ndcg)}
+        if loose_expected and str(row.get("difficulty")) != "no_answer":
+            if not isinstance(row.get("loose_passed"), bool):
+                raise SlimError(
+                    f"题 {key} 缺少 loose_passed（summary.loose_radius>0 时必须逐题有宽松口径）；"
+                    "请用 run_baseline.py --loose-radius 3 重新生成")
+            if not isinstance(row.get("loose_ndcg_at_5"), (int, float)):
+                raise SlimError(f"题 {key} 缺少 loose_ndcg_at_5；请重新生成")
+            slim_row["loose_passed"] = row["loose_passed"]
+            slim_row["loose_ndcg_at_5"] = float(row["loose_ndcg_at_5"])
+        slim_rows.append(slim_row)
 
     canonical_results = json.dumps(slim_rows, ensure_ascii=False, sort_keys=True,
                                    separators=(",", ":"), allow_nan=False)
     results_sha256 = hashlib.sha256(canonical_results.encode("utf-8")).hexdigest()
+    # 严格投影指纹：只含 {id,passed,ndcg_at_5}——必须与 v2 的 results_sha256 逐位一致
+    strict_rows = [{"id": row["id"], "passed": row["passed"], "ndcg_at_5": row["ndcg_at_5"]}
+                   for row in slim_rows]
+    strict_sha256 = hashlib.sha256(
+        json.dumps(strict_rows, ensure_ascii=False, sort_keys=True,
+                   separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
     slim_summary: dict[str, Any] = {
         "dataset": summary.get("dataset"),
         "system": summary.get("system"),
@@ -119,7 +140,14 @@ def slim(data: dict[str, Any]) -> dict[str, Any]:
         "ndcg_at_5": float(summary["ndcg_at_5"]),
         "ndcg_sum": sum(ndcg_values),
         "mrr_sum": mrr_sum,
+        "correct_refusal_rate": summary.get("correct_refusal_rate"),
+        "table_route": summary.get("table_route"),
+        "loose_radius": summary.get("loose_radius"),
+        "recall_at_5_loose": summary.get("recall_at_5_loose"),
+        "loose_passed_count": sum(1 for row in slim_rows if row.get("loose_passed")),
+        "loose_ndcg_at_5": summary.get("loose_ndcg_at_5"),
         "results_sha256": results_sha256,
+        "strict_results_sha256": strict_sha256,
     }
     if summary.get("source_run_id") is not None:
         slim_summary["source_run_id"] = summary["source_run_id"]
@@ -139,6 +167,9 @@ def main() -> None:
     try:
         if src.resolve() == dst.resolve():
             raise SlimError("输入和输出不能是同一个文件（会丢失全量基线）")
+        if dst.name == "gate-baseline-v2.json":
+            raise SlimError(
+                "v2 基线只做历史留档，禁止覆盖：请输出 docs/eval/gate-baseline-v3.json")
         data = load_source(src)
         payload = slim(data)
         declared_passed = data["summary"].get("passed_count")
@@ -154,6 +185,10 @@ def main() -> None:
         print(f"source={src} ({src.stat().st_size} bytes)")
         print(f"output={dst} ({size} bytes)")
         print(f"questions={len(payload['results'])} passed_count={payload['summary']['passed_count']}")
+        print(f"strict_results_sha256={payload['summary']['strict_results_sha256']}")
+        print(f"results_sha256={payload['summary']['results_sha256']}")
+        print(f"loose_radius={payload['summary'].get('loose_radius')} "
+              f"recall_at_5_loose={payload['summary'].get('recall_at_5_loose')}")
         if size > args.max_bytes:
             print(f"WARN: 输出 {size} 字节，超过目标 {args.max_bytes} 字节", file=sys.stderr)
     except SlimError as exc:

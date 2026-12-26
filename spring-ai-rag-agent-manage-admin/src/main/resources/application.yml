@@ -140,6 +140,12 @@ app:
       tail-strategy: append
       # S10：160→512 且按句边界截断（160 字会把答案 span 切出送检文本：-0.227 vs +2.176）
       max-doc-chars: 512
+  # B1-A 查表题路由：命中的题（显式速查表 / 第N题+查找词）改走 hybrid，并临时关掉该题的
+  # rerank 与 query 改写；hybrid 异常/空/全 stale 一律回退纯向量（不 500）。
+  # 默认 false = 与改造前逐字节等价；评测臂用 --app.retrieval.table-route.enabled=true 打开。
+  # 库级三态（V17 + kb_qa_config 字段）等表题验收通过后再加。
+  table-route:
+    enabled: ${APP_RETRIEVAL_TABLE_ROUTE_ENABLED:false}
   # P1.2-S41 显卡自动开关化（默认开 = 探测与准入默认开；在线 rerank 仍默认关）。
   # 6144 MiB 卡实测：可用 4858；embedding 3108 + rerank 3108 = 6216 → 在线链路不能共存，
   # GPU rerank 仅用于离线评测/批处理；详见 docs/s41-gpu-switch.md。

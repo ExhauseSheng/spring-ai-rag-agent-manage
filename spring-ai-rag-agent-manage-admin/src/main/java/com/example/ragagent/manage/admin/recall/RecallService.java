@@ -26,6 +26,7 @@ import com.example.ragagent.manage.admin.retrieval.QueryRewriteService;
 import com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver;
 import com.example.ragagent.manage.admin.retrieval.RerankService;
 import com.example.ragagent.manage.admin.retrieval.RetrievalProperties;
+import com.example.ragagent.manage.admin.retrieval.TableLookupRouter;
 
 /**
  * 召回测试（排期 M3 #2 核心；功能设计 4.4）。
@@ -62,12 +63,14 @@ public class RecallService {
     private final QueryRewriteService queryRewriteService;
     private final QaTraceService qaTraceService;
     private final RetrievalPolicyResolver retrievalPolicyResolver;
+    private final TableLookupRouter tableLookupRouter;
     
     public RecallService(VectorStore vectorStore, JdbcTemplate jdbc, KnowledgeBaseMapper kbMapper,
                          QaConfigService qaConfigService, HybridRetrievalService hybridRetrievalService,
                          RetrievalProperties retrievalProperties, RerankService rerankService,
                          QueryRewriteService queryRewriteService, QaTraceService qaTraceService,
-                         RetrievalPolicyResolver retrievalPolicyResolver) {
+                         RetrievalPolicyResolver retrievalPolicyResolver,
+                         TableLookupRouter tableLookupRouter) {
         this.vectorStore = vectorStore;
         this.jdbc = jdbc;
         this.kbMapper = kbMapper;
@@ -78,6 +81,7 @@ public class RecallService {
         this.queryRewriteService = queryRewriteService;
         this.qaTraceService = qaTraceService;
         this.retrievalPolicyResolver = retrievalPolicyResolver;
+        this.tableLookupRouter = tableLookupRouter;
     }
 
     /**
@@ -116,9 +120,17 @@ public class RecallService {
             throw new BizException(400, "相似度阈值需在 0~1 之间");
         }
 
+        // B1-A：查表题路由（只命中题改走 hybrid，同时关掉该题的 rerank/改写）。
+        // 开关默认 OFF，评测臂显式开；非命中题与改造前逐字节等价。
+        TableLookupRouter.Route route = tableLookupRouter.route(question);
+        boolean routeApplied = route.applied();
+        RetrievalProperties.Mode effectiveMode = routeApplied
+                ? RetrievalProperties.Mode.HYBRID : policy.mode();
+        boolean effectiveRerankEnabled = routeApplied ? false : policy.rerankEnabled();
+
         // G3：检索前置 Query 改写（失败/超时/空返回自动回退原 query，绝不 500）；
         // 改写结果仅用于检索，rerank 仍按用户原问题判断相关性（更贴近真实意图）。
-        boolean effectiveQueryRewriteEnabled = policy.queryRewriteEnabled();
+        boolean effectiveQueryRewriteEnabled = routeApplied ? false : policy.queryRewriteEnabled();
         String effectiveQuery = queryRewriteService.rewrite(question.strip(), effectiveQueryRewriteEnabled);
         boolean queryRewriteApplied = !effectiveQuery.equals(question.strip());
 
@@ -128,7 +140,7 @@ public class RecallService {
         // 候选深度与 rerank 解耦（批 2）：显式 candidate-depth 优先（0=未配置，保持旧语义）。
         // 未配置时仍按 P1.1-S7：只有 rerank「真正可用」才放大深池；关闭或熔断打开时回落浅池
         // topN——否则 rerank 不可用会退化成"无 rerank 的深池 RRF"，实测 Recall@5 0.72→0.52。
-        boolean rerankActive = policy.rerankEnabled() && !rerankService.isCircuitOpen();
+        boolean rerankActive = effectiveRerankEnabled && !rerankService.isCircuitOpen();
         int configuredDepth = retrievalProperties.getCandidateDepth();
         int candidateLimit;
         if (configuredDepth > 0) {
@@ -142,56 +154,33 @@ public class RecallService {
             candidateLimit = effectiveTopN;
         }
 
-        // ① 检索：hybrid 模式优先走 v2（dense+BM25+RRF）；失败自动降级纯向量（不许 500）
+        // ① 检索：hybrid 模式优先走 v2（dense+BM25+RRF）；失败自动降级纯向量（不许 500）。
+        //    B1-A：路由命中的表题即使库配 vector 也走 hybrid；hybrid 异常/空一律回退 vector。
         List<Candidate> candidates = null;
         boolean usedHybrid = false;
-        if (policy.mode() == RetrievalProperties.Mode.HYBRID) {
+        boolean routeFallback = false;
+        if (effectiveMode == RetrievalProperties.Mode.HYBRID) {
             try {
-                List<HybridRetrievalService.HybridHit> hybridHits =
-                        hybridRetrievalService.search(kbId, effectiveQuery, candidateLimit, effectiveThreshold);
+                candidates = hybridCandidates(kbId, effectiveQuery, candidateLimit, effectiveThreshold);
                 usedHybrid = true;
-                candidates = new ArrayList<>(hybridHits.size());
-                for (HybridRetrievalService.HybridHit h : hybridHits) {
-                    // 展示口径：命中在 dense 路时展示其 COSINE 相似度（与 vector 模式同量纲）；
-                    // 纯 BM25 命中无向量分，展示 RRF 融合分（小数值）——source 字段区分来源
-                    double display = h.denseScore() != null ? h.denseScore() : h.fusedScore();
-                    candidates.add(new Candidate(h.chunkId(), display,
-                            h.source(), h.fusedScore(), h.bm25Score()));
-                }
             } catch (Exception e) {
                 log.warn("hybrid 检索失败，降级纯向量 kbId={} reason={}", kbId, e.getMessage());
+            }
+            if (routeApplied && (candidates == null || candidates.isEmpty())) {
+                // 表题不许因为「hybrid 没命中」就返回空：回退纯向量再取一次
+                routeFallback = true;
+                usedHybrid = false;
+                candidates = null;
             }
         }
 
         if (candidates == null) {
-            // ①' 纯向量路径（vector 模式或 hybrid 降级；与既有行为完全一致）
-            List<Document> raw;
-            try {
-                raw = vectorStore.similaritySearch(
-                        VectorSyncService.searchRequest(effectiveQuery, candidateLimit, effectiveThreshold, kbId));
-            } catch (Exception e) {
-                log.error("召回检索失败 kbId={} reason={}", kbId, e.getMessage());
-                throw new BizException(503, "召回服务不可用（向量模型未就绪），请稍后重试");
-            }
-            if (raw == null || raw.isEmpty()) {
-                return new RecallResult(effectiveTopN, effectiveThreshold, List.of(), effectiveQuery,
-                        recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, false,
-                                sessionId), 0, 0, false,
-                        actualMode(false), policy.mode() == RetrievalProperties.Mode.HYBRID,
-                        effectiveQueryRewriteEnabled, queryRewriteApplied);
-            }
-            candidates = new ArrayList<>(raw.size());
-            for (Document d : raw) {
-                double score = d.getScore() == null ? 0.0 : d.getScore();
-                if (score < effectiveThreshold) {
-                    continue; // 兜底：即便存储层未应用阈值，此处也按阈值过滤
-                }
-                try {
-                    candidates.add(new Candidate(Long.valueOf(d.getId()), score, "vector", null, null));
-                } catch (NumberFormatException ignored) {
-                    // 非本系统写入的向量 id（如历史实验集合混入）直接跳过
-                }
-            }
+            // ①' 纯向量路径（vector 模式 / hybrid 降级 / 表题回退；与既有行为完全一致）
+            candidates = vectorCandidates(kbId, effectiveQuery, candidateLimit, effectiveThreshold);
+        }
+        if (routeApplied) {
+            log.info("event=table_route kbId={} applied={} fallback={} pattern={} usedHybrid={} mode={}",
+                    kbId, true, routeFallback, route.pattern(), usedHybrid, actualMode(usedHybrid));
         }
         if (candidates.isEmpty()) {
             // F3：hybrid 成功但两路皆空时也要记真实模式（usedHybrid），
@@ -201,7 +190,7 @@ public class RecallService {
                                 sessionId), 0, 0, false,
                         actualMode(usedHybrid),
                         policy.mode() == RetrievalProperties.Mode.HYBRID && !usedHybrid,
-                        effectiveQueryRewriteEnabled, queryRewriteApplied);
+                        effectiveQueryRewriteEnabled, queryRewriteApplied, routeApplied, routeFallback);
         }
 
         // ② DB 联查：权威展示数据 + 过滤已删分段残留（向量删除失败的兜底防线）
@@ -221,6 +210,61 @@ public class RecallService {
             }
             surviving.add(c);
             texts.add((String) row.get("content"));
+        }
+
+        // ③' B1-A：路由题 hybrid 命中全是已删残留（库内查不到）→ 用纯向量候选再联查一次。
+        //     仍然全 stale 就正常空结果（不 500、不伪造命中）。
+        if (surviving.isEmpty() && routeApplied && !routeFallback) {
+            routeFallback = true;
+            usedHybrid = false;
+            candidates = vectorCandidates(kbId, effectiveQuery, candidateLimit, effectiveThreshold);
+            if (!candidates.isEmpty()) {
+                hitIds = new ArrayList<>();
+                for (Candidate c : candidates) {
+                    hitIds.add(c.chunkId());
+                }
+                rowsById = loadChunkRows(kbId, hitIds);
+                surviving = new ArrayList<>(candidates.size());
+                texts = new ArrayList<>(candidates.size());
+                for (Candidate c : candidates) {
+                    Map<String, Object> row = rowsById.get(c.chunkId());
+                    if (row == null) {
+                        continue;
+                    }
+                    surviving.add(c);
+                    texts.add((String) row.get("content"));
+                }
+            }
+            log.info("event=table_route kbId={} applied=true fallback=true reason=all-stale usedHybrid=false",
+                    kbId);
+        }
+
+        // B1-A 守卫（深审 P2）：第N题类路由必须有题号证据，否则视为空结果。
+        // BM25 不受 threshold 限制 ⇒「第 99 题答案」这类不存在的题号会“看起来有命中”；
+        // 无任何题号证据就清空候选（不回 vector、不 500、不改 fallback 标志）。
+        if (routeApplied && TableLookupRouter.PATTERN_NUMBERED_LOOKUP.equals(route.pattern())
+                && !surviving.isEmpty()) {
+            List<Integer> askedNumbers = TableLookupRouter.questionNumbers(question);
+            boolean proven = false;
+            for (Candidate c : surviving) {
+                Map<String, Object> row = rowsById.get(c.chunkId());
+                String content = row == null ? null : (String) row.get("content");
+                for (Integer number : askedNumbers) {
+                    if (TableLookupRouter.hasNumberEvidence(content, number)) {
+                        proven = true;
+                        break;
+                    }
+                }
+                if (proven) {
+                    break;
+                }
+            }
+            if (!proven) {
+                surviving.clear();
+                texts.clear();
+                log.warn("event=table_route kbId={} applied=true guard=no-question-number numbers={}",
+                        kbId, askedNumbers);
+            }
         }
 
         // ④ rerank 重排（G2）：只重排不过滤——dense 阈值仍只作用于检索候选阶段
@@ -291,7 +335,7 @@ public class RecallService {
                     c.bm25Score()));
         }
         log.info("召回测试 kbId={} queryTopN={} threshold={} mode={} usedHybrid={} rewritten={} candidates={} rerankedCount={} tailTruncated={} validHits={}",
-                kbId, effectiveTopN, effectiveThreshold, policy.mode(), usedHybrid,
+                kbId, effectiveTopN, effectiveThreshold, actualMode(usedHybrid), usedHybrid,
                 queryRewriteApplied,
                 surviving.size(), rerankScores.stream().filter(java.util.Objects::nonNull).count(),
                 tailTruncated, hits.size());
@@ -305,7 +349,54 @@ public class RecallService {
                 tailTruncated, rerankedCount, rerankApplied,
                 actualMode(usedHybrid),
                 policy.mode() == RetrievalProperties.Mode.HYBRID && !usedHybrid,
-                effectiveQueryRewriteEnabled, queryRewriteApplied);
+                effectiveQueryRewriteEnabled, queryRewriteApplied, routeApplied, routeFallback);
+    }
+
+    /**
+     * hybrid 候选（v2：dense+BM25+RRF）。异常由调用方兜（回退纯向量，不许 500）。
+     *
+     * <p>展示口径：命中在 dense 路时展示其 COSINE 相似度（与 vector 模式同量纲）；
+     * 纯 BM25 命中无向量分，展示 RRF 融合分（小数值）——{@code source} 区分来源。</p>
+     */
+    private List<Candidate> hybridCandidates(Long kbId, String query, int candidateLimit,
+                                             double threshold) {
+        List<HybridRetrievalService.HybridHit> hybridHits =
+                hybridRetrievalService.search(kbId, query, candidateLimit, threshold);
+        List<Candidate> out = new ArrayList<>(hybridHits.size());
+        for (HybridRetrievalService.HybridHit h : hybridHits) {
+            double display = h.denseScore() != null ? h.denseScore() : h.fusedScore();
+            out.add(new Candidate(h.chunkId(), display, h.source(), h.fusedScore(), h.bm25Score()));
+        }
+        return out;
+    }
+
+    /** 纯向量候选；向量服务不可用 → 503（既有契约，调用方不吞）。 */
+    private List<Candidate> vectorCandidates(Long kbId, String query, int candidateLimit,
+                                             double threshold) {
+        List<Document> raw;
+        try {
+            raw = vectorStore.similaritySearch(
+                    VectorSyncService.searchRequest(query, candidateLimit, threshold, kbId));
+        } catch (Exception e) {
+            log.error("召回检索失败 kbId={} reason={}", kbId, e.getMessage());
+            throw new BizException(503, "召回服务不可用（向量模型未就绪），请稍后重试");
+        }
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        List<Candidate> out = new ArrayList<>(raw.size());
+        for (Document d : raw) {
+            double score = d.getScore() == null ? 0.0 : d.getScore();
+            if (score < threshold) {
+                continue; // 兜底：即便存储层未应用阈值，此处也按阈值过滤
+            }
+            try {
+                out.add(new Candidate(Long.valueOf(d.getId()), score, "vector", null, null));
+            } catch (NumberFormatException ignored) {
+                // 非本系统写入的向量 id（如历史实验集合混入）直接跳过
+            }
+        }
+        return out;
     }
 
     /**
