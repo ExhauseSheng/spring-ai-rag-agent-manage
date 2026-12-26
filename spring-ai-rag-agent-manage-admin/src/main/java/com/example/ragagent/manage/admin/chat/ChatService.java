@@ -120,7 +120,7 @@ public class ChatService {
         // M4-002 修复：参考资料拼进 **system 消息**（拒答无 system 落库，且
         // allow-system-messages=false 不写入会话历史），用户消息只保留提问原文——
         // 刷新回显时 SessionMemoryAdvisor 存的 user 事件即干净问题，气泡不再出现注入全文
-        String systemContent = buildSystemPrompt(cfg.systemPrompt(), hits);
+        String systemContent = systemPromptFor(cfg.systemPrompt(), recall);
         ChatClientResponse response;
         try {
             response = callModelResponse(sessionId, systemContent, q);
@@ -139,7 +139,7 @@ public class ChatService {
 
         // ④ 引用抽取（开关关 → 空列表；答案文本中的编号标记保留）；生成层拒答不保留引用
         List<ChatAnswer.Citation> citations = !generatedRefusal && cfg.citationEnabled()
-                ? extractCitations(safeAnswer, hits)
+                ? extractCitations(safeAnswer, hits, recall.contextEnabled())
                 : List.of();
         // ⑤ token 用量记录（G11b；非流式同样记一条）
         QaUsageService.UsageRecord usageRecord = recordUsage(uid, kbId, sessionId,
@@ -201,7 +201,7 @@ public class ChatService {
             return;
         }
 
-        String systemContent = buildSystemPrompt(cfg.systemPrompt(), hits);
+        String systemContent = systemPromptFor(cfg.systemPrompt(), recall);
         sink.send("meta", meta);
 
         StringBuilder answer = new StringBuilder();
@@ -306,7 +306,7 @@ public class ChatService {
                             String safeAnswer = generatedRefusal ? REFUSAL_ANSWER
                                     : RefusalSignal.sanitize(answer.toString());
                             List<ChatAnswer.Citation> citations = !generatedRefusal && cfg.citationEnabled()
-                                    ? extractCitations(safeAnswer, hits)
+                                    ? extractCitations(safeAnswer, hits, recall.contextEnabled())
                                     : List.of();
                             QaUsageService.UsageSnapshot snap = usageRef.get();
                             QaUsageService.UsageRecord usageRecord = recordUsage(uid, kbId, sessionId,
@@ -510,13 +510,28 @@ public class ChatService {
      * 系统提示词 + 编号资料块（[n] 与本次召回排名一一对应，供答案引用）。
      * 资料放 system 而非 user：避免注入块被 Session 顾问当作"用户消息"落库（M4-002）。
      */
-    private String buildSystemPrompt(String kbSystemPrompt, List<RecallResult.Hit> hits) {
+    /**
+     * 从一次 recall 结果组装系统提示（唯一取 flag 的地方）：{@code contextEnabled} 只从
+     * {@link RecallResult#contextEnabled()} 读，caller 不得自己推断 —— 这样测试可以通过
+     * 本方法覆盖「调用点是否把开关传下去」，避免「恒 true」这类回归悄悄通过。
+     */
+    static String systemPromptFor(String kbSystemPrompt, RecallResult recall) {
+        return buildSystemPrompt(kbSystemPrompt, recall.hits(), recall.contextEnabled());
+    }
+
+    static String buildSystemPrompt(String kbSystemPrompt, List<RecallResult.Hit> hits,
+                                    boolean contextEnabled) {
         StringBuilder sb = new StringBuilder(kbSystemPrompt);
         sb.append("\n\n以下是从知识库检索到的参考资料（已自动编号）：\n\n");
         for (RecallResult.Hit h : hits) {
             sb.append("[").append(h.rank()).append("] 来源：").append(h.filename())
-                    .append(" 分段#").append(h.chunkSeq()).append("\n")
-                    .append(h.content()).append("\n\n");
+                    .append(" 分段#").append(h.chunkSeq());
+            // P1-1：context 关闭时不输出位置标签，保证 prompt 与 A 版本逐字符相同
+            if (contextEnabled && h.sourceRef() != null && !h.sourceRef().isBlank()) {
+                sb.append(" 位置：").append(h.sourceRef());
+            }
+            sb.append("\n").append(contextEnabled && h.contextText() != null
+                    ? h.contextText() : h.content()).append("\n\n");
         }
         sb.append("仅依据以上资料回答，并在关键结论后使用 [编号] 标注引用出处；")
                 .append("资料不足以回答时直接说明。");
@@ -526,7 +541,8 @@ public class ChatService {
     }
 
     /** 从答案中抽取 [n] 引用（去重、保序、越界丢弃），映射到本次召回分段。 */
-    private List<ChatAnswer.Citation> extractCitations(String answer, List<RecallResult.Hit> hits) {
+    private List<ChatAnswer.Citation> extractCitations(String answer, List<RecallResult.Hit> hits,
+                                                       boolean contextEnabled) {
         Set<Integer> ranks = new LinkedHashSet<>();
         Matcher m = CITATION_PATTERN.matcher(answer);
         while (m.find()) {
@@ -538,9 +554,15 @@ public class ChatService {
         List<ChatAnswer.Citation> out = new ArrayList<>(ranks.size());
         for (Integer rank : ranks) {
             RecallResult.Hit h = hits.get(rank - 1);
+            String citationText = contextEnabled && h.contextText() != null
+                    ? h.contextText() : h.content();
+            // P2-3：引用回指 central hit 的来源位置与上下文 seq 范围
             out.add(new ChatAnswer.Citation(rank, h.docId(), h.filename(),
-                    h.chunkId(), h.chunkSeq(), h.content(),
-                    CitationHighlighter.highlights(answer, h.content(), rank)));
+                    h.chunkId(), h.chunkSeq(), citationText,
+                    CitationHighlighter.highlights(answer, citationText, rank),
+                    contextEnabled ? h.sourceRef() : null,
+                    contextEnabled ? h.contextSeqFrom() : null,
+                    contextEnabled ? h.contextSeqTo() : null));
         }
         return out;
     }

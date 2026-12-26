@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
+loose_from_context = False
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import loose  # noqa: E402  (同目录；只读 DB 的 ±radius 邻接口径)
@@ -149,6 +150,43 @@ def compact_hits(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     } for hit in hits]
 
 
+def require_context_enabled(context_enabled, question_id: str) -> None:
+    """P1-2：v4 loose 口径必须真的启用了 context（否则 loose 会静默退化成 strict）。"""
+    if not context_enabled:
+        print(f"错误：题 {question_id} 返回 contextEnabled=false —— v4 loose 口径要求 "
+              "app.retrieval.context.enabled=true；拒绝把 strict 当 loose", file=sys.stderr)
+        sys.exit(2)
+
+
+def loose_contents_for(hits, conn, radius: int, cache):
+    """loose 内容来源：优先用产品 contextText（单一来源，不连 DB）；否则 legacy DB 邻接。"""
+    top = list(hits)[:5]
+    if not top:
+        return []
+    if all("contextText" in h for h in top):
+        global loose_from_context
+        loose_from_context = True
+        return [str(h.get("contextText") or "") for h in top]
+    if conn is None:
+        raise SystemExit(
+            "错误：命中没有 contextText（context.enabled=false？）且未提供 --db-name；"
+            "v4 基线需要 context on，legacy v3 才走 DB 邻接口径")
+    return loose.loose_contents(conn, hits, radius, cache)
+
+
+def group_counts(answer_rows):
+    """按难度分组通过数（多跳 = multi_doc + multi_segment）。"""
+    groups = {"multihop": [0, 0], "direct": [0, 0], "paraphrase": [0, 0]}
+    for row in answer_rows:
+        difficulty = str(row.get("difficulty"))
+        key = "multihop" if difficulty in ("multi_doc", "multi_segment") else difficulty
+        if key in groups:
+            groups[key][1] += 1
+            if row.get("passed"):
+                groups[key][0] += 1
+    return {k: {"passed": v[0], "count": v[1]} for k, v in groups.items()}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://localhost:8089")
@@ -173,6 +211,8 @@ def main() -> None:
                              "defaults to env EVAL_DB_LABEL, else a clear unknown marker")
     parser.add_argument("--dataset-label", default=None,
                         help="dataset name recorded in summary.dataset; defaults to golden['dataset']")
+    parser.add_argument("--multihop", choices=["on", "off"], default="off",
+                        help="声明多跳分解开关（B1-B）；on 时 summary 记录 decomposed_count")
     parser.add_argument("--table-route", choices=["on", "off"], default="off",
                         help="声明查表题路由开关（B1-A）；on 时允许逐题混合模式："
                              "tableRouteApplied=true 的题可为 hybrid，或回退 vector（tableRouteFallback）")
@@ -213,7 +253,7 @@ def main() -> None:
     route_declared = args.table_route == "on"
     db_conn = None
     neighbor_cache: dict[tuple[str, int, int], str] = {}
-    if loose_radius > 0:
+    if loose_radius > 0 and args.db_name:
         db_conn = loose.connect(args.db_host, args.db_port, args.db_user,
                                 args.db_password or os.environ.get("EVAL_DB_PASSWORD"),
                                 args.db_name)
@@ -253,6 +293,7 @@ def main() -> None:
                     f"错误：题 {question['id']} 实测 retrievalMode={actual_mode} 非法"
                     "（只接受 vector/hybrid）")
             # B1-A 查表题路由：路由题允许逐题混合模式（hybrid 或回退 vector），非路由题仍须等于声明模式
+            decomposed = bool(data.get("decomposed"))
             route_applied = bool(data.get("tableRouteApplied"))
             route_fallback = bool(data.get("tableRouteFallback"))
             if route_applied:
@@ -272,6 +313,9 @@ def main() -> None:
                     raise SystemExit(
                         f"错误：题 {question['id']} 声明 hybrid 但表题回退为 vector"
                         "（v2 集合不可用？请先修正环境）")
+            elif decomposed and args.multihop == "on" and actual_mode == "hybrid":
+                # B1-B 子路 hybrid 实验臂：已分解题的子路走 hybrid，合并后的实测模式即 HYBRID
+                pass
             elif args.mode and actual_mode != args.mode:
                 raise SystemExit(
                     f"错误：题 {question['id']} 实测 retrievalMode={actual_mode}，"
@@ -291,6 +335,7 @@ def main() -> None:
                 "rerank_applied": bool(rerank_applied),
                 "table_route_applied": route_applied,
                 "table_route_fallback": route_fallback,
+                "decomposed": decomposed,
             })
             hits = data.get("hits") or []
             evaluation = evaluate_answer(question, hits)
@@ -310,13 +355,20 @@ def main() -> None:
                 "tail_truncated": data.get("tailTruncated", 0),
                 "latency_ms": latency_ms,
                 "hits": compact_hits(hits),
+            "decomposed": bool(data.get("decomposed")),
+            "subQueryCount": int(data.get("subQueryCount") or 0),
+            "mergeStrategy": data.get("mergeStrategy"),
+            "decompFallback": data.get("decompFallback"),
+            "context_chars": sum(int(h.get("contextChars") or 0) for h in hits),
+            "context_truncated": any(bool(h.get("contextTruncated")) for h in hits),
                 **evaluation,
                 "ndcg_at_5": ndcg_at_5(hits, evaluation["expected_spans"], evaluation["mode"]),
                 "table_route_applied": route_applied,
                 "table_route_fallback": route_fallback,
             }
             if loose_radius > 0 and evaluation["expected_spans"]:
-                contents = loose.loose_contents(db_conn, hits, loose_radius, neighbor_cache)
+                require_context_enabled(bool(data.get("contextEnabled")), question["id"])
+                contents = loose_contents_for(hits, db_conn, loose_radius, neighbor_cache)
                 loose_eval = loose.evaluate(evaluation["expected_spans"], contents, evaluation["mode"])
                 row["loose_passed"] = loose_eval["loose_passed"]
                 row["loose_first_hit_rank"] = loose_eval["loose_first_hit_rank"]
@@ -336,7 +388,8 @@ def main() -> None:
         raise SystemExit("错误：没有任何有效的实测参数，无法生成基线")
     modes = {row["retrieval_mode"] for row in effective_rows}
     # B1-A：路由声明下允许逐题混合模式（routed=hybrid/回退 vector），只对非路由题做唯一性校验
-    plain_rows = [row for row in effective_rows if not row.get("table_route_applied")] \
+    plain_rows = [row for row in effective_rows
+                  if not row.get("table_route_applied") and not row.get("decomposed")] \
         if route_declared else effective_rows
     if route_declared:
         if not plain_rows:
@@ -363,6 +416,7 @@ def main() -> None:
             "单次基线必须 rerank 全开或全关，否则会产出 0.8 这类无法判定的比例")
     rerank_ratio = 1.0 if rerank_values == {True} else 0.0
     degraded_ratio = sum(1 for row in effective_rows if row["mode_degraded"]) / len(effective_rows)
+    decomposed_count = sum(1 for row in effective_rows if row.get("decomposed"))
     table_route_applied_count = sum(1 for row in effective_rows if row.get("table_route_applied"))
     table_route_fallback_count = sum(1 for row in effective_rows if row.get("table_route_fallback"))
     if route_declared and table_route_applied_count == 0:
@@ -378,7 +432,7 @@ def main() -> None:
         bucket["question_count"] += 1
         bucket["_top_n"].add(row["top_n"])
         bucket["_threshold"].add(round(row["threshold"], 9))
-        if not (route_declared and row.get("table_route_applied")):
+        if not (route_declared and (row.get("table_route_applied") or row.get("decomposed"))):
             bucket["_modes"].add(row["retrieval_mode"])
         bucket["_rerank"] += 1 if row["rerank_applied"] else 0
         bucket["_degraded"] += 1 if row["mode_degraded"] else 0
@@ -475,6 +529,11 @@ def main() -> None:
         "loose_passed_count": sum(1 for r in loose_rows if r["loose_passed"]),
         "loose_ndcg_at_5": ndcg_loose,
         "table_route": args.table_route,
+        "multihop": args.multihop,
+        "decomposed_count": decomposed_count,
+        "loose_source": "context" if loose_from_context else ("db" if loose_radius > 0 else None),
+        "context_enabled": loose_from_context,
+        "group_counts": group_counts(answer_rows),
         "table_route_applied_count": table_route_applied_count,
         "table_route_fallback_count": table_route_fallback_count,
         "retrieval_mode_mixed": bool(route_declared and table_route_applied_count > 0),

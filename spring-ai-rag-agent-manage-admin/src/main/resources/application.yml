@@ -146,6 +146,26 @@ app:
   # 库级三态（V17 + kb_qa_config 字段）等表题验收通过后再加。
   table-route:
     enabled: ${APP_RETRIEVAL_TABLE_ROUTE_ENABLED:false}
+  # B1-B 多跳分解（全局开关，默认关）：只拆规则确定的多跳（分号并列/多问号/并列项+公共后缀）。
+  # 子路各自检索但不 rerank、不改写；任一路异常或部分空 → 回退原 query；全空 → 空结果拒答。
+  multihop:
+    enabled: ${APP_RETRIEVAL_MULTIHOP_ENABLED:false}
+    max-sub-queries: 3
+    sub-top-k: 5
+    # 原 query 路径参与合并时预留的席位数（2=变体 A / 3=变体 B）；原路径丢题即判失败
+    orig-seats: ${APP_RETRIEVAL_MULTIHOP_ORIG_SEATS:2}
+    # 席位选择：rank（默认，按原 rank 取前 k）/ diverse（先按 doc 去重各 1 条，实验臂）
+    seat-strategy: ${APP_RETRIEVAL_MULTIHOP_SEAT_STRATEGY:rank}
+    # 子路检索模式实验臂：inherit（跟随库策略，默认）/ vector / hybrid；子路始终不 rerank、不改写
+    sub-mode: ${APP_RETRIEVAL_MULTIHOP_SUB_MODE:inherit}
+  # B1-B 真实 ±3 邻接上下文（全局开关，默认关）：own chunk + 同文档 seq±radius，供 Chat prompt 与
+  # eval/gate loose 共用（单一来源）。预算 12000 总 / 2400 每命中才能保住 loose 65/79；
+  # 改预算必须重生成 v4 基线。
+  context:
+    enabled: ${APP_RETRIEVAL_CONTEXT_ENABLED:false}
+    radius: 3
+    max-total-chars: ${APP_RETRIEVAL_CONTEXT_MAX_TOTAL_CHARS:12000}
+    max-per-hit-chars: ${APP_RETRIEVAL_CONTEXT_MAX_PER_HIT_CHARS:2400}
   # P1.2-S41 显卡自动开关化（默认开 = 探测与准入默认开；在线 rerank 仍默认关）。
   # 6144 MiB 卡实测：可用 4858；embedding 3108 + rerank 3108 = 6216 → 在线链路不能共存，
   # GPU rerank 仅用于离线评测/批处理；详见 docs/s41-gpu-switch.md。

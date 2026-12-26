@@ -80,5 +80,39 @@ python tools/eval/slim_baseline.py --in target/gate-baseline-v3-full.json --out 
 - 非路由题的 `retrievalMode` 必须等于基线；路由题允许 `hybrid` 或回退 `vector`（`tableRouteFallback=true`），
   回退不等于降级噪声，gate 只在「路由题却没走 hybrid 且未标回退」时报 ERROR。
 
+## B1-B：多跳分解 + 真实 ±3 上下文（v4 基线）
+
+**核心完整性约束**：`contextText` 由 `RecallService` 单一生成（own chunk + 同文档 `seq±3`），
+Chat prompt 与 eval/gate loose **读同一份文本**；Python 不再 rebuild DB 邻接（v3 的 legacy DB loose 仅留档）。
+
+**v4 基线**（v3 不覆盖）：
+```powershell
+$env:RAG_ADMIN_PASSWORD="<密码>"
+python tools/eval/run_baseline.py --base-url http://127.0.0.1:8097 --golden docs/eval/golden-set-v2.json `
+  --out target/gate-baseline-v4-full.json --mode vector --table-route off --multihop off --loose-radius 3
+python tools/eval/slim_baseline.py --in target/gate-baseline-v4-full.json --out docs/eval/gate-baseline-v4.json
+```
+服务端需 `--app.retrieval.context.enabled=true`（radius 3 / 12000 / 2400）。严格 rows 应与 v3 相同
+（`strict_results_sha256` = v2 的 `results_sha256`），loose 由 `contextText` 计算（不连 DB）。
+
+**B 验收臂**：服务再加 `--app.retrieval.table-route.enabled=true --app.retrieval.multihop.enabled=true`；
+门禁 **必须显式** `--min-strict-passed 55 --min-multihop-passed 10`（缺这两个参数视为无效）：
+
+```powershell
+python tools/eval/gate.py --base-url http://127.0.0.1:8097 --dataset docs/eval/golden-set-v2.json `
+  --baseline docs/eval/gate-baseline-v4.json --min-strict-passed 55 --min-multihop-passed 10 `
+  --min-table-passed 4
+python tools/eval/gate.py ... --min-strict-passed 56   # 负控：应 FAIL
+python tools/eval/gate.py ... --min-multihop-passed 11  # 负控：应 FAIL
+```
+
+**判定（B1-B 起）**
+- 严格：`LOSE=0`、`REGRESS=0`、`passed ≥ --min-strict-passed`（B 用 55）、`table ≥ 4`、
+  `multihop(multi_doc+multi_segment) ≥ --min-multihop-passed`（B 用 10）；
+  `direct` / `paraphrase` 组 passed **不得低于基线**（D07 拆了也不能掉）。
+- 拒答：`correct_refusal_rate ≥ 基线`。
+- loose：`recall@5_loose` 读 `contextText`，**只报不判**；报告附 `contextChars/contextTruncated`。
+- 报告 JSON 新增 `min_multihop_passed` / `group_counts`（v4 基线也存 `group_counts`）。
+
 **误伤面**：规则只收「显式速查表/答案表」与「第 N 题 + 查找词」；产品侧「第 3 题答案是什么」这类无答案题
 在路由层无法判定答案存在性，会命中——靠 20 道 no_answer 拒答不降守住，`event=table_route` 日志可监控命中面。

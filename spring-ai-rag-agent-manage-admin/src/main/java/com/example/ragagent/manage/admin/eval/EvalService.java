@@ -598,7 +598,20 @@ public class EvalService {
 
     private static List<Map<String, Object>> compactHits(List<RecallResult.Hit> hits) {
         // 与 trace 共用口径（P1.1-S15 F6）：评测详情沿用全量 content，不做截断
-        return TraceHits.compact(hits, 0);
+        List<Map<String, Object>> rows = new ArrayList<>(TraceHits.compact(hits, 0));
+        // B1-B：contextText 只进 eval_run_case（§7.3：trace 形状不变、不存上下文大文本）
+        for (int i = 0; i < rows.size(); i++) {
+            RecallResult.Hit hit = hits.get(i);
+            Map<String, Object> row = new LinkedHashMap<>(rows.get(i));
+            row.put("contextText", hit.contextText());
+            row.put("contextChars", hit.contextChars());
+            row.put("contextTruncated", hit.contextTruncated());
+            row.put("sourceRef", hit.sourceRef());
+            row.put("subQueryIndex", hit.subQueryIndex());
+            row.put("mergeRank", hit.mergeRank());
+            rows.set(i, row);
+        }
+        return rows;
     }
 
     @SuppressWarnings("unchecked")

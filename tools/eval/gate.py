@@ -413,7 +413,8 @@ def current_rows(detail: dict[str, Any], question_by_id: dict[str, dict[str, Any
 def compare(baseline_summary: dict[str, Any], baseline_by_id: dict[str, dict[str, Any]],
             rows: list[dict[str, Any]], reported: dict[str, Any],
             min_strict_passed: int | None = None,
-            min_table_passed: int | None = None) -> dict[str, Any]:
+            min_table_passed: int | None = None,
+            min_multihop_passed: int | None = None) -> dict[str, Any]:
     current_by_id = {row["id"]: row for row in rows}
     baseline_ids = set(baseline_by_id)
     current_ids = set(current_by_id)
@@ -481,6 +482,24 @@ def compare(baseline_summary: dict[str, Any], baseline_by_id: dict[str, dict[str
     if table_target is not None and table_passed < table_target:
         violations.append({"metric": "min_table_passed", "baseline": table_target,
                            "current": table_passed})
+    # B1-B：多跳组（multi_doc+multi_segment）单独达标 + direct/paraphrase 不得低于基线
+    groups = {"multihop": ("multi_doc", "multi_segment"), "direct": ("direct",),
+              "paraphrase": ("paraphrase",)}
+    group_stats = {}
+    for name, difficulties in groups.items():
+        subset = [row for row in rows if str(row.get("difficulty")) in difficulties]
+        group_stats[name] = {"passed": sum(1 for row in subset if row["passed"]),
+                             "count": len(subset)}
+    multihop_target = int(min_multihop_passed) if min_multihop_passed is not None else None
+    if multihop_target is not None and group_stats["multihop"]["passed"] < multihop_target:
+        violations.append({"metric": "min_multihop_passed", "baseline": multihop_target,
+                           "current": group_stats["multihop"]["passed"]})
+    baseline_groups = baseline_summary.get("group_counts") or {}
+    for name, stat in group_stats.items():
+        base = baseline_groups.get(name) or {}
+        if isinstance(base.get("passed"), int) and stat["passed"] < base["passed"]:
+            violations.append({"metric": f"{name}_passed", "baseline": base["passed"],
+                               "current": stat["passed"]})
 
     warnings = []
     for metric in ("recall_at_5", "mrr_at_5", "ndcg_at_5"):
@@ -522,6 +541,8 @@ def compare(baseline_summary: dict[str, Any], baseline_by_id: dict[str, dict[str
         "table_passed": table_passed,
         "table_count": len(table_rows),
         "min_table_passed": table_target,
+        "min_multihop_passed": multihop_target,
+        "group_counts": group_stats,
         "verdict": "PASS" if not lose and not regress and not violations else "FAIL",
     }
 
@@ -610,6 +631,7 @@ def _probe_one(base_url: str, token: str, question: dict[str, Any],
         "rerank_applied": bool(data.get("rerankApplied")),
         "reranked_count": int(data.get("rerankedCount") or 0),
         "table_route_applied": bool(data.get("tableRouteApplied")),
+        "context_enabled": bool(data.get("contextEnabled")),
         "table_route_fallback": bool(data.get("tableRouteFallback")),
     }
     if actual["table_route_applied"]:
@@ -705,13 +727,27 @@ def probe_effective(base_url: str, token: str, question_by_id: dict[str, dict[st
     return probes, declared_mode, declared_rerank
 
 
+def gate_loose_contents(hits, conn, radius: int, cache):
+    """优先用 API 里的 contextText（与产品 prompt 同一份，不连 DB）。"""
+    top = list(hits)[:5]
+    if not top:
+        return []
+    if all("contextText" in h for h in top):
+        return [str(h.get("contextText") or "") for h in top]
+    if conn is None:
+        return [str(h.get("content") or "") for h in top]
+    return loose.loose_contents(conn, hits, radius, cache)
+
+
 def compute_loose_diag(args: argparse.Namespace, rows: list[dict[str, Any]],
                        question_by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """B1-A 宽松口径诊断（只报告，不参与 PASS/FAIL）：只读隔离库取 seq±radius 邻居。"""
     radius = loose.check_radius(args.loose_radius)
-    conn = loose.connect(args.db_host, args.db_port, args.db_user,
-                         args.db_password or os.environ.get("EVAL_DB_PASSWORD"),
-                         args.db_name)
+    context_only = all(all("contextText" in h for h in (row.get("hits") or []))
+                       for row in rows if row.get("hits"))
+    conn = None if context_only else loose.connect(
+        args.db_host, args.db_port, args.db_user,
+        args.db_password or os.environ.get("EVAL_DB_PASSWORD"), args.db_name)
     try:
         cache: dict[tuple[str, int, int], str] = {}
         passed = 0
@@ -723,7 +759,7 @@ def compute_loose_diag(args: argparse.Namespace, rows: list[dict[str, Any]],
             if not spans:
                 continue
             mode = str(question.get("match_mode") or "any")
-            contents = loose.loose_contents(conn, row.get("hits") or [], radius, cache)
+            contents = gate_loose_contents(row.get("hits") or [], conn, radius, cache)
             result = loose.evaluate(spans, contents, mode)
             count += 1
             passed += 1 if result["loose_passed"] else 0
@@ -735,7 +771,8 @@ def compute_loose_diag(args: argparse.Namespace, rows: list[dict[str, Any]],
             "loose_ndcg_at_5": (ndcg_sum / count) if count else None,
         }
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 def run(args: argparse.Namespace) -> int:
@@ -820,9 +857,17 @@ def run(args: argparse.Namespace) -> int:
         rows = current_rows(detail, question_by_id)
         result = compare(baseline.get("summary") or {}, baseline_by_id, rows,
                          detail.get("metrics") or {}, args.min_strict_passed,
-                         args.min_table_passed)
+                         args.min_table_passed, args.min_multihop_passed)
         loose_diag = None
-        if args.db_name:
+        needs_loose = float(baseline_summary.get("loose_radius") or 0) > 0
+        if needs_loose:
+            # P1-2 证真：v4 的 loose 口径必须真的走了 ±3 上下文
+            if not all(p.get("context_enabled") for p in probes):
+                raise GateError(
+                    "v4 基线要求 context 开启，但实测 contextEnabled=false："
+                    "拒绝把 strict 当 loose（请用 --app.retrieval.context.enabled=true 重启服务）")
+            loose_diag = compute_loose_diag(args, rows, question_by_id)
+        elif args.db_name:
             loose_diag = compute_loose_diag(args, rows, question_by_id)
         report.update({
             "run_id": run_id,
@@ -844,6 +889,8 @@ def run(args: argparse.Namespace) -> int:
             "min_strict_passed": result["min_strict_passed"],
             # B1-A：表题组验收证据落盘（判定与终端打印早就有，报告 JSON 之前缺这三个键）
             "table_passed": result["table_passed"],
+            "min_multihop_passed": result.get("min_multihop_passed"),
+            "group_counts": result.get("group_counts"),
             "table_count": result["table_count"],
             "min_table_passed": result["min_table_passed"],
             "loose": loose_diag,
@@ -860,6 +907,8 @@ def run(args: argparse.Namespace) -> int:
         if result.get("min_table_passed") is not None:
             print(f"表题: {result['table_passed']}/{result['table_count']}"
                   f"（验收线 ≥ {result['min_table_passed']}）")
+        for group_name, stat in (result.get("group_counts") or {}).items():
+            print(f"{group_name}: {stat['passed']}/{stat['count']}")
         print(f"拒答: 基线 {result['baseline_correct_refusal_rate']:.4f} → "
               f"本次 {result['correct_refusal_rate']:.4f}（≥基线才算通过）")
         print(f"strict_results_sha256={str(baseline_summary.get('strict_results_sha256'))[:16]}")
@@ -925,6 +974,8 @@ def main() -> None:
                         help="只读隔离库口令；取 --db-password 或环境变量 EVAL_DB_PASSWORD（必填，不兜底 root）")
     parser.add_argument("--db-name", default=None,
                         help="隔离库名（给了才算 loose 诊断；只读 SELECT document_chunk，拒绝线上/带教库）")
+    parser.add_argument("--min-multihop-passed", type=int, default=0,
+                        help="B1-B 多跳组（multi_doc+multi_segment）验收线；B 验收显式传 10")
     parser.add_argument("--min-table-passed", type=int, default=4,
                         help="B1-A 表题验收线（table 组 passed 少于该值即 FAIL；默认 4）")
     parser.add_argument("--debug", action="store_true", help="未预期异常时打印栈")

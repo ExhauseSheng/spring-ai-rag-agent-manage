@@ -88,6 +88,21 @@ public class RetrievalProperties {
     /** B1-A 查表题路由（默认关闭；评测臂显式开）。 */
     private TableRoute tableRoute = new TableRoute();
 
+    /** B1-B 多跳分解（默认关闭）。 */
+    private Multihop multihop = new Multihop();
+
+    /** B1-B 真实 ±3 邻接上下文（默认关闭）。 */
+    private Context context = new Context();
+
+    public Multihop getMultihop() { return multihop; }
+    public void setMultihop(Multihop multihop) {
+        this.multihop = multihop == null ? new Multihop() : multihop;
+    }
+    public Context getContext() { return context; }
+    public void setContext(Context context) {
+        this.context = context == null ? new Context() : context;
+    }
+
     public Mode getMode() { return mode; }
     public void setMode(Mode mode) { this.mode = mode; }
     public TableRoute getTableRoute() { return tableRoute; }
@@ -274,5 +289,91 @@ public class RetrievalProperties {
         public void setCacheSize(int cacheSize) { this.cacheSize = cacheSize; }
         public long getCacheTtlMs() { return cacheTtlMs; }
         public void setCacheTtlMs(long cacheTtlMs) { this.cacheTtlMs = cacheTtlMs; }
+    }
+
+    /**
+     * B1-B 多跳分解（全局开关，默认关；无 KB 级三态、无 V17）。
+     *
+     * <p>开启后只对**规则确定的多跳**问题生效（分号并列 / 多问号 / 并列项+公共后缀）；
+     * 子路各自检索、不 rerank、不改写；任一路异常或部分为空 → 回退原 query；
+     * 全部为空 → 空结果拒答。单跳/改写题零影响。</p>
+     */
+    public static class Multihop {
+
+        private boolean enabled = false;
+        /** 最多几路子问题（2–3；>3 不拆）。 */
+        private int maxSubQueries = 3;
+        /** 子路各自的 topK（3–5）。 */
+        private int subTopK = 5;
+        // 英文并列（and/vs/versus/respectively）拆分为**未支持**（§1.1 R4 只在设计里出现，
+        // 本批无实现）；不保留空开关：要做需单独提需求 + 用例。
+        /**
+         * 合并时给「原 query 路径」保留的席位数（1–3）：B 双向实验用 2（变体 A）/ 3（变体 B）。
+         * 原路径参与合并是「合并不得伤害原路径」的确定性保证（LOSE=0/REGRESS=0 硬条件）。
+         */
+        private int origSeats = 2;
+        /**
+         * 子路检索模式实验臂：{@code inherit}（默认，跟随库策略）/ {@code vector} / {@code hybrid}。
+         * 子路始终不 rerank、不改写。
+         */
+        private SubMode subMode = SubMode.INHERIT;
+
+        /** 子路模式（实验臂，默认跟随库配置）。 */
+        public enum SubMode {
+            INHERIT,
+            VECTOR,
+            HYBRID
+        }
+
+        /** 席位选择策略：{@code RANK}=按原 rank 取前 k（默认）；{@code DIVERSE}=先按文档去重各 1 条。 */
+        public enum SeatStrategy {
+            RANK,
+            DIVERSE
+        }
+
+        private SeatStrategy seatStrategy = SeatStrategy.RANK;
+
+        public SeatStrategy getSeatStrategy() { return seatStrategy; }
+        public void setSeatStrategy(SeatStrategy seatStrategy) {
+            this.seatStrategy = seatStrategy == null ? SeatStrategy.RANK : seatStrategy;
+        }
+
+        public int getOrigSeats() { return origSeats; }
+        public void setOrigSeats(int origSeats) { this.origSeats = origSeats; }
+        public SubMode getSubMode() { return subMode; }
+        public void setSubMode(SubMode subMode) { this.subMode = subMode == null ? SubMode.INHERIT : subMode; }
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public int getMaxSubQueries() { return maxSubQueries; }
+        public void setMaxSubQueries(int maxSubQueries) { this.maxSubQueries = maxSubQueries; }
+        public int getSubTopK() { return subTopK; }
+        public void setSubTopK(int subTopK) { this.subTopK = subTopK; }
+    }
+
+    /**
+     * B1-B 真实 ±3 邻接上下文（全局开关，默认关；评测臂显式开）。
+     *
+     * <p>预算 12000 总 / 2400 每命中（radius 3）：诊断复算显示该预算才能保住 A 的
+     * loose 65/79=0.8228；8000/1600 是成本降档（loose≈59/79）。改预算必须重生成 v4 基线。</p>
+     */
+    public static class Context {
+
+        private boolean enabled = false;
+        /** 邻接半径：只取同文档 seq±radius。 */
+        private int radius = 3;
+        /** 每次问答的上下文总字符上限。 */
+        private int maxTotalChars = 12_000;
+        /** 每个 final hit 的上下文上限。 */
+        private int maxPerHitChars = 2_400;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public int getRadius() { return radius; }
+        public void setRadius(int radius) { this.radius = radius; }
+        public int getMaxTotalChars() { return maxTotalChars; }
+        public void setMaxTotalChars(int maxTotalChars) { this.maxTotalChars = maxTotalChars; }
+        public int getMaxPerHitChars() { return maxPerHitChars; }
+        public void setMaxPerHitChars(int maxPerHitChars) { this.maxPerHitChars = maxPerHitChars; }
     }
 }

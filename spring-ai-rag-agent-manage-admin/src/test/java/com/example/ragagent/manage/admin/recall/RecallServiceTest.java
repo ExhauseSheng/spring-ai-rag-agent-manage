@@ -99,10 +99,15 @@ class RecallServiceTest {
                 new com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver.Policy(
                         retrievalProperties.getMode(), retrievalProperties.getRerank().isEnabled(),
                         retrievalProperties.getQueryRewrite().isEnabled()));
+        com.example.ragagent.manage.admin.retrieval.MultiHopDecomposer decomposer =
+                new com.example.ragagent.manage.admin.retrieval.MultiHopDecomposer(retrievalProperties);
+        com.example.ragagent.manage.admin.recall.AdjacentContextAssembler assembler =
+                new com.example.ragagent.manage.admin.recall.AdjacentContextAssembler(jdbc, retrievalProperties);
         service = new RecallService(vectorStore, jdbc, kbMapper, qaConfigService,
                 hybridRetrievalService, retrievalProperties, rerankService, queryRewriteService,
                 qaTraceService, policyResolver,
-                new com.example.ragagent.manage.admin.retrieval.TableLookupRouter(retrievalProperties));
+                new com.example.ragagent.manage.admin.retrieval.TableLookupRouter(retrievalProperties),
+                decomposer, assembler);
         this.hybridRetrievalService = hybridRetrievalService;
         this.retrievalProperties = retrievalProperties;
         this.rerankService = rerankService;

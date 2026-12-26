@@ -2,6 +2,7 @@ package com.example.ragagent.manage.admin.recall;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -22,7 +23,9 @@ import com.example.ragagent.manage.admin.recall.dto.RecallResult;
 import com.example.ragagent.manage.admin.eval.QaTraceService;
 import com.example.ragagent.manage.admin.eval.TraceHits;
 import com.example.ragagent.manage.admin.retrieval.HybridRetrievalService;
+import com.example.ragagent.manage.admin.retrieval.MultiHopDecomposer;
 import com.example.ragagent.manage.admin.retrieval.QueryRewriteService;
+import com.example.ragagent.manage.admin.retrieval.QuotaMerger;
 import com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver;
 import com.example.ragagent.manage.admin.retrieval.RerankService;
 import com.example.ragagent.manage.admin.retrieval.RetrievalProperties;
@@ -64,13 +67,17 @@ public class RecallService {
     private final QaTraceService qaTraceService;
     private final RetrievalPolicyResolver retrievalPolicyResolver;
     private final TableLookupRouter tableLookupRouter;
+    private final MultiHopDecomposer multiHopDecomposer;
+    private final AdjacentContextAssembler contextAssembler;
     
     public RecallService(VectorStore vectorStore, JdbcTemplate jdbc, KnowledgeBaseMapper kbMapper,
                          QaConfigService qaConfigService, HybridRetrievalService hybridRetrievalService,
                          RetrievalProperties retrievalProperties, RerankService rerankService,
                          QueryRewriteService queryRewriteService, QaTraceService qaTraceService,
                          RetrievalPolicyResolver retrievalPolicyResolver,
-                         TableLookupRouter tableLookupRouter) {
+                         TableLookupRouter tableLookupRouter,
+                         MultiHopDecomposer multiHopDecomposer,
+                         AdjacentContextAssembler contextAssembler) {
         this.vectorStore = vectorStore;
         this.jdbc = jdbc;
         this.kbMapper = kbMapper;
@@ -82,6 +89,8 @@ public class RecallService {
         this.qaTraceService = qaTraceService;
         this.retrievalPolicyResolver = retrievalPolicyResolver;
         this.tableLookupRouter = tableLookupRouter;
+        this.multiHopDecomposer = multiHopDecomposer;
+        this.contextAssembler = contextAssembler;
     }
 
     /**
@@ -101,18 +110,26 @@ public class RecallService {
      * @param sessionId 问答路径的真实 sessionId（写入 trace）；recall-test / 评测传 null。
      *                  旧 4 参重载保留，对外契约不变。
      */
+    /**
+     * 执行一次召回测试（带会话归因，P1.1-S15 F4）。
+     *
+     * <p>B1-B：先看是否可分解（规则确定的多跳）——分解时每路走 {@code retrieveOnce}
+     * （子路不 rerank、不改写，仍走 A 的 table-route + 题号守卫），全部有命中才配额合并；
+     * 任一路异常/部分为空 → 回退原 query；全部分空 → 空结果拒答。最后统一挂 ±3 上下文。</p>
+     *
+     * @param sessionId 问答路径的真实 sessionId（写入 trace）；recall-test / 评测传 null。
+     */
     public RecallResult recall(Long kbId, String question, Integer topN, Double threshold,
                                String sessionId) {
+        long startedAt = System.currentTimeMillis();
         requireVisible(kbId);
         if (question == null || question.isBlank()) {
             throw new BizException(400, "请输入问题");
         }
-        // S44：effective(kbId) 一次查询同时带回 row，策略从 row 解析——不再两次 select
         QaConfigService.Effective cfg = qaConfigService.effective(kbId);
         RetrievalPolicyResolver.Policy policy = retrievalPolicyResolver.resolve(cfg.row());
         int effectiveTopN = topN != null ? topN : cfg.topN();
         double effectiveThreshold = threshold != null ? threshold : cfg.threshold();
-        // 临时参数越界拒绝（与问答配置同源口径，curl 直调同样被拒）
         if (effectiveTopN < 1 || effectiveTopN > MAX_TOP_N) {
             throw new BizException(400, "TopN 需在 1~" + MAX_TOP_N + " 之间");
         }
@@ -120,17 +137,198 @@ public class RecallService {
             throw new BizException(400, "相似度阈值需在 0~1 之间");
         }
 
+        MultiHopDecomposer.Result decomposition = multiHopDecomposer.decompose(question.strip());
+        if (!decomposition.decomposed()) {
+            RecallResult single = retrieveOnce(kbId, cfg, policy, question, topN, threshold, sessionId,
+                    true, true, true);
+            return attachContext(single);
+        }
+
+        int subTopK = Math.max(1, Math.min(retrievalProperties.getMultihop().getSubTopK(), MAX_TOP_N));
+        RetrievalProperties.Mode subMode = subModeOverride();
+        List<RecallResult> subs = new ArrayList<>(decomposition.subQueries().size());
+        boolean subException = false;
+        for (String subQuery : decomposition.subQueries()) {
+            try {
+                subs.add(retrieveOnce(kbId, cfg, policy, subQuery, subTopK, threshold, null,
+                        false, false, false, subMode));
+            } catch (RuntimeException e) {
+                log.warn("子查询检索异常，回退原 query kbId={} sub={} reason={}",
+                        kbId, subQuery, e.getMessage());
+                subException = true;
+                break;
+            }
+        }
+        int subCount = decomposition.subQueries().size();
+        if (subException) {
+            return fallbackToOriginal(kbId, cfg, policy, question, topN, threshold, sessionId,
+                    subCount, "exception", decomposition.rule());
+        }
+        long nonEmpty = subs.stream().filter(r -> !r.hits().isEmpty()).count();
+        if (nonEmpty == 0) {
+            // 全部子路为空 → 空 hits 拒答（不回原 query、**不再多跑一次检索**）
+            boolean subHybrid = subs.stream().anyMatch(r -> "HYBRID".equals(r.retrievalMode()));
+            RecallResult empty = new RecallResult(effectiveTopN, effectiveThreshold, List.of(),
+                    question, null, 0, 0, false, actualMode(subHybrid), false, false, false,
+                    false, false, true, subCount, "quota", "all-empty");
+            log.info("event=multihop kbId={} decomposed=true subQueries={} mergeStrategy=none "
+                    + "decompFallback=all-empty subRerank=false subRewrite=false", kbId, subCount);
+            return attachContext(withMergedTrace(kbId, question, empty, sessionId, startedAt));
+        }
+        if (nonEmpty < subs.size()) {
+            return fallbackToOriginal(kbId, cfg, policy, question, topN, threshold, sessionId,
+                    subCount, "partial", decomposition.rule());
+        }
+        // 必修 1：原 query 路径也作为一路参与合并（预留席位），保证「合并不伤害原路径」
+        RecallResult originalPath = retrieveOnce(kbId, cfg, policy, question, topN, threshold,
+                sessionId, true, true, false);
+        RecallResult merged = mergeSubResults(subs, originalPath, effectiveTopN,
+                effectiveThreshold, question);
+        log.info("event=multihop kbId={} decomposed=true subQueries={} mergeStrategy=quota "
+                        + "decompFallback=null subRerank=false subRewrite=false hits={}",
+                kbId, subCount, merged.hits().size());
+        return attachContext(withMergedTrace(kbId, question, merged, sessionId, startedAt));
+    }
+
+    /** 子路模式实验臂：INHERIT → null（跟随库策略）；VECTOR/HYBRID → 覆盖。 */
+    private RetrievalProperties.Mode subModeOverride() {
+        RetrievalProperties.Multihop.SubMode mode = retrievalProperties.getMultihop().getSubMode();
+        return switch (mode) {
+            case VECTOR -> RetrievalProperties.Mode.VECTOR;
+            case HYBRID -> RetrievalProperties.Mode.HYBRID;
+            default -> null;
+        };
+    }
+
+    /** 回退原 query（异常/部分空）：走完整 A 策略（table-route + rerank + 改写）。 */
+    private RecallResult fallbackToOriginal(Long kbId, QaConfigService.Effective cfg,
+                                            RetrievalPolicyResolver.Policy policy, String question,
+                                            Integer topN, Double threshold, String sessionId,
+                                            int subCount, String reason, String rule) {
+        RecallResult base = retrieveOnce(kbId, cfg, policy, question, topN, threshold, sessionId,
+                true, true, true);
+        log.info("event=multihop kbId={} decomposed=false subQueries={} rule={} decompFallback={}",
+                kbId, subCount, rule, reason);
+        return attachContext(base.withDecomposition(false, subCount, null, reason));
+    }
+
+    /** 配额合并（子路 + 原路径）；表题标记取「任一子路或原路径」。 */
+    private RecallResult mergeSubResults(List<RecallResult> subs, RecallResult originalPath,
+                                         int topN, double threshold, String question) {
+        List<List<QuotaMerger.Item>> perSub = new ArrayList<>(subs.size());
+        Map<Long, RecallResult.Hit> byChunk = new LinkedHashMap<>();
+        boolean anyRoute = originalPath.tableRouteApplied();
+        boolean anyFallback = originalPath.tableRouteFallback();
+        boolean anyHybrid = "HYBRID".equals(originalPath.retrievalMode());
+        for (int sub = 0; sub < subs.size(); sub++) {
+            RecallResult r = subs.get(sub);
+            List<QuotaMerger.Item> items = new ArrayList<>(r.hits().size());
+            for (RecallResult.Hit h : r.hits()) {
+                items.add(new QuotaMerger.Item(h.chunkId(), h.docId(), h.chunkSeq(), h.score(),
+                        h.source(), sub, h.rank() - 1));
+                byChunk.putIfAbsent(h.chunkId(), h);
+            }
+            perSub.add(items);
+            anyRoute |= r.tableRouteApplied();
+            anyFallback |= r.tableRouteFallback();
+            anyHybrid |= "HYBRID".equals(r.retrievalMode());
+        }
+        int subSeats = 1; // 每路子问题 1 席（B1-B 实际口径：子路各 1 + 原路径 5-n，合计 5）
+        int origins = Math.max(0, Math.min(3, retrievalProperties.getMultihop().getOrigSeats()));
+        if (subSeats * subs.size() + origins > topN) {
+            origins = Math.max(0, topN - subSeats * subs.size());
+            log.warn("event=multihop_seats subQueries={} originSeatsClamped={}", subs.size(), origins);
+        }
+        if (!originalPath.hits().isEmpty()) {
+            List<QuotaMerger.Item> origItems = new ArrayList<>(originalPath.hits().size());
+            for (RecallResult.Hit h : originalPath.hits()) {
+                origItems.add(new QuotaMerger.Item(h.chunkId(), h.docId(), h.chunkSeq(), h.score(),
+                        h.source(), subs.size(), h.rank() - 1));
+                byChunk.putIfAbsent(h.chunkId(), h);
+            }
+            perSub.add(origItems);
+        }
+        boolean diverse = retrievalProperties.getMultihop().getSeatStrategy()
+                == RetrievalProperties.Multihop.SeatStrategy.DIVERSE;
+        QuotaMerger.Result mergeResult = originalPath.hits().isEmpty()
+                ? QuotaMerger.merge(perSub, topN)
+                : QuotaMerger.mergeWithSeats(perSub, topN, subSeats, origins, diverse);
+        List<RecallResult.Hit> hits = new ArrayList<>(mergeResult.items().size());
+        int rank = 1;
+        for (QuotaMerger.Item item : mergeResult.items()) {
+            RecallResult.Hit origin = byChunk.get(item.chunkId());
+            if (origin == null) {
+                continue;
+            }
+            hits.add(origin.withMerge(item.subIndex(), item.rankInSub()).withRank(rank++));
+        }
+        RecallResult out = new RecallResult(topN, threshold, hits, question, null, 0, 0, false,
+                actualMode(anyHybrid), false, false, false, anyRoute, anyFallback,
+                true, subs.size(), "quota", null);
+        if (mergeResult.docCapRelaxed()) {
+            log.info("event=multihop kbId=? merge docCapRelaxed=true（同文档上限末尾放宽补满）");
+        }
+        return out;
+    }
+
+    /** 合并路径单独写一条 trace（子路 writeTrace=false，避免 2–3 条碎片 trace）。 */
+    private RecallResult withMergedTrace(Long kbId, String question, RecallResult result,
+                                         String sessionId, long startedAt) {
+        // P2-4：用真实起始时间，recall_ms 覆盖「子路 + 原路径」两次检索的真实耗时
+        Long traceId = recordTrace(kbId, question, question, result.hits(), startedAt, 0, false,
+                "HYBRID".equals(result.retrievalMode()), sessionId);
+        return result.withTraceId(traceId);
+    }
+
+    /** 统一挂 ±3 上下文（context.enabled=false 时原样返回）。 */
+    private RecallResult attachContext(RecallResult result) {
+        boolean enabled = contextAssembler.isEnabled();
+        if (result.hits().isEmpty() || !enabled) {
+            // P1-1/P1-2：显式带出开关状态（默认关时 prompt/loose 必须能证明“未启用”）
+            return result.withContextEnabled(enabled);
+        }
+        int cap = contextAssembler.perHitCap(result.hits().size());
+        List<RecallResult.Hit> hits = new ArrayList<>(result.hits().size());
+        for (RecallResult.Hit h : result.hits()) {
+            AdjacentContextAssembler.HitContext ctx = contextAssembler.assemble(
+                    h.docId(), h.chunkSeq(), h.content(), h.sourceRef(), cap);
+            hits.add(h.withContext(ctx.text(), ctx.chars(), ctx.truncated(),
+                    ctx.seqFrom(), ctx.seqTo()));
+        }
+        return result.withHits(hits).withContextEnabled(true);
+    }
+
+
+    private RecallResult retrieveOnce(Long kbId, QaConfigService.Effective cfg,
+                                     RetrievalPolicyResolver.Policy policy, String question,
+                                     Integer topN, Double threshold, String sessionId,
+                                     boolean allowRerank, boolean allowRewrite,
+                                     boolean writeTrace) {
+        return retrieveOnce(kbId, cfg, policy, question, topN, threshold, sessionId,
+                allowRerank, allowRewrite, writeTrace, null);
+    }
+
+    /** 子路实验臂用：{@code modeOverride} 非 null 时覆盖库策略的检索模式（仍不 rerank/不改写）。 */
+    private RecallResult retrieveOnce(Long kbId, QaConfigService.Effective cfg,
+                                      RetrievalPolicyResolver.Policy policy, String question,
+                                      Integer topN, Double threshold, String sessionId,
+                                      boolean allowRerank, boolean allowRewrite,
+                                      boolean writeTrace, RetrievalProperties.Mode modeOverride) {
+        int effectiveTopN = topN != null ? topN : cfg.topN();
+        double effectiveThreshold = threshold != null ? threshold : cfg.threshold();
+
         // B1-A：查表题路由（只命中题改走 hybrid，同时关掉该题的 rerank/改写）。
         // 开关默认 OFF，评测臂显式开；非命中题与改造前逐字节等价。
         TableLookupRouter.Route route = tableLookupRouter.route(question);
         boolean routeApplied = route.applied();
         RetrievalProperties.Mode effectiveMode = routeApplied
-                ? RetrievalProperties.Mode.HYBRID : policy.mode();
-        boolean effectiveRerankEnabled = routeApplied ? false : policy.rerankEnabled();
+                ? RetrievalProperties.Mode.HYBRID
+                : (modeOverride != null ? modeOverride : policy.mode());
+        boolean effectiveRerankEnabled = routeApplied ? false : (allowRerank && policy.rerankEnabled());
 
         // G3：检索前置 Query 改写（失败/超时/空返回自动回退原 query，绝不 500）；
         // 改写结果仅用于检索，rerank 仍按用户原问题判断相关性（更贴近真实意图）。
-        boolean effectiveQueryRewriteEnabled = routeApplied ? false : policy.queryRewriteEnabled();
+        boolean effectiveQueryRewriteEnabled = routeApplied ? false : (allowRewrite && policy.queryRewriteEnabled());
         String effectiveQuery = queryRewriteService.rewrite(question.strip(), effectiveQueryRewriteEnabled);
         boolean queryRewriteApplied = !effectiveQuery.equals(question.strip());
 
@@ -186,8 +384,8 @@ public class RecallService {
             // F3：hybrid 成功但两路皆空时也要记真实模式（usedHybrid），
             // 否则按 mode=hybrid 过滤会漏掉「hybrid 真跑了但没命中」的样本。
             return new RecallResult(effectiveTopN, effectiveThreshold, List.of(), effectiveQuery,
-                        recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false, usedHybrid,
-                                sessionId), 0, 0, false,
+                        (writeTrace ? recordTrace(kbId, question, effectiveQuery, List.of(), traceStart, 0, false,
+                                usedHybrid, sessionId) : null), 0, 0, false,
                         actualMode(usedHybrid),
                         policy.mode() == RetrievalProperties.Mode.HYBRID && !usedHybrid,
                         effectiveQueryRewriteEnabled, queryRewriteApplied, routeApplied, routeFallback);
@@ -334,7 +532,8 @@ public class RecallService {
                     c.source(),
                     c.fusionScore(),
                     rerankScores.get(pos),
-                    c.bm25Score()));
+                    c.bm25Score(),
+                    0, -1, (String) row.get("source_ref"), null, 0, false, null, null));
         }
         log.info("召回测试 kbId={} queryTopN={} threshold={} mode={} usedHybrid={} rewritten={} candidates={} rerankedCount={} tailTruncated={} validHits={}",
                 kbId, effectiveTopN, effectiveThreshold, actualMode(usedHybrid), usedHybrid,
@@ -344,8 +543,8 @@ public class RecallService {
 
         // G11a：检索 trace（异步尽力写；失败绝不影响本次返回）
         boolean rerankApplied = rerankScores.stream().anyMatch(java.util.Objects::nonNull);
-        Long traceId = recordTrace(kbId, question, effectiveQuery, hits, traceStart,
-                rerankMs, rerankApplied, usedHybrid, sessionId);
+        Long traceId = writeTrace ? recordTrace(kbId, question, effectiveQuery, hits, traceStart,
+                rerankMs, rerankApplied, usedHybrid, sessionId) : null;
         int rerankedCount = (int) rerankScores.stream().filter(java.util.Objects::nonNull).count();
         return new RecallResult(effectiveTopN, effectiveThreshold, hits, effectiveQuery, traceId,
                 tailTruncated, rerankedCount, rerankApplied,
@@ -520,7 +719,7 @@ public class RecallService {
             ph.append(i == 0 ? "?" : ",?");
         }
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT c.id, c.doc_id, c.seq, c.content, d.filename "
+                "SELECT c.id, c.doc_id, c.seq, c.content, c.source_ref, d.filename "
                         + "FROM document_chunk c JOIN document d ON d.id = c.doc_id "
                         + "WHERE d.kb_id = ? AND c.id IN (" + ph + ")",
                 appendKbId(ids, kbId));

@@ -142,6 +142,10 @@ def slim(data: dict[str, Any]) -> dict[str, Any]:
         "mrr_sum": mrr_sum,
         "correct_refusal_rate": summary.get("correct_refusal_rate"),
         "table_route": summary.get("table_route"),
+        "multihop": summary.get("multihop"),
+        "loose_source": summary.get("loose_source"),
+        "context_enabled": summary.get("context_enabled"),
+        "group_counts": summary.get("group_counts"),
         "loose_radius": summary.get("loose_radius"),
         "recall_at_5_loose": summary.get("recall_at_5_loose"),
         "loose_passed_count": sum(1 for row in slim_rows if row.get("loose_passed")),
@@ -167,9 +171,9 @@ def main() -> None:
     try:
         if src.resolve() == dst.resolve():
             raise SlimError("输入和输出不能是同一个文件（会丢失全量基线）")
-        if dst.name == "gate-baseline-v2.json":
+        if dst.name in ("gate-baseline-v2.json", "gate-baseline-v3.json"):
             raise SlimError(
-                "v2 基线只做历史留档，禁止覆盖：请输出 docs/eval/gate-baseline-v3.json")
+                "v2/v3 基线只做历史留档，禁止覆盖：v4 请输出 docs/eval/gate-baseline-v4.json")
         data = load_source(src)
         payload = slim(data)
         declared_passed = data["summary"].get("passed_count")

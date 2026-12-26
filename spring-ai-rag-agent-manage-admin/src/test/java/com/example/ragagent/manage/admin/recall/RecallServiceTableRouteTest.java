@@ -35,6 +35,7 @@ import com.example.ragagent.manage.admin.knowledge.QaConfigService;
 import com.example.ragagent.manage.admin.knowledge.entity.KnowledgeBase;
 import com.example.ragagent.manage.admin.recall.dto.RecallResult;
 import com.example.ragagent.manage.admin.retrieval.HybridRetrievalService;
+import com.example.ragagent.manage.admin.retrieval.MultiHopDecomposer;
 import com.example.ragagent.manage.admin.retrieval.QueryRewriteService;
 import com.example.ragagent.manage.admin.retrieval.RerankService;
 import com.example.ragagent.manage.admin.retrieval.RetrievalPolicyResolver;
@@ -89,7 +90,8 @@ class RecallServiceTableRouteTest {
         QaTraceService qaTraceService = mock(QaTraceService.class);
         service = new RecallService(vectorStore, jdbc, kbMapper, qaConfigService,
                 hybridRetrievalService, props, rerankService, queryRewriteService,
-                qaTraceService, policyResolver, router);
+                qaTraceService, policyResolver, router,
+                new MultiHopDecomposer(props), new AdjacentContextAssembler(jdbc, props));
     }
 
     @AfterEach

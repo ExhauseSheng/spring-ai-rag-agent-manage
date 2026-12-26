@@ -34,7 +34,14 @@ public record ChatAnswer(String answer, List<Citation> citations, boolean refusa
      */
     public record Citation(int rank, Long docId, String filename,
                            Long chunkId, int chunkSeq, String content,
-                           List<CitationHighlighter.TextRange> highlights) {
+                           List<CitationHighlighter.TextRange> highlights,
+                           String sourceRef, Integer contextSeqFrom, Integer contextSeqTo) {
+
+        /** 兼容构造（B1-B 前形态）：无回指字段。 */
+        public Citation(int rank, Long docId, String filename, Long chunkId, int chunkSeq,
+                        String content, List<CitationHighlighter.TextRange> highlights) {
+            this(rank, docId, filename, chunkId, chunkSeq, content, highlights, null, null, null);
+        }
 
         /** 兼容构造（G8b 前形态）：无高亮。 */
         public Citation(int rank, Long docId, String filename,
