@@ -262,8 +262,10 @@ public class RecallService {
             if (!proven) {
                 surviving.clear();
                 texts.clear();
-                log.warn("event=table_route kbId={} applied=true guard=no-question-number numbers={}",
-                        kbId, askedNumbers);
+                // 日志只打前 8 个题号：askedNumbers 已封顶 32，但仍不该把整串塞进日志行
+                log.warn("event=table_route kbId={} applied=true guard=no-question-number "
+                                + "numberCount={} numbers={}",
+                        kbId, askedNumbers.size(), askedNumbers.stream().limit(8).toList());
             }
         }
 

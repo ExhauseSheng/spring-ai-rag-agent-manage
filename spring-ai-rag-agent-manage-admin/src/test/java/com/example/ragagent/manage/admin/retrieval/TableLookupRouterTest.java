@@ -185,6 +185,46 @@ class TableLookupRouterTest {
     }
 
     @Test
+    void oversizedQuestionIsNotRouted() {
+        // DoS 护栏：>2000 字符不路由（不报错、不拒请求，只是退回原检索路径）
+        String longQuestion = "第 1 题的答案是什么？" + "补充说明".repeat(500);
+        assertThat(longQuestion.length()).isGreaterThan(TableLookupRouter.MAX_ROUTABLE_QUESTION_CHARS);
+        assertThat(router(true).route(longQuestion).applied()).isFalse();
+    }
+
+    @Test
+    void normalLengthQuestionIsStillRouted() {
+        String question = "第 4 题（段落信息配对）的答案字母是什么？" + "背景".repeat(400);
+        assertThat(question.length()).isLessThanOrEqualTo(TableLookupRouter.MAX_ROUTABLE_QUESTION_CHARS);
+        assertThat(router(true).route(question).applied()).isTrue();
+    }
+
+    @Test
+    void questionNumbersAreCappedAtThirtyTwo() {
+        // DoS 护栏：「第1、2、…、100题」不得膨胀出 100 个题号
+        StringBuilder sb = new StringBuilder("第");
+        for (int i = 1; i <= 100; i++) {
+            sb.append(i).append(i == 100 ? "" : "、");
+        }
+        sb.append("题的答案是什么？");
+
+        assertThat(TableLookupRouter.questionNumbers(sb.toString()))
+                .hasSize(TableLookupRouter.MAX_QUESTION_NUMBERS);
+    }
+
+    @Test
+    void evidenceScanIsCappedAt4096Chars() {
+        // DoS 护栏：题号证据只在 5000 位后 → 不扫到 ⇒ 不算证据；放在前 4096 内仍算
+        String padding = "无关正文。".repeat(900);
+        String lateEvidence = padding + "99. 配对题答案：C";
+        assertThat(lateEvidence.length()).isGreaterThan(TableLookupRouter.MAX_EVIDENCE_SCAN_CHARS);
+        assertThat(TableLookupRouter.hasNumberEvidence(lateEvidence, 99)).isFalse();
+
+        String earlyEvidence = "99. 配对题答案：C" + padding;
+        assertThat(TableLookupRouter.hasNumberEvidence(earlyEvidence, 99)).isTrue();
+    }
+
+    @Test
     void sectionNumberIsNotEvidenceButDottedAnswerIs() {
         // P3-1：`1.1 安装步骤` 是章节号，不是「第 1 题」的证据
         assertThat(TableLookupRouter.hasNumberEvidence("1.1 安装步骤", 1)).isFalse();

@@ -47,6 +47,15 @@ public class TableLookupRouter {
     private static final int MAX_RANGE_EXPANSION = 20;
     /** 阿拉伯题号的位数上限（超过直接视为解析失败，不抛 NumberFormatException）。 */
     private static final int MAX_ARABIC_DIGITS = 10;
+    /**
+     * 题号总数上限（DoS 护栏）：{@code 第1、2、…、9999题} 这种长问题会让列表与后续
+     * 「题号 × 候选 × 内容扫描」膨胀。达到上限即停止收集，正常问题远不到 32。
+     */
+    static final int MAX_QUESTION_NUMBERS = 32;
+    /** 问题长度上限（DoS 护栏）：超过不路由（不报错、不拒绝请求，只是不走表题路由）。 */
+    static final int MAX_ROUTABLE_QUESTION_CHARS = 2000;
+    /** 证据扫描的内容长度上限（DoS 护栏）：本库 chunk ≤800，正常零影响；防超长 chunk 触发全量扫描。 */
+    static final int MAX_EVIDENCE_SCAN_CHARS = 4096;
 
     /** 查找/对答案类词（英文大写形式靠 CASE_INSENSITIVE 覆盖）。 */
     static final Pattern LOOKUP_TYPE = Pattern.compile(
@@ -70,9 +79,13 @@ public class TableLookupRouter {
         return props != null && props.getTableRoute() != null && props.getTableRoute().isEnabled();
     }
 
-    /** 路由判定：开关关闭或问题为空 → 不路由。 */
+    /** 路由判定：开关关闭、问题为空、或问题超长（DoS 护栏）→ 不路由。 */
     public Route route(String question) {
         if (!isEnabled() || question == null || question.isBlank()) {
+            return NOT_ROUTED;
+        }
+        if (question.length() > MAX_ROUTABLE_QUESTION_CHARS) {
+            // 超长问题（如「第1、2、…、9999题」）不路由：不起作用更不打日志，只是退回原检索路径
             return NOT_ROUTED;
         }
         if (EXPLICIT_TABLE.matcher(question).find()) {
@@ -100,7 +113,7 @@ public class TableLookupRouter {
             return out;
         }
         Matcher matcher = NUMBERED_Q.matcher(question);
-        while (matcher.find()) {
+        while (matcher.find() && out.size() < MAX_QUESTION_NUMBERS) {
             collectNumbers(matcher.group(1), out);
         }
         return out;
@@ -108,9 +121,14 @@ public class TableLookupRouter {
 
     /**
      * 展开一段题号文本（可能有复合分隔符与区间）：{@code "4、5" → [4,5]}、{@code "4-6" → [4,5,6]}。
+     *
+     * <p>总量封顶 {@link #MAX_QUESTION_NUMBERS}（DoS 护栏）：达到上限立刻停止，不再解析后面的题号。</p>
      */
     private static void collectNumbers(String spec, List<Integer> out) {
         for (String part : spec.split(COMPOUND_SEPARATOR)) {
+            if (out.size() >= MAX_QUESTION_NUMBERS) {
+                return;
+            }
             String token = part.trim();
             if (token.isEmpty()) {
                 continue;
@@ -120,7 +138,7 @@ public class TableLookupRouter {
                 int from = parseNumberToken(bounds[0]);
                 int to = parseNumberToken(bounds[1]);
                 if (from > 0 && to >= from && to - from <= MAX_RANGE_EXPANSION) {
-                    for (int n = from; n <= to; n++) {
+                    for (int n = from; n <= to && out.size() < MAX_QUESTION_NUMBERS; n++) {
                         out.add(n);
                     }
                 } else {
@@ -128,7 +146,7 @@ public class TableLookupRouter {
                     if (from > 0) {
                         out.add(from);
                     }
-                    if (to > 0 && to != from) {
+                    if (to > 0 && to != from && out.size() < MAX_QUESTION_NUMBERS) {
                         out.add(to);
                     }
                 }
@@ -176,6 +194,9 @@ public class TableLookupRouter {
             return false;
         }
         String n = Integer.toString(number);
+        // 只扫前 MAX_EVIDENCE_SCAN_CHARS 字符（DoS 护栏）：本库 chunk ≤800，正常零影响
+        String scanned = content.length() <= MAX_EVIDENCE_SCAN_CHARS
+                ? content : content.substring(0, MAX_EVIDENCE_SCAN_CHARS);
         // 按需编译：路由题一次最多 5 个候选，编译开销可忽略；不做静态缓存（题号来自用户输入，
         // 长跑会无界增长，恶意用户能用不同题号撑内存）
         return Pattern.compile(
@@ -188,7 +209,7 @@ public class TableLookupRouter {
                                 + "|\\|[ \\t]*" + n + "[ \\t]*\\|"
                                 // 括号题号：(N)
                                 + "|\\([ \\t]*" + n + "[ \\t]*\\)")
-                .matcher(content).find();
+                .matcher(scanned).find();
     }
 
     /**
