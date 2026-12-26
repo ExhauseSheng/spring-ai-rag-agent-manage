@@ -14,11 +14,51 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "app.ocr")
 public class OcrProperties {
 
-    /** 总开关；默认 false（灰度，显式开启）。 */
+    /** 批 3-A：remote+空端点的启动失败文案（配置/引擎/启动校验共用，测试按它断言）。 */
+    public static final String MISSING_ENDPOINT_MESSAGE =
+            "OCR remote 模式必须配置 app.ocr.endpoint（当前为空）";
+
+    /** 批 3-A 追加：vision 是下一批主线（默认识别引擎），本批只预留枚举值并 fail-fast。 */
+    public static final String VISION_NOT_READY_MESSAGE =
+            "OCR vision 适配器未接入（app.ocr.mode=vision）；本批请用 remote 或 fake";
+
+    /**
+     * 引擎模式（配置唯一入口）：
+     * {@code VISION}=视觉大模型主线（默认，本批适配器未接入 ⇒ 启动失败）；
+     * {@code REMOTE}=企业内网 HTTP OCR；{@code FAKE}=本地内置（零 GPU/零联网）；
+     * {@code OFF}=运维关停 OCR（扫描件上传 400「OCR 未启用」，启动不探活）。
+     */
+    public enum Mode {
+        VISION,
+        REMOTE,
+        FAKE,
+        OFF
+    }
+
+    /**
+     * 旧总开关，批 3-A 起<b>不再参与判定</b>（{@link #isEnabled()} 由 {@link #mode} 派生）；
+     * 字段保留到 batch-3b 删除，避免本批做"只加不删"以外的改动。
+     */
+    @Deprecated
     private boolean enabled = false;
 
-    /** OCR 侧车地址（按租约起停的子进程，端口固定）。 */
-    private String endpoint = "http://127.0.0.1:8020";
+    /**
+     * 引擎模式：默认 {@code vision}（主线目标；本批适配器未接入 ⇒ 启动失败，绝不悄悄降级 fake）。
+     * 企业端点用 {@code remote}（必须配 endpoint），本地调试用 {@code fake}。
+     */
+    private Mode mode = Mode.VISION;
+
+    /** OCR 服务基址（remote 必填；请求打 {@code endpoint + "/ocr"}，探活打 {@code + "/health"}）。 */
+    private String endpoint = "";
+
+    /** 远程服务鉴权（可空；非空时带 {@code Authorization: Bearer}，绝不落日志）。 */
+    private String apiKey = "";
+
+    /** remote 启动探活失败时：true=启动失败（默认），false=WARN 后继续。 */
+    private boolean healthRequired = true;
+
+    /** fake 专用配置（仅本地/测试）。 */
+    private Fake fake = new Fake();
 
     /**
      * 侧车端口兜底值：<b>仅在 {@link #endpoint} 未带端口时生效</b>。
@@ -97,10 +137,23 @@ public class OcrProperties {
     /** 归还轮询上限（毫秒）。 */
     private long freeRestoreTimeoutMs = 5_000L;
 
-    public boolean isEnabled() { return enabled; }
+    /**
+     * 批 3-A：mode 是唯一入口。{@link Mode#OFF} 保留运维一键关停能力（扫描件上传 400），
+     * 其余三态均算启用；旧 {@code enabled} 不再参与判定。
+     */
+    public boolean isEnabled() { return mode != null && mode != Mode.OFF; }
+    @Deprecated
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public Mode getMode() { return mode; }
+    public void setMode(Mode mode) { this.mode = mode == null ? Mode.VISION : mode; }
     public String getEndpoint() { return endpoint; }
     public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
+    public String getApiKey() { return apiKey; }
+    public void setApiKey(String apiKey) { this.apiKey = apiKey; }
+    public boolean isHealthRequired() { return healthRequired; }
+    public void setHealthRequired(boolean healthRequired) { this.healthRequired = healthRequired; }
+    public Fake getFake() { return fake; }
+    public void setFake(Fake fake) { this.fake = fake == null ? new Fake() : fake; }
     /** 端口唯一来源：优先从 endpoint 解析；endpoint 无端口时才回落 {@link #port}。 */
     public int getPort() {
         try {
@@ -142,6 +195,23 @@ public class OcrProperties {
     public void setPageTimeoutMs(int pageTimeoutMs) { this.pageTimeoutMs = pageTimeoutMs; }
     public int getHealthTimeoutMs() { return healthTimeoutMs; }
     public void setHealthTimeoutMs(int healthTimeoutMs) { this.healthTimeoutMs = healthTimeoutMs; }
+
+    /**
+     * fake 引擎配置（仅本地/测试）：{@code app.ocr.fake.fail-pages=3,7}。
+     *
+     * <p>用于验证页级重试与断点续跑；默认空 = 不注入故障。fake 恒零网络/零端口。</p>
+     */
+    public static class Fake {
+
+        private java.util.Set<Integer> failPages = new java.util.LinkedHashSet<>();
+
+        public java.util.Set<Integer> getFailPages() { return failPages; }
+
+        public void setFailPages(java.util.Set<Integer> failPages) {
+            this.failPages = failPages == null
+                    ? new java.util.LinkedHashSet<>() : new java.util.LinkedHashSet<>(failPages);
+        }
+    }
     public int getStartupTimeoutMs() { return startupTimeoutMs; }
     public void setStartupTimeoutMs(int startupTimeoutMs) { this.startupTimeoutMs = startupTimeoutMs; }
     public int getEmbeddingFloorMib() { return embeddingFloorMib; }

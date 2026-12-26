@@ -21,6 +21,10 @@ spring:
       password: root
 
 app:
+  # 批 3-A：本地调试用 Java 内置 fake OCR（零 GPU/零联网/零端口）。
+  # 生产/联调企业内网服务时改 mode: remote 并设置 APP_OCR_ENDPOINT（缺失会启动失败）。
+  ocr:
+    mode: fake
   # S47：默认 DeepSeek 官方；如需百度千帆设 LLM_PROVIDER=qianfan + QIANFAN_API_KEY
   llm:
     provider: ${LLM_PROVIDER:deepseek}

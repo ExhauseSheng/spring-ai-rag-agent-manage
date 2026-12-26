@@ -22,6 +22,10 @@ spring:
       database: 1
 
 app:
+  # 批 3-A：单测/集成测试用内置 fake OCR（零 GPU/零联网/零端口），断网可跑；
+  # remote 模式的启动探活/引擎契约由 OcrStartupValidatorTest / OcrRemoteEngineTest 用 JDK HttpServer 桩覆盖。
+  ocr:
+    mode: fake
   # S41：单测不得起 nvidia-smi / 探测线程，也不得因测试机无卡改变 rerank 行为；
   # 显卡门禁由 GpuBudgetGuardTest / RerankServiceGpuGateTest 用桩快照覆盖。
   gpu:

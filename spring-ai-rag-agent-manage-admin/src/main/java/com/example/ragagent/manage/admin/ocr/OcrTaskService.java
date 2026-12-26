@@ -32,19 +32,20 @@ import com.example.ragagent.manage.admin.storage.StorageService;
 import jakarta.annotation.PreDestroy;
 
 /**
- * OCR 异步任务（S39 Step 5）：提交幂等 → 渲染 → 租约内逐页识别 → 合并 → 复用切分/向量化。
+ * OCR 异步任务（S39 Step 5）：提交幂等 → 渲染 → 逐页识别 → 合并 → 复用切分/向量化。
  *
- * <p><b>抢占（A1）</b>：只有 worker 在页边界检查；有在线问答 → 停侧车/等显存/重暖 →
- * 任务回 PENDING（B3 起已完成页落 V16 并保留，重投续跑，不再从第 1 页重来）；
- * 同一文档在线抢占 ≥5 次 → FAILED「在线问答繁忙，OCR 被反复抢占，请在空闲时段重试」，
- * 与“显存超时”区分。</p>
+ * <p><b>批 3-A A1：不再占本地 GPU</b>。引擎已换成进程内 fake / 企业端点 remote，
+ * 因此本类**不再 acquire/release GPU 租约、不驱逐 embedding、不起本地侧车、不做在线抢占/让路**。
+ * 串行由 {@code ocrExecutor}（core=max=1、queue=32，见 AsyncConfig）保证——租约当年只为
+ * 「GPU 独占 + 在线避让」，不是并发控制。{@code OcrLeaseService}/{@code OcrSidecarLauncher}
+ * 等类本批保留（只加不删）但在这条路径不可达，batch-3b 统一删除；因此原「抢占 ≥5 次 FAILED」
+ * 「显存等待 5min」等状态语义不再出现在本路径。</p>
  *
  * <p><b>断点续跑（B3）</b>：每页识别完立即 upsert `document_ocr_page`；任务开始先读页表，
- * 同 content_hash 的页复用、不调侧车，从第一个缺口页继续。`ocr_pages_done` 由页表行数派生
+ * 同 content_hash 的页复用、不调引擎，从第一个缺口页继续。`ocr_pages_done` 由页表行数派生
  * （单一来源）。重启接管（takeoverOnStartup）把 RUNNING→PENDING 后，同样从这里续跑。</p>
  *
- * <p><b>等待（A1/A4）</b>：5s 轮询超时只作废本次租约、任务回 PENDING；显存等待累计 5min
- * 才 FAILED；PENDING 排队/崩溃由 30min 清扫兜底，RUNNING 执行停滞由 5min 清扫兜底。</p>
+ * <p><b>超时</b>：PENDING 排队/崩溃由 30min 清扫兜底，RUNNING 执行停滞由 5min 清扫兜底。</p>
  */
 @Service
 public class OcrTaskService {
@@ -60,7 +61,7 @@ public class OcrTaskService {
     private final OcrStateWriter stateWriter;
     private final OcrDecisionService decisionService;
     private final OcrPageRenderer renderer;
-    private final OcrSidecarClient client;
+    private final OcrEngine engine;
     private final OcrMarkdownMerger merger;
     private final ParseTaskService parseTaskService;
     private final OcrLeaseService leaseService;
@@ -83,7 +84,7 @@ public class OcrTaskService {
     public OcrTaskService(DocumentMapper documentMapper, DocumentOcrPageMapper pageMapper,
                           StorageService storageService,
                           OcrStateWriter stateWriter, OcrDecisionService decisionService,
-                          OcrPageRenderer renderer, OcrSidecarClient client,
+                          OcrPageRenderer renderer, OcrEngine engine,
                           OcrMarkdownMerger merger, ParseTaskService parseTaskService,
                           OcrLeaseService leaseService, OnlineActivityTracker activity,
                           VramWaitTracker vramWaitTracker, OcrProperties props,
@@ -94,7 +95,7 @@ public class OcrTaskService {
         this.stateWriter = stateWriter;
         this.decisionService = decisionService;
         this.renderer = renderer;
-        this.client = client;
+        this.engine = engine;
         this.merger = merger;
         this.parseTaskService = parseTaskService;
         this.leaseService = leaseService;
@@ -193,7 +194,7 @@ public class OcrTaskService {
             return;
         }
         try {
-            leaseService.beginDocument();
+            // 批 3-A A1：不再进入 GPU 租约/侧车生命周期（beginDocument 也属于旧租约状态机）。
             byte[] bytes;
             try (InputStream in = storageService.load(doc.getStoredPath())) {
                 bytes = in.readAllBytes();
@@ -241,100 +242,37 @@ public class OcrTaskService {
                         reusablePages.size(), images.size(),
                         processed < images.size() ? images.get(processed).pageNo() : "无（全部已完成）");
             }
-            boolean doneAll = processed >= images.size();
-            boolean runningMarked = false;
-            if (doneAll) {
-                // 全部页已落库：不占显卡、不再调侧车，直接重新合并/切分（例如只重试索引失败）
-                if (!stateWriter.markRunning(docId, images.size())) {
-                    cleanupPlan(docId);
-                    return;
-                }
-                runningMarked = true;
+            // 批 3-A A1：OCR 引擎已改为「进程内 fake / 企业端点 remote」，**不再占本地 GPU**：
+            // 不取租约、不驱逐 embedding、不起本地侧车、不做在线抢占/让路；串行由
+            // ocrExecutor(core=max=1, queue=32，见 AsyncConfig) 保证——租约当年只为
+            // 「GPU 独占 + 在线避让」，不是并发控制。OcrLeaseService/OcrSidecarLauncher 等
+            // 类本批保留但在这条路径不可达，batch-3b 统一删除。
+            if (!stateWriter.markRunning(docId, images.size())) {
+                cleanupPlan(docId);
+                return;
             }
-            while (!doneAll) {
-                OcrLeaseService.LeaseOutcome outcome = leaseService.acquire();
-                if (!outcome.granted()) {
-                    if (outcome.vramTimeout()) {
-                        stateWriter.markFailed(docId, VRAM_TIMEOUT_REASON);
-                        cleanupPlan(docId);
-                    } else if (outcome.busy()) {
-                        long now = System.currentTimeMillis();
-                        if (outcome.vramShort()) {
-                            long waited = vramWaitTracker.noteShort(docId, now);
-                            if (waited >= props.getPendingTimeoutMs()) {
-                                stateWriter.markFailed(docId, VRAM_TIMEOUT_REASON);
-                                cleanupPlan(docId);
-                                return;
-                            }
-                            log.info("OCR 显存不足累计 {}ms（阈值 {}ms）docId={}",
-                                    waited, props.getPendingTimeoutMs(), docId);
-                        } else {
-                            // 有流量让路不累计显存等待
-                            vramWaitTracker.clear(docId);
-                        }
-                        // 关键：先写回 PENDING 再重投；RUNNING 状态下重投会被守卫静默丢弃
-                        stateWriter.markWaitingPending(docId);
-                        log.info("OCR 让路等待（回到 PENDING，已完成页保留续跑）docId={} reason={}",
-                                docId, outcome.reason());
-                        scheduleRetry(docId);
-                    } else {
-                        stateWriter.markFailed(docId, outcome.reason());
-                        cleanupPlan(docId);
-                    }
+            while (processed < images.size()) {
+                OcrPageRenderer.PageImage image = images.get(processed);
+                if (reusablePages.contains(image.pageNo())) {
+                    // 缺口之后的已成功页：复用缓存，不调引擎
+                    processed++;
+                    continue;
+                }
+                OcrPageResult pageResult = ocrWithRetry(docId, image);
+                if (pageResult != null) {
+                    // 批 3-A 最小契约只有 markdown：text=markdown，is_table 由 GFM 表格推导；
+                    // 下游 merger/DB 字段保持不变，侧车类留到 batch-3b 删除。
+                    OcrSidecarClient.PageResult result = toPageResult(pageResult);
+                    // 每页识别完立即 upsert（不是全跑完再批量写）；content_hash 判等复用
+                    pageMapper.upsert(toPageRow(docId, image, result,
+                            hashes.get(image.pageNo())));
+                    results.put(image.pageNo(), result);
+                }
+                processed++;
+                // 进度只由 V16 页表行数派生（单一来源）
+                if (!stateWriter.syncProgress(docId)) {
                     return;
                 }
-                vramWaitTracker.clear(docId);
-                try {
-                    if (!runningMarked) {
-                        // RUNNING 只在真正拿到租约后才成立（P1-1）
-                        if (!stateWriter.markRunning(docId, images.size())) {
-                            cleanupPlan(docId);
-                            return;
-                        }
-                        runningMarked = true;
-                    }
-                    while (processed < images.size()) {
-                        if (leaseService.shouldPreempt()) {
-                            int count = preemptCounts.merge(docId, 1, Integer::sum);
-                            log.warn("OCR 在线抢占 docId={} preemptCount={} pagesDone={} inFlight={} lastChatAt={}",
-                                    docId, count, processed, activity.inFlight(), activity.lastChatAt());
-                            if (count >= 5) {
-                                stateWriter.markPreemptFailed(docId, PREEMPT_FAIL_REASON);
-                                cleanupPlan(docId);
-                            } else {
-                                stateWriter.markPreemptedPending(docId);
-                                log.info("OCR 抢占让路回 PENDING，已完成页保留续跑 docId={} preemptCount={}",
-                                        docId, count);
-                                scheduleRetry(docId);
-                            }
-                            return;
-                        }
-                        OcrPageRenderer.PageImage image = images.get(processed);
-                        if (reusablePages.contains(image.pageNo())) {
-                            // 缺口之后的已成功页：复用缓存，不调侧车
-                            processed++;
-                            continue;
-                        }
-                        OcrSidecarClient.PageResult result = ocrWithRetry(docId, image);
-                        if (result != null) {
-                            // 每页识别完立即 upsert（不是全跑完再批量写）；content_hash 判等复用
-                            pageMapper.upsert(toPageRow(docId, image, result,
-                                    hashes.get(image.pageNo())));
-                            results.put(image.pageNo(), result);
-                        }
-                        processed++;
-                        // 进度只由 V16 页表行数派生（单一来源）
-                        if (!stateWriter.syncProgress(docId)) {
-                            return;
-                        }
-                        if (leaseService.leaseLimitReached()) {
-                            break;
-                        }
-                    }
-                } finally {
-                    leaseService.release();
-                }
-                doneAll = processed >= images.size();
             }
 
             List<Integer> missingPages = OcrResumePlanner.missingPages(pageNos, results.keySet());
@@ -378,19 +316,53 @@ public class OcrTaskService {
         return row;
     }
 
-    private OcrSidecarClient.PageResult ocrWithRetry(Long docId, OcrPageRenderer.PageImage image) {
+    private OcrPageResult ocrWithRetry(Long docId, OcrPageRenderer.PageImage image) {
         for (int attempt = 1; attempt <= props.getPageRetries(); attempt++) {
             try {
-                return client.ocr(image.pageNo(), image.png());
+                return engine.recognize(new OcrPageRequest(
+                        image.pageNo(), image.png(), "image/png", null));
             } catch (Exception e) {
-                log.warn("OCR 页失败 docId={} page={} attempt={}/{} reason={}",
-                        docId, image.pageNo(), attempt, props.getPageRetries(), e.getMessage());
+                boolean retryable = !(e instanceof OcrEngineException)
+                        || ((OcrEngineException) e).isRetryable();
+                log.warn("OCR 页失败 docId={} page={} engine={} attempt={}/{} retryable={} reason={}",
+                        docId, image.pageNo(), engine.name(), attempt, props.getPageRetries(),
+                        retryable, e.getMessage());
+                if (!retryable) {
+                    // B1：远端 4xx（除 429）/已关闭等重试无意义，立即停止页级重试
+                    log.warn("OCR 页不可重试，停止重试 docId={} page={} reason={}",
+                            docId, image.pageNo(), e.getMessage());
+                    return null;
+                }
                 if (attempt < props.getPageRetries()) {
                     sleep(attempt == 1 ? 1000L : 4000L);
                 }
             }
         }
         return null;
+    }
+
+    /** 最小契约 → 既有落库/合并字段（text=markdown；is_table 用 GFM 分隔行推导）。 */
+    static OcrSidecarClient.PageResult toPageResult(OcrPageResult page) {
+        String markdown = page.markdown() == null ? "" : page.markdown();
+        return new OcrSidecarClient.PageResult(markdown, markdown, hasMarkdownTable(markdown));
+    }
+
+    /** 保守的 GFM 表格探测：上一行含 '|'，本行是仅由 | - : 空白组成且含 '-' 的分隔行。 */
+    static boolean hasMarkdownTable(String markdown) {
+        if (markdown == null || markdown.isBlank()) {
+            return false;
+        }
+        String[] lines = markdown.split("\n", -1);
+        for (int i = 0; i + 1 < lines.length; i++) {
+            if (!lines[i].contains("|")) {
+                continue;
+            }
+            String separator = lines[i + 1].strip();
+            if (separator.contains("-") && separator.matches("[|:\\-\\s]+")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void scheduleRetry(Long docId) {

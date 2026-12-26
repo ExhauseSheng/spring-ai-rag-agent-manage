@@ -142,9 +142,28 @@ npm run e2e:clean
 
 > 加权 RRF 的 `dense-weight` 默认 **1.0**（等权）：sweep 实测 w=2:1 会让 table recall 掉回 0.25，权重不是好旋钮。
 
+## OCR 模式（批 3-A）
+
+| 配置 | 说明 |
+|---|---|
+| `app.ocr.mode=vision`（默认） | 视觉大模型主线（OpenAI 兼容，下一批接入）。**本批适配器未接入 ⇒ 启动失败**（`vision 适配器未接入`），不静默降级 |
+| `app.ocr.mode=remote` | 企业内网 OCR：必配 `APP_OCR_ENDPOINT`；启动时 `GET {endpoint}/health` 探活（3s）。缺失或不可达且 `health-required=true` → **启动失败** |
+| `app.ocr.mode=fake` | Java 内置确定性 fake：零 GPU/零联网/零端口/零费用，只用于本地调试与断网测试 |
+
+```bash
+# 本地调试（fake）
+mvn spring-boot:run -Dspring-boot.run.arguments=--app.ocr.mode=fake
+# 故障注入：第 3 页失败（验证页级重试/断点续跑）
+mvn spring-boot:run -Dspring-boot.run.arguments="--app.ocr.mode=fake --app.ocr.fake.fail-pages=3"
+```
+
+remote 线路（内部契约）：`POST {endpoint}/ocr`，JSON `{page_no,image_base64,content_type?,lang?}` →
+`{page_no?,markdown}`；`app.ocr.api-key` 非空时带 `Authorization: Bearer <key>`（不落日志）。
+`remote` 启动探活不可达且 `health-required=false` 时只 WARN 继续（首次识别会失败）。
+
 ## 已知限制
 
-- **无 OCR**：扫描版 PDF 无法解析。当前仅提取文本层，需先 OCR 成可复制文本再上传。
+- **OCR 依赖企业内网服务**：`mode=remote` 必须能访问 `APP_OCR_ENDPOINT`；无外网/内网服务时本地只能用 fake（不产生真实识别结果）。
 - **无流式输出**：问答为一次性完整返回，不是 SSE/流式打字机效果。
 - **单进行中会话**：每个「用户 × 知识库」只有一个进行中会话；「新建对话」会清空该会话历史与压缩摘要。
 - **失败文档弹窗上限**：首页概览的失败文档弹窗最多展示最近 100 条；失败总数 > 100 时标题显示「共 N 条，展示最近 100 条」。

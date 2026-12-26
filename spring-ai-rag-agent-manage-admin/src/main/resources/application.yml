@@ -166,8 +166,18 @@ app:
   # 显存口径：准入 requiredMib=3214（used 侧取大）+ 300 经验余量 = 3514；
   # embedding 归还轮询用 3400（3108 + 约 9.4%）——两者用途不同，禁止“统一”。
   ocr:
-    enabled: ${OCR_ENABLED:false}
-    endpoint: http://127.0.0.1:8020
+    # 批 3-A：配置唯一入口，三态：
+    #   vision（默认主线，下一批接入 OpenAI 兼容视觉大模型；本批未接入 ⇒ 启动失败）
+    #   remote（企业内网 OCR，必须配 APP_OCR_ENDPOINT）
+    #   fake  （Java 内置，零 GPU/零联网/零费用，仅本地调试/测试）
+    # 默认绝不静默降级 fake 出假数据；本地显式 --app.ocr.mode=fake。
+    mode: ${APP_OCR_MODE:vision}
+    endpoint: ${APP_OCR_ENDPOINT:}
+    api-key: ${APP_OCR_API_KEY:}
+    health-required: ${APP_OCR_HEALTH_REQUIRED:true}
+    # vision（下一批）：走 OpenAI 兼容协议，可配 base-url + model 以接企业内网 Qwen-VL/GLM-4V 等；
+    # 本批只预留枚举，不加适配器。页级保真校验（needs-review）与页结果表校验状态也在下一批。
+    # fake 故障注入（仅本地/测试）：app.ocr.fake.fail-pages=3（逗号分隔页号），默认空。
     port: 8020
     python-path: ${OCR_PYTHON_PATH:}
     # P2：显式 cuDNN DLL 目录（torch/lib）。launcher 启动前校验存在并显式传给子进程；

@@ -33,6 +33,9 @@ spring:
         collection-name: kb_chunks_e2e
 
 app:
+  # 批 3-A：E2E 隔离环境用内置 fake OCR（零 GPU/零联网，避免依赖本机侧车）。
+  ocr:
+    mode: fake
   llm:
     provider: ${LLM_PROVIDER:deepseek}
   # G1 混合检索 v2 集合隔离：e2e 使用独立 collection，绝不污染生产 kb_chunks_v2

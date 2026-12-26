@@ -58,7 +58,7 @@ class OcrForceReenqueueProgressTest {
         service = new OcrTaskService(
                 documentMapper, pageMapper, mock(StorageService.class), stateWriter,
                 mock(OcrDecisionService.class), mock(OcrPageRenderer.class),
-                mock(OcrSidecarClient.class), mock(OcrMarkdownMerger.class),
+                mock(OcrEngine.class), mock(OcrMarkdownMerger.class),
                 mock(ParseTaskService.class), mock(OcrLeaseService.class),
                 mock(OnlineActivityTracker.class), mock(VramWaitTracker.class),
                 new OcrProperties(), executor);
