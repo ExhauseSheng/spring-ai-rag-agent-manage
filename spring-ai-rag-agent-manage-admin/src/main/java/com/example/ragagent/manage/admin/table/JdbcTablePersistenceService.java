@@ -2,11 +2,15 @@ package com.example.ragagent.manage.admin.table;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -274,14 +278,15 @@ public class JdbcTablePersistenceService implements TablePersistenceService {
                       needs_review, align)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", columnArgs);
         }
-        insertRowsAndCells(tableId, effectiveRows);
+        insertRowsAndCells(tableId, effectiveRows, inferredTypes(tableAnalysis));
         boolean counted = "EXTRACTED".equals(status) || "PARTIAL".equals(status);
         boolean hasReview = tableAnalysis.reviewCount() > 0;
         boolean rejected = "REJECTED".equals(status);
         return new InsertOutcome(tableId, counted, complete, hasReview, rejected);
     }
 
-    private void insertRowsAndCells(long tableId, List<TableRow> rows) {
+    private void insertRowsAndCells(long tableId, List<TableRow> rows,
+                                    Map<Integer, String> inferredTypes) {
         List<Object[]> rowArgs = new ArrayList<>(rows.size());
         List<Long> rowIds = new ArrayList<>(rows.size());
         for (TableRow row : rows) {
@@ -312,7 +317,9 @@ public class JdbcTablePersistenceService implements TablePersistenceService {
                 if (cell.valueType() == TableCell.CellType.EMPTY) {
                     continue;   // 空占位不落库（§2.2），逻辑列号仍由行/列保留
                 }
-                cellArgs.add(cellArgs(rowId, tableId, cell));
+                cellArgs.add(cellArgs(rowId, tableId,
+                        row.rowType() == TableRow.RowType.HEADER
+                                ? cell : typeCell(cell, inferredTypes.get(cell.colIndex()))));
                 total++;
                 if (cellArgs.size() >= CELL_BATCH) {
                     jdbc.batchUpdate(CELL_SQL, cellArgs);
@@ -338,8 +345,10 @@ public class JdbcTablePersistenceService implements TablePersistenceService {
     private Object[] cellArgs(long rowId, long tableId, TableCell cell) {
         int maxChars = Math.max(1, props.getMaxCellChars());
         String valueText = trim(cell.valueText(), maxChars);
+        Long epochMs = cell.valueEpochMs() == null
+                ? epochMillis(cell.valueDate()) : cell.valueEpochMs();
         return new Object[]{IdWorker.getId(), tableId, rowId, cell.rowIndex(), cell.colIndex(),
-                valueText, cell.valueNum(), timestamp(cell.valueDate()), cell.valueEpochMs(),
+                valueText, cell.valueNum(), timestamp(cell.valueDate()), epochMs,
                 cell.valueType() == null ? "TEXT" : cell.valueType().name(),
                 trim(cell.rawText(), 1000), cell.merged() ? 1 : 0,
                 cell.merged() ? cell.mergeOriginRow() : null,
@@ -347,6 +356,161 @@ public class JdbcTablePersistenceService implements TablePersistenceService {
                 Math.max(1, cell.mergeRowSpan()), Math.max(1, cell.mergeColSpan()),
                 cell.confidence() == 0.0 ? null : BigDecimal.valueOf(cell.confidence()),
                 toJson(cell.warnings())};
+    }
+
+    // ===== P1：docx/md 文本单元格按列类型补 value_num/value_date =====
+
+    private static final String TYPE_PARSE_FAILED = "TYPE_PARSE_FAILED";
+
+    private static final List<DateTimeFormatter> DATE_TIME_FORMATS = List.of(
+            DateTimeFormatter.ofPattern("yyyy-M-d H:m:s"),
+            DateTimeFormatter.ofPattern("yyyy-M-d H:m"),
+            DateTimeFormatter.ofPattern("yyyy/M/d H:m:s"),
+            DateTimeFormatter.ofPattern("yyyy/M/d H:m"),
+            DateTimeFormatter.ofPattern("yyyy年M月d日 H:m:s"),
+            DateTimeFormatter.ofPattern("yyyy年M月d日 H:m"));
+
+    private static final List<DateTimeFormatter> DATE_FORMATS = List.of(
+            DateTimeFormatter.ISO_LOCAL_DATE,
+            DateTimeFormatter.ofPattern("yyyy/M/d"),
+            DateTimeFormatter.ofPattern("yyyy.M.d"),
+            DateTimeFormatter.ofPattern("yyyy年M月d日"));
+
+    private static Map<Integer, String> inferredTypes(
+            ColumnAnalysisService.TableAnalysis analysis) {
+        Map<Integer, String> types = new LinkedHashMap<>();
+        for (ColumnAnalysisService.ColumnAnalysis column : analysis.columns()) {
+            types.put(column.colIndex(), column.inferredType());
+        }
+        return types;
+    }
+
+    /**
+     * 落库前类型化：docx/md 提取器只产 TEXT，列字典却把「金额/日期/学号」推断为 MONEY/NUMBER/DATE；
+     * 这里按列类型补 {@code value_num/value_date}（显示值 value_text 不变），解析失败保留 TEXT 并加
+     * 稳定 warning {@code TYPE_PARSE_FAILED}。已有的 NUMBER/MONEY/DATE 单元格原样保留。
+     */
+    static TableCell typeCell(TableCell cell, String inferredType) {
+        if (cell.valueType() != TableCell.CellType.TEXT || cell.valueText() == null
+                || inferredType == null || inferredType.isBlank()) {
+            return cell;
+        }
+        String type = inferredType.strip().toUpperCase(Locale.ROOT);
+        String text = cell.valueText().strip();
+        if (text.isEmpty()) {
+            return cell;
+        }
+        return switch (type) {
+            case "NUMBER", "MONEY" -> {
+                BigDecimal number = parseDecimal(text);
+                yield number == null ? parseFailed(cell)
+                        : typed(cell, "MONEY".equals(type)
+                                ? TableCell.CellType.MONEY : TableCell.CellType.NUMBER, number,
+                                null);
+            }
+            case "DATE" -> {
+                LocalDateTime dateTime = parseDateTimeText(text);
+                yield dateTime == null ? parseFailed(cell)
+                        : typed(cell, TableCell.CellType.DATE, null,
+                                dateTime.toLocalDate().atStartOfDay());
+            }
+            case "DATETIME" -> {
+                LocalDateTime dateTime = parseDateTimeText(text);
+                yield dateTime == null ? parseFailed(cell)
+                        : typed(cell, TableCell.CellType.DATETIME, null, dateTime);
+            }
+            case "BOOL" -> isBoolText(text)
+                    ? typed(cell, TableCell.CellType.BOOL, null, null) : parseFailed(cell);
+            default -> cell;
+        };
+    }
+
+    private static TableCell typed(TableCell cell, TableCell.CellType type, BigDecimal number,
+                                   LocalDateTime date) {
+        List<String> warnings = cell.warnings() == null
+                ? List.of() : List.copyOf(cell.warnings());
+        return new TableCell(cell.rowIndex(), cell.colIndex(), cell.sourceRowNo(),
+                cell.sourceColNo(), cell.valueText(), cell.rawText(), type, number, date, null,
+                cell.merged(), cell.mergeOriginRow(), cell.mergeOriginCol(),
+                cell.mergeRowSpan(), cell.mergeColSpan(), cell.confidence(), warnings);
+    }
+
+    private static TableCell parseFailed(TableCell cell) {
+        List<String> warnings = cell.warnings() == null
+                ? new ArrayList<>() : new ArrayList<>(cell.warnings());
+        warnings.add(TYPE_PARSE_FAILED);
+        return new TableCell(cell.rowIndex(), cell.colIndex(), cell.sourceRowNo(),
+                cell.sourceColNo(), cell.valueText(), cell.rawText(),
+                TableCell.CellType.TEXT, null, null, null, cell.merged(),
+                cell.mergeOriginRow(), cell.mergeOriginCol(), cell.mergeRowSpan(),
+                cell.mergeColSpan(), cell.confidence(), warnings);
+    }
+
+    static BigDecimal parseDecimal(String text) {
+        String normalized = text.replace(",", "").replace("，", "")
+                .replace("￥", "").replace("¥", "").replace("$", "")
+                .replace("€", "").replace("£", "").replace(" ", "")
+                .replace("\u00A0", "");
+        if (normalized.endsWith("元")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        if (!normalized.matches("[+-]?\\d+(\\.\\d+)?")) {
+            return null;
+        }
+        try {
+            BigDecimal decimal = new BigDecimal(normalized);
+            if (decimal.scale() > 10 || decimal.precision() - decimal.scale() > 28) {
+                return null;
+            }
+            return decimal;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    static LocalDateTime parseDateTimeText(String text) {
+        String value = text.strip();
+        try {
+            return LocalDateTime.parse(value);
+        } catch (RuntimeException ignored) {
+            // 继续尝试常见格式
+        }
+        for (DateTimeFormatter format : DATE_TIME_FORMATS) {
+            try {
+                return LocalDateTime.parse(value, format);
+            } catch (RuntimeException ignored) {
+                // 下一格式
+            }
+        }
+        LocalDate date = parseDateText(value);
+        return date == null ? null : date.atStartOfDay();
+    }
+
+    private static LocalDate parseDateText(String value) {
+        try {
+            return LocalDate.parse(value);
+        } catch (RuntimeException ignored) {
+            // 继续尝试常见格式
+        }
+        for (DateTimeFormatter format : DATE_FORMATS) {
+            try {
+                return LocalDate.parse(value, format);
+            } catch (RuntimeException ignored) {
+                // 下一格式
+            }
+        }
+        return null;
+    }
+
+    private static boolean isBoolText(String text) {
+        String value = text.strip().toLowerCase(Locale.ROOT);
+        return "true".equals(value) || "false".equals(value) || "是".equals(value)
+                || "否".equals(value) || "1".equals(value) || "0".equals(value);
+    }
+
+    private Long epochMillis(LocalDateTime value) {
+        return value == null ? null
+                : value.atZone(ZoneId.of(props.getTimezone())).toInstant().toEpochMilli();
     }
 
     /** 失败（回滚后）：旧表保留可用，只把文档级状态改成 PARTIAL + 稳定原因。 */
