@@ -33,10 +33,10 @@ public class TableIngestService {
 
     private static final Logger log = LoggerFactory.getLogger(TableIngestService.class);
 
-    /** 旧的可用表状态（§8.2：A6 只读这两种）。 */
+    /** 旧的可用表状态（§8.2 + P1-1：PARTIAL 也是「有可用列」的表）。 */
     private static final String USABLE_STATUS_SQL =
             "SELECT COUNT(*) FROM document_table WHERE doc_id = ?"
-                    + " AND status IN ('EXTRACTED','READY')";
+                    + " AND status IN ('EXTRACTED','READY','PARTIAL')";
 
     private final TableProperties props;
     private final TableExtractionService extractionService;

@@ -308,3 +308,20 @@ app:
       max-merged-regions: ${APP_TABLE_MAX_MERGED_REGIONS:10000}
       extract-timeout-ms: ${APP_TABLE_EXTRACT_TIMEOUT_MS:60000}
       timezone: ${APP_TABLE_TIMEZONE:Asia/Shanghai}
+    # A5 列字典：种子资源 + 库级覆盖（column_synonym，只读）；LLM 兜底默认关。
+    column-dictionary:
+      seed: classpath:table/column-dictionary.tsv
+      type-sample-size: 50
+      type-ratio: 0.8
+      group-cardinality-max: 0.20
+      group-confidence-min: 0.5
+      review-confidence: 0.6
+      llm:
+        enabled: ${APP_TABLE_COLUMN_DICT_LLM_ENABLED:false}
+        timeout-ms: ${APP_TABLE_COLUMN_DICT_LLM_TIMEOUT_MS:2000}
+        max-columns-per-request: 20
+        max-sample-chars: 32
+        base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+        model: ${DEEPSEEK_TRANSLATE_MODEL:deepseek-chat}
+        api-key: ${DEEPSEEK_API_KEY:}
+        cache-size: 1000

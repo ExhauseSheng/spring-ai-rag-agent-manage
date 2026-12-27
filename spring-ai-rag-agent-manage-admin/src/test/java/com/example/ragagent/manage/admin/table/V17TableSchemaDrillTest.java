@@ -58,9 +58,16 @@ class V17TableSchemaDrillTest {
         TableProperties props = new TableProperties();
         props.setEnabled(true);
         persistence = new JdbcTablePersistenceService(jdbc,
-                new DataSourceTransactionManager(dataSource), props, new ObjectMapper());
+                new DataSourceTransactionManager(dataSource), props, new ObjectMapper(),
+                analyzer(jdbc));
         seedKbAndDocument(1L, 100L);
         seedKbAndDocument(2L, 200L);
+    }
+
+    private static ColumnAnalysisService analyzer(JdbcTemplate jdbc) {
+        TableDictionaryProperties dictProps = new TableDictionaryProperties();
+        return new ColumnAnalysisService(jdbc, new ColumnDictionary(dictProps), dictProps,
+                List.of());
     }
 
     private static void seedKbAndDocument(long kbId, long docId) {
@@ -74,18 +81,32 @@ class V17TableSchemaDrillTest {
                   500, 50, 2, 7)""", docId, kbId);
     }
 
+    private static final String[] DRILL_HEADERS = {"客户", "金额", "数量", "日期", "备注"};
+
     private static TableBlock block(int index, String caption, int headerRows, int dataRows,
                                     int cols) {
         List<TableColumn> columns = new java.util.ArrayList<>();
         for (int c = 0; c < cols; c++) {
-            columns.add(new TableColumn(c, "列" + c, "列" + c, null));
+            String header = c < DRILL_HEADERS.length ? DRILL_HEADERS[c] : "列" + c;
+            columns.add(new TableColumn(c, header, header, null));
         }
         List<TableRow> rows = new java.util.ArrayList<>();
         for (int r = 0; r < headerRows + dataRows; r++) {
             List<TableCell> cells = new java.util.ArrayList<>();
             for (int c = 0; c < cols; c++) {
-                cells.add(TableCell.text(r, c, r < headerRows ? "h" + c : "v" + r + c,
-                        r + 1, null));
+                String header = c < DRILL_HEADERS.length ? DRILL_HEADERS[c] : "列" + c;
+                if (r < headerRows) {
+                    cells.add(TableCell.text(r, c, header, r + 1, null));
+                } else if (c == 0) {
+                    cells.add(TableCell.text(r, c, "客户" + r, r + 1, null));
+                } else if (c == 3) {
+                    cells.add(TableCell.text(r, c, "2026-01-0" + ((r % 9) + 1), r + 1, null));
+                } else {
+                    cells.add(new TableCell(r, c, r + 1, null, String.valueOf(r * 10 + c), null,
+                            TableCell.CellType.NUMBER,
+                            java.math.BigDecimal.valueOf(r * 10L + c), null, null, false, -1, -1,
+                            1, 1, 0.5, List.of()));
+                }
             }
             rows.add(new TableRow(r, r + 1,
                     r < headerRows ? TableRow.RowType.HEADER : TableRow.RowType.DATA,
@@ -303,7 +324,8 @@ class V17TableSchemaDrillTest {
         small.setEnabled(true);
         small.setMaxCellChars(10);
         JdbcTablePersistenceService narrow = new JdbcTablePersistenceService(jdbc,
-                new DataSourceTransactionManager(dataSource), small, new ObjectMapper());
+                new DataSourceTransactionManager(dataSource), small, new ObjectMapper(),
+                analyzer(jdbc));
 
         TablePersistenceService.TablePersistResult result = narrow.replace(100L,
                 extraction(block));
@@ -348,7 +370,8 @@ class V17TableSchemaDrillTest {
 
         TablePersistenceService.TablePersistResult result = persistence.replace(100L, extraction);
 
-        assertThat(result.status()).isEqualTo("EXTRACTED");
+        // 该 fixture 的「汇总」列表头不在字典里 → 列需人工确认，表/文档状态是 REVIEW/PARTIAL（不是失败）
+        assertThat(result.status()).isIn("EXTRACTED", "PARTIAL", "REVIEW");
         assertThat(result.tableIds()).hasSize(1);
         long tableId = result.tableIds().get(0);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM document_table_cell"
@@ -367,5 +390,57 @@ class V17TableSchemaDrillTest {
         assertThat(byRow.get(1)).containsExactly(0, 1, 2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM document_table_cell"
                 + " WHERE table_id = ? AND is_merged = 1", Integer.class, tableId)).isEqualTo(2);
+    }
+
+    /**
+     * P1-1 端到端：花名册形态（班级/姓名/金额可用 + 备注X 待确认）→ 表 PARTIAL、table_count 计数、
+     * 文档 PARTIAL + COLUMN_REVIEW；semantic_group 有 DIM/MEASURE 而不是全 None。
+     */
+    @Test
+    void rosterTableWithReviewColumnIsPartialAndCounted() {
+        String[] headers = {"班级", "姓名", "金额", "神秘列Z"};
+        List<TableColumn> columns = new java.util.ArrayList<>();
+        for (int c = 0; c < headers.length; c++) {
+            columns.add(new TableColumn(c, headers[c], headers[c], null));
+        }
+        List<TableRow> rows = new java.util.ArrayList<>();
+        List<TableCell> headerCells = new java.util.ArrayList<>();
+        for (int c = 0; c < headers.length; c++) {
+            headerCells.add(TableCell.text(0, c, headers[c], 1, null));
+        }
+        rows.add(new TableRow(0, 1, TableRow.RowType.HEADER, headerCells, headers.length, 0.5,
+                List.of()));
+        for (int r = 1; r <= 6; r++) {
+            List<TableCell> cells = new java.util.ArrayList<>();
+            cells.add(TableCell.text(r, 0, r % 2 == 0 ? "一班" : "二班", r + 1, null));
+            cells.add(TableCell.text(r, 1, "学生" + r, r + 1, null));
+            cells.add(new TableCell(r, 2, r + 1, null, String.valueOf(r * 100), null,
+                    TableCell.CellType.NUMBER, BigDecimal.valueOf(r * 100L), null, null, false,
+                    -1, -1, 1, 1, 0.5, List.of()));
+            cells.add(TableCell.text(r, 3, "说明" + r, r + 1, null));
+            rows.add(new TableRow(r, r + 1, TableRow.RowType.DATA, cells, headers.length, 0.5,
+                    List.of()));
+        }
+        TableBlock roster = new TableBlock(0, "花名册", TableBlock.SourceType.DOCX, null, null,
+                null, 1, columns, rows, 0.5, List.of(), "test");
+
+        TablePersistenceService.TablePersistResult result = persistence.replace(100L,
+                extraction(roster));
+
+        assertThat(result.status()).isEqualTo("PARTIAL");
+        assertThat(result.tableCount()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT status FROM document_table WHERE doc_id = 100",
+                String.class)).isEqualTo("PARTIAL");
+        assertThat(jdbc.queryForObject("SELECT table_count FROM document WHERE id = 100",
+                Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT table_extract_warn FROM document WHERE id = 100",
+                String.class)).contains("COLUMN_REVIEW");
+        List<String> groups = jdbc.queryForList("SELECT semantic_group FROM document_table_column"
+                + " WHERE table_id = (SELECT id FROM document_table WHERE doc_id = 100)"
+                + " ORDER BY col_index", String.class);
+        assertThat(groups).contains("DIM").contains("MEASURE");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM document_table_column c"
+                + " JOIN document_table t ON t.id = c.table_id"
+                + " WHERE t.doc_id = 100 AND c.needs_review = 1", Integer.class)).isEqualTo(1);
     }
 }

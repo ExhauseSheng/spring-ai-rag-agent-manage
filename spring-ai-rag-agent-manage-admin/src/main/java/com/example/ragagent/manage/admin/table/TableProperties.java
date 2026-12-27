@@ -33,6 +33,8 @@ public class TableProperties {
     private long extractTimeoutMs = 60_000L;
     /** 日期/时间落库时区。 */
     private String timezone = "Asia/Shanghai";
+    /** xlsx：是否保留隐藏行列（默认 false = 跳过，不把隐藏内容送检索）。 */
+    private boolean includeHidden = false;
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -62,4 +64,6 @@ public class TableProperties {
     }
     public String getTimezone() { return timezone; }
     public void setTimezone(String timezone) { this.timezone = timezone; }
+    public boolean isIncludeHidden() { return includeHidden; }
+    public void setIncludeHidden(boolean includeHidden) { this.includeHidden = includeHidden; }
 }

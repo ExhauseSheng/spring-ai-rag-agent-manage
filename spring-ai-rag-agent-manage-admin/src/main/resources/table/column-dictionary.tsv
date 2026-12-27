@@ -1,0 +1,23 @@
+# A5 列字典种子（UTF-8，canonical<TAB>synonyms(|)<TAB>type<TAB>group<TAB>priority）
+# 只收通用业务列名/术语，**不得包含 golden-set 期望 span/答案句**（ColumnDictionaryTest 会检查）。
+# 库级覆盖走 column_synonym 表（A5 只读）。type 只认值类型；分组语义放 group（DIM/ID/TIME/MEASURE/TEXT/BOOL）。
+日期	日期|时间|发生日期|统计日期|业务日期|开始日期|结束日期|计划完成日|计划开始日|完成日期	DATE	TIME	100
+金额	金额|总额|合计|小计|价税合计|应收|应付|实收|实付|票据金额	MONEY	MEASURE	100
+单价	单价|价格|售价|进价|含税单价	MONEY	MEASURE	90
+数量	数量|件数|个数|数目|次数|台数|人天数	NUMBER	MEASURE	90
+客户	客户|客户名称|客户名|甲方|客户全称	TEXT	DIM	90
+供应商	供应商|供应商名称|厂商|供货单位	TEXT	DIM	85
+部门	部门|科室|组织|事业部|团队	TEXT	DIM	80
+负责人	负责人|经办人|责任人|项目经理|采购员	TEXT	DIM	75
+编号	编号|序号|编码|代码|ID	TEXT	ID	80
+学号	学号|学生学号	TEXT	ID	80
+姓名	姓名|学生姓名|联系人	TEXT	DIM	85
+班级	班级|班号|所在班级	TEXT	DIM	80
+科目	科目|课程|学科	TEXT	DIM	80
+成绩	成绩|分数|得分|总分	NUMBER	MEASURE	85
+状态	状态|结果|结论	BOOL	TEXT	60
+类型	类型|类别|种类	TEXT	DIM	70
+节点	节点|阶段|里程碑	TEXT	DIM	75
+标准	标准|验收标准|规格	TEXT	DIM	70
+备注	备注|说明|描述	TEXT	TEXT	50
+单位	单位|计量单位	TEXT	TEXT	60

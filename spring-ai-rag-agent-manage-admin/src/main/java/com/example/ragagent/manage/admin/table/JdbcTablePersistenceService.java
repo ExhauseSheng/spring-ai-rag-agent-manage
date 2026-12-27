@@ -47,14 +47,17 @@ public class JdbcTablePersistenceService implements TablePersistenceService {
     private final TransactionTemplate tx;
     private final TableProperties props;
     private final ObjectMapper objectMapper;
+    private final ColumnAnalysisService columnAnalysis;
 
     public JdbcTablePersistenceService(JdbcTemplate jdbc, PlatformTransactionManager txManager,
-                                       TableProperties props, ObjectMapper objectMapper) {
+                                       TableProperties props, ObjectMapper objectMapper,
+                                       ColumnAnalysisService columnAnalysis) {
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(txManager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.props = props;
         this.objectMapper = objectMapper;
+        this.columnAnalysis = columnAnalysis;
     }
 
     @Override
@@ -99,7 +102,9 @@ public class JdbcTablePersistenceService implements TablePersistenceService {
         List<String> warnings = new ArrayList<>(extraction.warnings() == null
                 ? List.of() : extraction.warnings());
         List<Long> tableIds = new ArrayList<>();
-        int validTables = 0;
+        int countedTables = 0;
+        int reviewTables = 0;
+        int rejectedTables = 0;
         int usedDocCells = 0;
         for (int i = 0; i < blocks.size(); i++) {
             if (i >= maxTables) {
@@ -122,23 +127,34 @@ public class JdbcTablePersistenceService implements TablePersistenceService {
             usedDocCells += nonEmpty;
             InsertOutcome outcome = insertTable(docId, kbId, block, warnings);
             tableIds.add(outcome.tableId());
-            if (outcome.valid()) {
-                validTables++;
+            if (outcome.counted()) {
+                countedTables++;
+            }
+            if (outcome.review()) {
+                reviewTables++;
+            }
+            if (outcome.rejected()) {
+                rejectedTables++;
             }
             if (!outcome.complete()) {
                 dropped = true;
             }
         }
-        String status = tablesStatus(extraction, tableIds, validTables, dropped);
+        String status = tablesStatus(extraction, tableIds, countedTables, reviewTables,
+                rejectedTables, dropped);
+        if ("PARTIAL".equals(status) && countedTables > 0 && reviewTables > 0 && !dropped) {
+            warnings.add("COLUMN_REVIEW");
+        }
         String warn = TableExtractionService.summarizeWarnings(warnings, WARN_CHARS);
         jdbc.update("UPDATE document SET table_extract_status = ?, table_count = ?,"
                         + " table_extract_warn = ? WHERE id = ?",
-                status, validTables, warn, docId);
-        return new Persisted(tableIds, validTables, status, warn);
+                status, countedTables, warn, docId);
+        return new Persisted(tableIds, countedTables, status, warn);
     }
 
-    /** 表级持久化结果：status 是否有效（计入 table_count）、是否完整插完（未被截断）。 */
-    private record InsertOutcome(Long tableId, boolean valid, boolean complete) {
+    /** 表级持久化结果：counted=有可用列（计入 table_count）、review=0 可用列、rejected=空表。 */
+    private record InsertOutcome(Long tableId, boolean counted, boolean complete,
+                                 boolean review, boolean rejected) {
     }
 
     private InsertOutcome insertTable(Long docId, Long kbId, TableBlock block,
@@ -201,6 +217,21 @@ public class JdbcTablePersistenceService implements TablePersistenceService {
         if (nonEmpty == 0) {
             status = "REJECTED";
         }
+        ColumnAnalysisService.TableAnalysis tableAnalysis = status.equals("REJECTED")
+                ? new ColumnAnalysisService.TableAnalysis(List.of(), 0.0, 0, 0)
+                : columnAnalysis.analyze(kbId, block);
+        double tableConfidence = tableAnalysis.columns().isEmpty() ? block.confidence()
+                : tableAnalysis.tableConfidence();
+        if (!status.equals("REJECTED")) {
+            // P1-1：列级 usable 驱动——0 可用列才 NEEDS_REVIEW；有可用列但有 review 列 → PARTIAL
+            if (tableAnalysis.usableCount() == 0) {
+                status = "NEEDS_REVIEW";
+            } else if (tableAnalysis.reviewCount() > 0) {
+                status = "PARTIAL";
+            } else {
+                status = "EXTRACTED";
+            }
+        }
         jdbc.update("""
                 INSERT INTO document_table (id, kb_id, doc_id, table_index, caption, source_type,
                   source_ref, sheet_name, page_no, header_row_count, column_count, data_row_count,
@@ -212,7 +243,7 @@ public class JdbcTablePersistenceService implements TablePersistenceService {
                 trim(block.sourceRef(), 255), block.sheetName(), block.pageNo(),
                 block.headerRowCount(), logicalCols, Math.max(0, effectiveRows.size()
                         - Math.min(block.headerRowCount(), effectiveRows.size())),
-                nonEmpty, countMerged(effectiveRows), status, block.confidence(),
+                nonEmpty, countMerged(effectiveRows), status, tableConfidence,
                 trim(block.extractorVersion(), 32),
                 toJson(tableWarnings));
 
@@ -225,19 +256,29 @@ public class JdbcTablePersistenceService implements TablePersistenceService {
         List<Object[]> columnArgs = new ArrayList<>();
         for (int col = 0; col < logicalCols; col++) {
             TableColumn column = columnByIndex.get(col);
+            ColumnAnalysisService.ColumnAnalysis analysis = columnAnalysis.columnAt(tableAnalysis, col);
             columnArgs.add(new Object[]{IdWorker.getId(), tableId, col,
                     trim(column == null ? null : column.headerText(), 500),
                     trim(column == null ? null : column.headerPath(), 1000),
+                    trim(analysis.normalizedName(), 128), trim(analysis.inferredType(), 16),
+                    analysis.typeConfidence(), analysis.semanticGroup(),
+                    analysis.groupConfidence(), analysis.dictionarySource(),
+                    trim(analysis.dictionaryReason(), 255), analysis.needsReview() ? 1 : 0,
                     column == null ? null : column.align()});
         }
         if (!columnArgs.isEmpty()) {
             jdbc.batchUpdate("""
                     INSERT INTO document_table_column (id, table_id, col_index, header_text,
-                      header_path, align, dictionary_source, needs_review)
-                    VALUES (?, ?, ?, ?, ?, ?, 'NONE', 0)""", columnArgs);
+                      header_path, normalized_name, inferred_type, type_confidence,
+                      semantic_group, group_confidence, dictionary_source, dictionary_reason,
+                      needs_review, align)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", columnArgs);
         }
         insertRowsAndCells(tableId, effectiveRows);
-        return new InsertOutcome(tableId, "EXTRACTED".equals(status), complete);
+        boolean counted = "EXTRACTED".equals(status) || "PARTIAL".equals(status);
+        boolean hasReview = tableAnalysis.reviewCount() > 0;
+        boolean rejected = "REJECTED".equals(status);
+        return new InsertOutcome(tableId, counted, complete, hasReview, rejected);
     }
 
     private void insertRowsAndCells(long tableId, List<TableRow> rows) {
@@ -322,20 +363,32 @@ public class JdbcTablePersistenceService implements TablePersistenceService {
     }
 
     /**
-     * 文档级表格状态（深审 P2-2）：**只用「有效表数」判断**——全表 REJECTED 时不能报 EXTRACTED，
-     * 否则 doc 状态与数据（table_count=0）自相矛盾。全 REJECTED → PARTIAL。
+     * 文档级表格状态（P1-1 列级语义）：usable 表驱动——有可用列的表才算「有可用数据」。
+     *
+     * <ul>
+     *   <li>有 usable 表 + review 列 → {@code PARTIAL}（调用方补 {@code COLUMN_REVIEW}）；</li>
+     *   <li>有 usable 表、无 review → {@code EXTRACTED}；截断/部分表 → {@code PARTIAL}；</li>
+     *   <li>表行存在但 0 usable → {@code REVIEW}；全 REJECTED → {@code PARTIAL}；无表 → {@code NONE}。</li>
+     * </ul>
      */
     private static String tablesStatus(TableExtractionResult extraction, List<Long> tableIds,
-                                       int validTables, boolean dropped) {
+                                       int countedTables, int reviewTables, int rejectedTables,
+                                       boolean dropped) {
         if (extraction.status() == TableExtractionResult.Status.FAILED) {
             return "FAILED";
         }
-        if (validTables > 0) {
-            return dropped || extraction.status() == TableExtractionResult.Status.PARTIAL
-                    ? "PARTIAL" : "EXTRACTED";
+        if (countedTables > 0) {
+            if (dropped || extraction.status() == TableExtractionResult.Status.PARTIAL
+                    || reviewTables > 0) {
+                return "PARTIAL";
+            }
+            return "EXTRACTED";
+        }
+        if (!tableIds.isEmpty() && rejectedTables < tableIds.size()) {
+            return "REVIEW";    // 表行都在，但没有任何可用列
         }
         if (!tableIds.isEmpty()) {
-            return "PARTIAL";   // 有表行但全部 REJECTED（空表/超限）
+            return "PARTIAL";   // 全部 REJECTED（空表/超限）
         }
         if (dropped) {
             return "PARTIAL";
