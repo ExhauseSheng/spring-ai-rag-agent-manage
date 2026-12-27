@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
@@ -33,6 +34,9 @@ public class TableToolQueryService {
 
     /** 单次查询返回的最大行（内部上限，防误用；工具层还会截断到 50）。 */
     static final int MAX_FETCH_ROWS = 1_000;
+
+    /** 可分组语义组（设计 §1.6/B4）：维度/编号/时间；度量列只做指标，不做 groupBy。 */
+    private static final Set<String> GROUPABLE_GROUPS = Set.of("DIM", "ID", "TIME");
 
     private final JdbcTemplate jdbc;
     private final TableCardRepository repository;
@@ -223,7 +227,13 @@ public class TableToolQueryService {
         List<StoredColumn> groups = new ArrayList<>();
         if (groupBy != null) {
             for (String name : groupBy) {
-                groups.add(requireColumn(resolved.columns(), name));
+                StoredColumn group = requireColumn(resolved.columns(), name);
+                String groupKey = group.semanticGroup() == null ? ""
+                        : group.semanticGroup().strip().toUpperCase(Locale.ROOT);
+                if (!GROUPABLE_GROUPS.contains(groupKey)) {
+                    throw new ToolValidationException(ToolErrorCode.COLUMN_NOT_USABLE, null);
+                }
+                groups.add(group);
             }
         }
         String op = metric == null ? "" : metric.toLowerCase(Locale.ROOT);
@@ -257,7 +267,8 @@ public class TableToolQueryService {
             String alias = "g" + i;
             select.append(valueExpr(alias, ToolFilterValidator.normalizeType(
                     group.inferredType()))).append(" AS k").append(i).append(", ");
-            joins.append(" JOIN document_table_cell ").append(alias)
+            // 组键用 LEFT JOIN：缺该列的行走 null 分组（设计 §1.6「null 键保留」）
+            joins.append(" LEFT JOIN document_table_cell ").append(alias)
                     .append(" ON ").append(alias).append(".row_id = r.id AND ")
                     .append(alias).append(".col_index = ?");
             params.add(group.colIndex());

@@ -244,8 +244,9 @@ public class TableToolHandlers {
             StoredColumn column = query.requireColumn(resolved.columns(), name);
             groupMeta.add(columnMeta(column.headerText(), column.inferredType(), null, false));
         }
+        // 多取 1 组用于判定「还有更多组」：limit 裁剪要标记 truncated
         List<GroupResult> groups = query.aggregate(ctx, tableId, metric, metricColumn, groupBy,
-                filters, limit);
+                filters, limit + 1);
         ResultTruncator.LimitedList<GroupResult> limited = truncator.limitList(groups, limit);
         List<Map<String, Object>> groupRows = new ArrayList<>(limited.values().size());
         for (GroupResult group : limited.values()) {

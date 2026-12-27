@@ -569,6 +569,117 @@ class TableToolQueryServiceDbTest {
     }
 
     @Test
+    void aggregateMatchesIndependentSqlAndKeepsNullGroupKeys() {
+        List<GroupResult> sum = queryService.aggregate(CTX, 1013L, "sum", "金额",
+                List.of("班级"), List.of(), 20);
+        List<Map<String, Object>> expected = plainJdbc.queryForList(
+                "SELECT g.value_text AS k, SUM(v.value_num) AS s FROM document_table_row r"
+                        + " LEFT JOIN document_table_cell g ON g.row_id = r.id"
+                        + " AND g.col_index = 0"
+                        + " LEFT JOIN document_table_cell v ON v.row_id = r.id"
+                        + " AND v.col_index = 1"
+                        + " WHERE r.table_id = ? AND r.row_index >= 1 GROUP BY k ORDER BY k",
+                1013L);
+        assertThat(sum).hasSize(2);
+        assertThat(sum.get(0).keys()).containsExactly((Object) null);
+        assertThat((BigDecimal) sum.get(0).value())
+                .isEqualByComparingTo((BigDecimal) expected.get(0).get("s"));
+        assertThat(sum.get(1).keys()).containsExactly("甲");
+        assertThat((BigDecimal) sum.get(1).value()).isEqualByComparingTo("40");
+
+        List<GroupResult> count = queryService.aggregate(CTX, 1013L, "count", null,
+                List.of("班级"), List.of(), 20);
+        assertThat(count.get(0).keys()).containsExactly((Object) null);
+        assertThat(count.get(0).value()).isEqualTo(1L);
+        assertThat(count.get(1).value()).isEqualTo(2L);
+
+        List<GroupResult> avg = queryService.aggregate(CTX, 1013L, "avg", "金额",
+                List.of("班级"), List.of(), 20);
+        BigDecimal expectedAvg = plainJdbc.queryForObject(
+                "SELECT AVG(value_num) FROM document_table_cell WHERE table_id = 1013"
+                        + " AND col_index = 1 AND row_id = 6302", BigDecimal.class);
+        assertThat((BigDecimal) avg.get(0).value()).isEqualByComparingTo(expectedAvg);
+    }
+
+    @Test
+    void aggregateRejectsNonGroupableColumns() {
+        for (String column : List.of("金额", "备注")) {
+            assertThatThrownBy(() -> queryService.aggregate(CTX, TABLE_ID, "count", null,
+                    List.of(column), List.of(), 20))
+                    .as(column)
+                    .extracting(e -> ((ToolValidationException) e).code())
+                    .isEqualTo(ToolErrorCode.COLUMN_NOT_USABLE);
+        }
+    }
+
+    @Test
+    void aggregateLimitSetsTruncatedWithoutDumpingRows() {
+        ToolResult result = dispatcher.execute(ToolRegistry.AGGREGATE_TABLE,
+                ToolArgs.map("tableId", "1001", "metric", "count", "groupBy",
+                        List.of("班级"), "limit", 1), CTX);
+
+        assertThat(result.data()).containsEntry("returned", 1)
+                .containsEntry("truncated", true);
+        assertThat(result.data()).doesNotContainKeys("rows", "values");
+        assertThat(result.meta().rows()).isEqualTo(1);
+    }
+
+    @Test
+    void aggregateStopsOnExhaustedBudgetBeforeSql() {
+        int before = dataSource.sqls.size();
+        long[] now = {0L};
+        ToolBudget expired = new ToolBudget(4, 8_000L, 1_500L, () -> now[0]);
+        now[0] = 8_000L;
+
+        ToolResult blocked = dispatcher.execute(ToolRegistry.AGGREGATE_TABLE,
+                ToolArgs.map("tableId", "1001", "metric", "count", "groupBy",
+                        List.of("班级")), CTX, expired);
+
+        assertThat(blocked.errorCode()).isEqualTo(ToolErrorCode.BUDGET_EXCEEDED);
+        assertThat(dataSource.sqls.size()).isEqualTo(before);
+    }
+
+    @Test
+    void aggregateLogsDoNotContainGroupKeys() {
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(
+                        ToolDispatcher.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>
+                appender = new ch.qos.logback.core.read.ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            dispatcher.execute(ToolRegistry.AGGREGATE_TABLE,
+                    ToolArgs.map("tableId", "1001", "metric", "count", "groupBy",
+                            List.of("班级")), CTX);
+        } finally {
+            logger.detachAppender(appender);
+        }
+        String logs = appender.list.stream()
+                .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                .collect(java.util.stream.Collectors.joining("\n"));
+        assertThat(logs).contains("toolName=aggregate_table");
+        assertThat(logs).doesNotContain("一年级三班", "一年级四班", "班级");
+    }
+
+    @Test
+    void distinctMatchesIndependentSqlWithFilters() {
+        List<Object> filtered = queryService.distinct(CTX, TABLE_ID, "班级",
+                List.of(filter("金额", "gt", 150)), 200);
+        List<Object> expected = plainJdbc.queryForList(
+                        "SELECT DISTINCT d.value_text AS v FROM document_table_row r"
+                                + " JOIN document_table_cell d ON d.row_id = r.id"
+                                + " AND d.col_index = 0 WHERE r.table_id = ?"
+                                + " AND r.row_index >= 1 AND EXISTS (SELECT 1 FROM"
+                                + " document_table_cell f WHERE f.row_id = r.id"
+                                + " AND f.col_index = 3 AND f.value_num > 150) ORDER BY v",
+                        TABLE_ID).stream().map(row -> row.get("v")).toList();
+
+        assertThat(filtered).containsExactly("一年级四班");
+        assertThat(filtered).isEqualTo(expected);
+    }
+
+    @Test
     void distinctValuesRespectLimitAndTruncation() {
         List<Object> all = queryService.distinct(CTX, TABLE_ID, "班级", List.of(), 200);
         assertThat(all).containsExactly("一年级三班", "一年级四班");
@@ -860,6 +971,29 @@ class TableToolQueryServiceDbTest {
             jdbc.update("INSERT INTO document_table_cell (id, table_id, row_id, row_index,"
                             + " col_index, value_text, value_type) VALUES (?, ?, ?, ?, 0, ?, 'TEXT')",
                     72000L + i, 1012L, rowId, i, "重复班");
+        }
+
+        // B4：缺组键单元格（row2 无班级）→ groupBy 必须出现 null 组
+        insertTable(jdbc, 1013L, 1, 1, 8, "缺组表", "EXTRACTED", 1, 2, 3);
+        insertColumn(jdbc, 1013L, 0, "班级", "班级", "TEXT", "DIM", false);
+        insertColumn(jdbc, 1013L, 1, "金额", "金额", "MONEY", "MEASURE", false);
+        long b4CellId = 73000;
+        for (int i = 1; i <= 3; i++) {
+            long rowId = 6300L + i;
+            jdbc.update("INSERT INTO document_table_row (id, table_id, row_index,"
+                    + " source_row_no, row_type) VALUES (?, ?, ?, ?, 'DATA')",
+                    rowId, 1013L, i, i);
+            if (i != 2) {
+                jdbc.update("INSERT INTO document_table_cell (id, table_id, row_id,"
+                                + " row_index, col_index, value_text, value_type)"
+                                + " VALUES (?, ?, ?, ?, 0, '甲', 'TEXT')",
+                        b4CellId++, 1013L, rowId, i);
+            }
+            jdbc.update("INSERT INTO document_table_cell (id, table_id, row_id, row_index,"
+                            + " col_index, value_text, value_num, value_type)"
+                            + " VALUES (?, ?, ?, ?, 1, ?, ?, 'MONEY')",
+                    b4CellId++, 1013L, rowId, i, String.valueOf(i * 10),
+                    new BigDecimal(i * 10));
         }
     }
 
