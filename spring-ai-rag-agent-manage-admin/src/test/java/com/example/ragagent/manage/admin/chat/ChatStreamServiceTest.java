@@ -18,6 +18,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.AfterEach;
@@ -43,6 +44,7 @@ import com.example.ragagent.manage.admin.knowledge.QaConfigService;
 import com.example.ragagent.manage.admin.knowledge.entity.KnowledgeBase;
 import com.example.ragagent.manage.admin.recall.RecallService;
 import com.example.ragagent.manage.admin.recall.dto.RecallResult;
+import com.example.ragagent.manage.admin.table.agent.ToolAgentService;
 
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
@@ -62,6 +64,7 @@ class ChatStreamServiceTest {
     private ChatSessionService chatSessionService;
     private SessionService sessionService;
     private QaUsageService qaUsageService;
+    private ToolAgentService toolAgentService;
     private ChatService service;
 
     /** 捕获事件与取消回调的假 sink。 */
@@ -120,6 +123,7 @@ class ChatStreamServiceTest {
         ChatClientProvider chatClientProvider = mock(ChatClientProvider.class);
         sessionService = mock(SessionService.class);
         qaUsageService = mock(QaUsageService.class);
+        toolAgentService = mock(ToolAgentService.class);
         KnowledgeBaseMapper kbMapper = mock(KnowledgeBaseMapper.class);
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
 
@@ -130,7 +134,8 @@ class ChatStreamServiceTest {
 
         service = spy(new ChatService(recallService, qaConfigService, chatSessionService,
                 chatClientProvider, sessionService, kbMapper, jdbc, qaUsageService,
-                mock(com.example.ragagent.manage.admin.eval.QaTraceService.class)));
+                mock(com.example.ragagent.manage.admin.eval.QaTraceService.class),
+                toolAgentService));
     }
 
     @AfterEach
@@ -202,6 +207,59 @@ class ChatStreamServiceTest {
         verify(qaUsageService, times(1)).recordWithId(eq(KB_ID), eq(SESSION), eq(UID), any(),
                 anyLong(), partial.capture(), any(LocalDateTime.class));
         assertThat(partial.getValue()).isFalse();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void toolPlanSkipsRecallAndStreamsStage2WithToolMeta() {
+        when(qaConfigService.effectiveFull(KB_ID)).thenReturn(cfg(true));
+        QaUsageService.UsageSnapshot stage1 = new QaUsageService.UsageSnapshot(
+                100, 20, 120, 0, 0, "deepseek-flash");
+        Map<String, Object> toolMeta = new java.util.LinkedHashMap<>();
+        toolMeta.put("route", "tool");
+        toolMeta.put("rule", "TABLE_COUNT");
+        toolMeta.put("calls", 1);
+        toolMeta.put("tableIds", List.of("1001"));
+        RecallResult toolRecall = new RecallResult(0, 0.0, List.of(), "表格问题", 999L, 0, 0,
+                false, "TOOL", false, false, false, false, false, false, 0, null, null, false);
+        ToolAgentService.Plan plan = new ToolAgentService.Plan(
+                "<<<TOOL_RESULTS_DATA_ONLY>>>\n{\"results\":[]}\n<<<END_TOOL_RESULTS>>>\n\n规则",
+                toolMeta, toolRecall, stage1, LocalDateTime.now(), 12L, 1, List.of(1001L));
+        when(toolAgentService.tryHandle(eq(KB_ID), eq(UID), eq("表格问题"), eq(SESSION)))
+                .thenReturn(plan);
+        when(qaUsageService.extract(any())).thenReturn(new QaUsageService.UsageSnapshot(
+                1000, 10, 1010, 0, 0, "deepseek-flash"));
+        when(qaUsageService.recordMergedWithId(anyLong(), anyString(), anyLong(), any(), any(),
+                any(), anyLong(), anyBoolean(), any()))
+                .thenReturn(new QaUsageService.UsageRecord(
+                        new QaUsageService.Cost(0, 1000, new BigDecimal("0.00010000"), "OFFPEAK"),
+                        11L));
+        ArgumentCaptor<String> system = ArgumentCaptor.forClass(String.class);
+        doReturn(Flux.just(response("答案", 1000, 10, 0L)))
+                .when(service).callModelStream(eq(SESSION), system.capture(), eq("表格问题"));
+
+        FakeSink sink = new FakeSink();
+        service.streamAsk(KB_ID, "表格问题", sink);
+
+        verify(recallService, never()).recall(anyLong(), anyString(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyDouble(),
+                anyString());
+        assertThat(system.getValue())
+                .contains("<<<TOOL_RESULTS_DATA_ONLY>>>")
+                .contains("<<<END_TOOL_RESULTS>>>")
+                .contains(RefusalSignal.TOKEN);
+
+        Map<String, Object> meta = (Map<String, Object>) sink.payload("meta");
+        assertThat(meta.get("refusal")).isEqualTo(false);
+        assertThat((Map<String, Object>) meta.get("toolAgent"))
+                .containsEntry("route", "tool").containsEntry("tableIds", List.of("1001"));
+        Map<String, Object> done = (Map<String, Object>) sink.payload("done");
+        assertThat(done.get("toolAgent")).isEqualTo(toolMeta);
+        // Stage1+Stage2 合并 usage 落库一次（Stage1 缺失不虚增由 QaUsageService 保证）
+        verify(qaUsageService, times(1)).recordMergedWithId(eq(KB_ID), eq(SESSION), eq(UID),
+                eq(stage1), any(LocalDateTime.class), any(), anyLong(), eq(false), any());
+        // Stage2 只发 system+user，raw tool messages 不落会话
+        verify(sessionService, never()).appendMessage(anyString(), any());
     }
 
     @Test

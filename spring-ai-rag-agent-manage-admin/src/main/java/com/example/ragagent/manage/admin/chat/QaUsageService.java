@@ -176,6 +176,54 @@ public class QaUsageService {
         }
     }
 
+    /**
+     * 工具路径合并落库（设计 §5.4）：Stage1/Stage2 token **逐项相加**；成本按各自 phase 分档算价后相加；
+     * 行级 pricing_phase/model 取 Stage2；Stage1 usage 缺失时只记 Stage2（不虚增、不估算）。
+     */
+    public UsageRecord recordMergedWithId(Long kbId, String sessionId, Long userId,
+                                          UsageSnapshot stage1, LocalDateTime stage1Utc,
+                                          UsageSnapshot stage2, long latencyMs,
+                                          boolean partial, LocalDateTime utcNow) {
+        if (stage1 == null) {
+            return recordWithId(kbId, sessionId, userId, stage2, latencyMs, partial, utcNow);
+        }
+        UsageSnapshot s2 = stage2 == null
+                ? new UsageSnapshot(0, 0, 0, 0, 0, fallbackModel()) : stage2;
+        Cost c2 = computeCost(s2.model(), s2.promptTokens(), s2.completionTokens(),
+                s2.cacheReadTokens(), utcNow);
+        Cost c1 = computeCost(stage1.model(), stage1.promptTokens(), stage1.completionTokens(),
+                stage1.cacheReadTokens(), stage1Utc == null ? utcNow : stage1Utc);
+        Cost merged = new Cost(c1.cacheHitTokens() + c2.cacheHitTokens(),
+                c1.cacheMissTokens() + c2.cacheMissTokens(),
+                c1.costUsd().add(c2.costUsd()), c2.phase());
+        try {
+            QaUsage row = new QaUsage();
+            row.setKbId(kbId);
+            row.setSessionId(sessionId);
+            row.setUserId(userId);
+            row.setModel(s2.model() == null || s2.model().isBlank() ? fallbackModel() : s2.model());
+            row.setPromptTokens((int) Math.min(Integer.MAX_VALUE,
+                    stage1.promptTokens() + s2.promptTokens()));
+            row.setCompletionTokens((int) Math.min(Integer.MAX_VALUE,
+                    stage1.completionTokens() + s2.completionTokens()));
+            row.setTotalTokens((int) Math.min(Integer.MAX_VALUE,
+                    stage1.totalTokens() + s2.totalTokens()));
+            row.setCacheReadTokens(merged.cacheHitTokens());
+            row.setCacheWriteTokens((int) Math.min(Integer.MAX_VALUE,
+                    stage1.cacheWriteTokens() + s2.cacheWriteTokens()));
+            row.setCostUsd(merged.costUsd());
+            row.setPricingPhase(merged.phase());
+            row.setLatencyMs(Math.max(0, latencyMs));
+            row.setPartial(partial ? 1 : 0);
+            mapper.insert(row);
+            return new UsageRecord(merged, row.getId());
+        } catch (Exception e) {
+            log.error("qa_usage(工具合并) 写入失败 kbId={} sessionId={} userId={}",
+                    kbId, sessionId, userId, e);
+            return new UsageRecord(merged, null);
+        }
+    }
+
     /** 当前 UTC 时间（便于统一时区语义）。 */
     public static LocalDateTime utcNow() {
         return LocalDateTime.now(ZoneOffset.UTC);

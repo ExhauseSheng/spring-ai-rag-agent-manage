@@ -166,4 +166,45 @@ class QaUsageServiceTest {
         assertThat(row.getLatencyMs()).isEqualTo(345L);
         assertThat(row.getPartial()).isEqualTo(1);
     }
+
+    @Test
+    void mergedUsageAddsTokensAndPricesEachPhaseSeparately() {
+        QaUsageMapper mapper = mock(QaUsageMapper.class);
+        when(mapper.insert(any(QaUsage.class))).thenReturn(1);
+        QaUsageService svc = newDeepSeekService(mapper);
+        QaUsageService.UsageSnapshot stage1 = new QaUsageService.UsageSnapshot(
+                1000, 100, 1100, 500, 0, "deepseek-flash");
+        QaUsageService.UsageSnapshot stage2 = new QaUsageService.UsageSnapshot(
+                2000, 200, 2200, 1000, 0, "deepseek-flash");
+        LocalDateTime stage1Peak = LocalDateTime.of(2026, 12, 17, 2, 0);   // 周四峰时
+        LocalDateTime nowOffpeak = LocalDateTime.of(2026, 12, 17, 12, 0); // 周四谷时
+
+        QaUsageService.UsageRecord record = svc.recordMergedWithId(2L, "chat-1-2", 1L, stage1,
+                stage1Peak, stage2, 345L, false, nowOffpeak);
+
+        // 阶段1 峰时 0.000273 + 阶段2 谷时 0.000273；token 逐项相加
+        assertThat(record.cost().costUsd()).isEqualByComparingTo(new BigDecimal("0.00054600"));
+        assertThat(record.cost().phase()).isEqualTo("OFFPEAK");
+        ArgumentCaptor<QaUsage> captor = ArgumentCaptor.forClass(QaUsage.class);
+        verify(mapper).insert(captor.capture());
+        QaUsage row = captor.getValue();
+        assertThat(row.getPromptTokens()).isEqualTo(3000);
+        assertThat(row.getCompletionTokens()).isEqualTo(300);
+        assertThat(row.getTotalTokens()).isEqualTo(3300);
+        assertThat(row.getCacheReadTokens()).isEqualTo(1500);
+        assertThat(row.getPricingPhase()).isEqualTo("OFFPEAK");
+        assertThat(row.getModel()).isEqualTo("deepseek-flash");
+
+        QaUsageMapper second = mock(QaUsageMapper.class);
+        when(second.insert(any(QaUsage.class))).thenReturn(1);
+        QaUsageService svc2 = newDeepSeekService(second);
+        QaUsageService.UsageRecord onlyStage2 = svc2.recordMergedWithId(2L, "s", 1L, null,
+                null, stage2, 10L, false, nowOffpeak);
+        ArgumentCaptor<QaUsage> captor2 = ArgumentCaptor.forClass(QaUsage.class);
+        verify(second).insert(captor2.capture());
+        // Stage1 usage 缺失：不虚增、不估算，只记 Stage2
+        assertThat(captor2.getValue().getPromptTokens()).isEqualTo(2000);
+        assertThat(onlyStage2.cost().costUsd())
+                .isEqualByComparingTo(new BigDecimal("0.00027300"));
+    }
 }

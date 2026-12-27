@@ -69,12 +69,14 @@ public class ChatService {
     private final JdbcTemplate jdbc;
     private final QaUsageService qaUsageService;
     private final com.example.ragagent.manage.admin.eval.QaTraceService qaTraceService;
+    private final com.example.ragagent.manage.admin.table.agent.ToolAgentService toolAgentService;
 
     public ChatService(RecallService recallService, QaConfigService qaConfigService,
                        ChatSessionService chatSessionService, ChatClientProvider chatClientProvider,
                        SessionService sessionService, KnowledgeBaseMapper kbMapper, JdbcTemplate jdbc,
                        QaUsageService qaUsageService,
-                       com.example.ragagent.manage.admin.eval.QaTraceService qaTraceService) {
+                       com.example.ragagent.manage.admin.eval.QaTraceService qaTraceService,
+                       com.example.ragagent.manage.admin.table.agent.ToolAgentService toolAgentService) {
         this.recallService = recallService;
         this.qaConfigService = qaConfigService;
         this.chatSessionService = chatSessionService;
@@ -84,6 +86,7 @@ public class ChatService {
         this.jdbc = jdbc;
         this.qaUsageService = qaUsageService;
         this.qaTraceService = qaTraceService;
+        this.toolAgentService = toolAgentService;
     }
 
     /**
@@ -173,18 +176,28 @@ public class ChatService {
 
         // F4：先 ensureSession 再召回，把真实 sessionId 写入 trace（流式同样）
         String sessionId = chatSessionService.ensureSession(uid, kbId);
-        RecallResult recall = recallService.recall(kbId, q, cfg.topN(), cfg.threshold(), sessionId);
+        // B5：默认关时 tryHandle 首行 null → 原 RAG 路径；handled 时 recall 为 TOOL trace（hits 空）
+        com.example.ragagent.manage.admin.table.agent.ToolAgentService.Plan toolPlan =
+                toolAgentService == null ? null
+                        : toolAgentService.tryHandle(kbId, uid, q, sessionId);
+        boolean toolMode = toolPlan != null;
+        RecallResult recall = toolMode ? toolPlan.recall()
+                : recallService.recall(kbId, q, cfg.topN(), cfg.threshold(), sessionId);
         List<RecallResult.Hit> hits = recall.hits();
-        log.info("流式问答召回 kbId={} sessionId={} hits={} topN={} threshold={}",
-                kbId, sessionId, hits.size(), cfg.topN(), cfg.threshold());
+        log.info("流式问答召回 kbId={} sessionId={} hits={} topN={} threshold={} mode={}",
+                kbId, sessionId, hits.size(), cfg.topN(), cfg.threshold(),
+                toolMode ? "TOOL" : "RAG");
 
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("sessionId", sessionId);
         meta.put("traceId", recall.traceId());
         meta.put("citations", List.of());
-        meta.put("refusal", hits.isEmpty());
+        meta.put("refusal", !toolMode && hits.isEmpty());
+        if (toolMode) {
+            meta.put("toolAgent", toolPlan.toolAgentMeta());
+        }
 
-        if (hits.isEmpty()) {
+        if (!toolMode && hits.isEmpty()) {
             log.info("拒答分支：无分段过阈值，不调用模型 kbId={} sessionId={}", kbId, sessionId);
             sessionService.appendMessage(sessionId, new UserMessage(q));
             sessionService.appendMessage(sessionId, new AssistantMessage(REFUSAL_ANSWER));
@@ -201,7 +214,10 @@ public class ChatService {
             return;
         }
 
-        String systemContent = systemPromptFor(cfg.systemPrompt(), recall);
+        String systemContent = toolMode
+                ? (cfg.systemPrompt() == null ? "" : cfg.systemPrompt()) + "\n\n"
+                        + toolPlan.systemContent() + "\n\n" + RefusalSignal.INSTRUCTION
+                : systemPromptFor(cfg.systemPrompt(), recall);
         sink.send("meta", meta);
 
         StringBuilder answer = new StringBuilder();
@@ -241,7 +257,7 @@ public class ChatService {
                             kbId, sessionId, e.getMessage());
                 }
                 attachUsage(recall, recordUsage(uid, kbId, sessionId, usageRef.get(),
-                        answer.toString(), System.currentTimeMillis() - startMs, true, recorded));
+                        answer.toString(), System.currentTimeMillis() - startMs, true, recorded, toolPlan));
             }
         };
         sink.onCancel(cancelHandler);
@@ -296,7 +312,7 @@ public class ChatService {
                             log.error("流式问答模型调用失败 kbId={} sessionId={} reason={}",
                                     kbId, sessionId, err.getMessage());
                             attachUsage(recall, recordUsage(uid, kbId, sessionId, usageRef.get(),
-                                    answer.toString(), System.currentTimeMillis() - startMs, true, recorded));
+                                    answer.toString(), System.currentTimeMillis() - startMs, true, recorded, toolPlan));
                             sink.error(502, "对话模型暂时不可用，请稍后重试");
                         }
                     },
@@ -310,7 +326,7 @@ public class ChatService {
                                     : List.of();
                             QaUsageService.UsageSnapshot snap = usageRef.get();
                             QaUsageService.UsageRecord usageRecord = recordUsage(uid, kbId, sessionId,
-                                    snap, safeAnswer, System.currentTimeMillis() - startMs, false, recorded);
+                                    snap, safeAnswer, System.currentTimeMillis() - startMs, false, recorded, toolPlan);
                             attachUsage(recall, usageRecord);
                             QaUsageService.Cost cost = usageRecord == null ? null : usageRecord.cost();
                             log.info("流式问答完成 kbId={} sessionId={} 答案长度={} 生成层拒答={}",
@@ -332,6 +348,9 @@ public class ChatService {
                             done.put("citations", citations);
                             done.put("refusal", generatedRefusal);
                             done.put("traceId", recall.traceId());
+                            if (toolMode) {
+                                done.put("toolAgent", toolPlan.toolAgentMeta());
+                            }
                             done.put("messageKey", chatSessionService.lastAssistantMessageKey(sessionId));
                             done.put("usage", usageSummary(snap, cost));
                             sink.send("done", done);
@@ -408,6 +427,14 @@ public class ChatService {
     private QaUsageService.UsageRecord recordUsage(Long uid, Long kbId, String sessionId,
                                             QaUsageService.UsageSnapshot snap, String answer,
                                             long latencyMs, boolean partial, AtomicBoolean recorded) {
+        return recordUsage(uid, kbId, sessionId, snap, answer, latencyMs, partial, recorded, null);
+    }
+
+    /** B5：工具路径把 Stage1 usage 与 Stage2 逐项合并（各自 phase 计价），缺失不虚增。 */
+    private QaUsageService.UsageRecord recordUsage(Long uid, Long kbId, String sessionId,
+                                            QaUsageService.UsageSnapshot snap, String answer,
+                                            long latencyMs, boolean partial, AtomicBoolean recorded,
+                                            com.example.ragagent.manage.admin.table.agent.ToolAgentService.Plan plan) {
         if (qaUsageService == null || !recorded.compareAndSet(false, true)) {
             return null;
         }
@@ -417,6 +444,10 @@ public class ChatService {
         if (partial && (effective == null || effective.completionTokens() == 0)) {
             int est = estimateTokens(answer);
             effective = new QaUsageService.UsageSnapshot(0, est, est, 0, 0, null);
+        }
+        if (plan != null) {
+            return qaUsageService.recordMergedWithId(kbId, sessionId, uid, plan.stage1Usage(),
+                    plan.stage1Utc(), effective, latencyMs, partial, QaUsageService.utcNow());
         }
         return qaUsageService.recordWithId(kbId, sessionId, uid, effective, latencyMs, partial,
                 QaUsageService.utcNow());

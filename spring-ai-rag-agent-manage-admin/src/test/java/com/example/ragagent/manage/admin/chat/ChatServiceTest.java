@@ -74,7 +74,8 @@ class ChatServiceTest {
 
         service = spy(new ChatService(recallService, qaConfigService, chatSessionService,
                 chatClientProvider, sessionService, kbMapper, jdbc, qaUsageService,
-                mock(com.example.ragagent.manage.admin.eval.QaTraceService.class)));
+                mock(com.example.ragagent.manage.admin.eval.QaTraceService.class),
+                mock(com.example.ragagent.manage.admin.table.agent.ToolAgentService.class)));
     }
 
     private static ChatClientResponse response(String text) {

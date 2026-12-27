@@ -22,8 +22,8 @@ public final class ToolBudget {
         this(maxCalls, maxTotalMs, perCallMs, System::currentTimeMillis);
     }
 
-    /** 供测试注入可控时钟。 */
-    ToolBudget(int maxCalls, long maxTotalMs, long perCallMs, LongSupplier clock) {
+    /** 供测试注入可控时钟（跨包测试用；生产请用三参构造）。 */
+    public ToolBudget(int maxCalls, long maxTotalMs, long perCallMs, LongSupplier clock) {
         this.maxCalls = Math.max(1, maxCalls);
         this.maxTotalMs = Math.max(1L, maxTotalMs);
         this.perCallMs = Math.max(1L, perCallMs);
