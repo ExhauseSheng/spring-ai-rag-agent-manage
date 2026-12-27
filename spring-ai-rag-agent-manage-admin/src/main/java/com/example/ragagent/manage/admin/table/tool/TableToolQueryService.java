@@ -172,7 +172,7 @@ public class TableToolQueryService {
                 ToolFilterValidator.validate(filters, resolved.columns());
         List<Object> params = new ArrayList<>();
         StringBuilder sql = new StringBuilder(
-                "SELECT COUNT(*) FROM document_table_row r WHERE r.table_id = ?"
+                "SELECT COUNT(DISTINCT r.id) FROM document_table_row r WHERE r.table_id = ?"
                         + " AND r.row_index >= ?");
         params.add(tableId);
         params.add(resolved.table().headerRowCount());

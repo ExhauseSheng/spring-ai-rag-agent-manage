@@ -347,6 +347,8 @@ class TableToolQueryServiceDbTest {
         assertThat((BigDecimal) sum.get(0).value()).isEqualByComparingTo("2480.5");
         assertThat(queryService.count(CTX, tableId, List.of(filter("金额", "gt", 100))))
                 .isEqualTo(3);
+        assertThat(queryService.count(CTX, tableId, List.of(filter("金额", "eq", "1200.5"))))
+                .isEqualTo(1);
         RowPage ranked = queryService.rows(CTX, tableId, List.of("金额"), List.of(),
                 new ToolArgs.OrderBy("金额", "desc"), 1, 0);
         assertThat(ranked.rows().get(0).get("rowIndex")).isEqualTo(1);
@@ -382,6 +384,105 @@ class TableToolQueryServiceDbTest {
         }
         return new TableBlock(0, "花名册", TableBlock.SourceType.DOCX, null, null, null, 1,
                 columns, rows, 0.9, List.of(), "md-1");
+    }
+
+    @Test
+    void rowsMatchIndependentSqlWithCitationCoordinates() {
+        List<Map<String, Object>> expected = plainJdbc.queryForList(
+                "SELECT r.row_index AS ri, r.source_row_no AS sn, c.value_text AS v"
+                        + " FROM document_table_row r JOIN document_table_cell c"
+                        + " ON c.row_id = r.id AND c.col_index = 2"
+                        + " WHERE r.table_id = ? AND r.row_index >= 1 ORDER BY r.row_index",
+                TABLE_ID);
+        RowPage page = queryService.rows(CTX, TABLE_ID, List.of("学号"), List.of(), null, 50, 0);
+
+        assertThat(page.rows()).hasSize(expected.size());
+        for (int i = 0; i < expected.size(); i++) {
+            Map<String, Object> want = expected.get(i);
+            Map<String, Object> got = page.rows().get(i);
+            assertThat(got.get("rowIndex")).isEqualTo(((Number) want.get("ri")).intValue());
+            assertThat(got.get("sourceRowNo")).isEqualTo(((Number) want.get("sn")).intValue());
+            assertThat(asList(got)).containsExactly(String.valueOf(want.get("v")));
+        }
+    }
+
+    @Test
+    void countMatchesIndependentSqlAndUsesDistinctRows() {
+        Integer expected = plainJdbc.queryForObject(
+                "SELECT COUNT(*) FROM document_table_row WHERE table_id = ? AND row_index >= 1",
+                Integer.class, TABLE_ID);
+        assertThat(queryService.count(CTX, TABLE_ID, List.of()))
+                .isEqualTo(expected.longValue());
+        assertThat(queryService.count(CTX, TABLE_ID,
+                List.of(filter("班级", "eq", "一年级三班")))).isEqualTo(2L);
+    }
+
+    @Test
+    void fiftyRowCapAndHasMorePaging() {
+        ToolResult first = dispatcher.execute(ToolRegistry.GET_TABLE_ROWS,
+                ToolArgs.map("tableId", "1010", "columns", List.of("姓名"), "limit", 50), CTX);
+        assertThat(first.data()).containsEntry("returned", 50)
+                .containsEntry("hasMore", true).containsEntry("truncated", true)
+                .containsEntry("nextOffset", 50);
+        assertThat(rowsOf(first).get(0).get("rowIndex")).isEqualTo(1);
+
+        ToolResult second = dispatcher.execute(ToolRegistry.GET_TABLE_ROWS,
+                ToolArgs.map("tableId", "1010", "columns", List.of("姓名"), "limit", 20,
+                        "offset", 50), CTX);
+        assertThat(second.data()).containsEntry("returned", 10)
+                .containsEntry("hasMore", false).containsEntry("truncated", false);
+        assertThat(second.data().get("nextOffset")).isNull();
+        assertThat(rowsOf(second).get(0).get("rowIndex")).isEqualTo(51);
+        assertThat(asList(rowsOf(second).get(0))).containsExactly("人51");
+    }
+
+    @Test
+    void mergedCellsRenderSameValueWithDistinctCoordinates() {
+        ToolResult result = dispatcher.execute(ToolRegistry.GET_TABLE_ROWS,
+                ToolArgs.map("tableId", "1011", "columns", List.of("甲", "乙")), CTX);
+
+        Map<String, Object> row = rowsOf(result).get(0);
+        assertThat(row.get("rowIndex")).isEqualTo(1);
+        assertThat(row.get("sourceRowNo")).isEqualTo(1);
+        assertThat(asList(row)).containsExactly("合并值", "合并值");
+    }
+
+    @Test
+    void lookupKeepsHasMoreButNoNextOffset() {
+        ToolResult result = dispatcher.execute(ToolRegistry.LOOKUP_ROW,
+                ToolArgs.map("tableId", "1012", "column", "班级", "value", "重复班",
+                        "columns", List.of("班级")), CTX);
+
+        assertThat(result.data()).containsEntry("returned", 5)
+                .containsEntry("hasMore", true);
+        // lookup schema 无 offset、handler 固定 offset=0：nextOffset 不可执行，必须 null
+        assertThat(result.data().get("nextOffset")).isNull();
+        assertThat(result.meta().rows()).isEqualTo(5);
+    }
+
+    @Test
+    void rowToolLogsNeverContainCellValues() {
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(
+                        ToolDispatcher.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>
+                appender = new ch.qos.logback.core.read.ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            dispatcher.execute(ToolRegistry.GET_TABLE_ROWS,
+                    ToolArgs.map("tableId", "1001", "columns", List.of("姓名", "学号"),
+                            "limit", 1), CTX);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        String logs = appender.list.stream()
+                .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                .collect(java.util.stream.Collectors.joining("\n"));
+        assertThat(logs).contains("toolName=get_table_rows")
+                .contains("rows=1").contains("cells=2");
+        assertThat(logs).doesNotContain("张三", "003", "一年级三班", "姓名");
     }
 
     @Test
@@ -501,7 +602,9 @@ class TableToolQueryServiceDbTest {
         ToolResult rank = dispatcher.execute(ToolRegistry.RANK_ROWS,
                 ToolArgs.map("tableId", "1001", "orderBy", ToolArgs.map("column", "金额"),
                         "columns", List.of("姓名", "金额"), "limit", 2), CTX);
-        assertThat(rank.data()).containsEntry("returned", 2);
+        assertThat(rank.data()).containsEntry("returned", 2)
+                .containsEntry("hasMore", true);
+        assertThat(rank.data().get("nextOffset")).isNull();
         List<Map<String, Object>> rankRows = rowsOf(rank);
         assertThat(rankRows.get(0).get("rowIndex")).isEqualTo(4);
         assertThat(asList(rankRows.get(0))).containsExactly("赵六", new BigDecimal("200"));
@@ -719,6 +822,45 @@ class TableToolQueryServiceDbTest {
 
         insertTable(jdbc, 1006L, 1, 1, 4, "被拒表", "REJECTED", 1, 1, 0);
         insertColumn(jdbc, 1006L, 0, "班级", "班级", "TEXT", "DIM", false);
+
+        // B3：60 行表（验证 ≤50 / hasMore / offset）
+        insertTable(jdbc, 1010L, 1, 1, 5, "长名单", "EXTRACTED", 1, 1, 60);
+        insertColumn(jdbc, 1010L, 0, "姓名", "姓名", "TEXT", "TEXT", false);
+        for (int i = 1; i <= 60; i++) {
+            long rowId = 6000L + i;
+            jdbc.update("INSERT INTO document_table_row (id, table_id, row_index,"
+                    + " source_row_no, row_type) VALUES (?, ?, ?, ?, 'DATA')",
+                    rowId, 1010L, i, i);
+            jdbc.update("INSERT INTO document_table_cell (id, table_id, row_id, row_index,"
+                            + " col_index, value_text, value_type) VALUES (?, ?, ?, ?, 0, ?, 'TEXT')",
+                    70000L + i, 1010L, rowId, i, "人" + i);
+        }
+
+        // B3：横向合并单元格展开（两个逻辑列同值、同 origin）
+        insertTable(jdbc, 1011L, 1, 1, 6, "合并表", "EXTRACTED", 1, 2, 1);
+        insertColumn(jdbc, 1011L, 0, "甲", "甲", "TEXT", "TEXT", false);
+        insertColumn(jdbc, 1011L, 1, "乙", "乙", "TEXT", "TEXT", false);
+        jdbc.update("INSERT INTO document_table_row (id, table_id, row_index, source_row_no,"
+                + " row_type) VALUES (6101, 1011, 1, 1, 'DATA')");
+        jdbc.update("""
+                INSERT INTO document_table_cell (id, table_id, row_id, row_index, col_index,
+                  value_text, value_type, is_merged, merge_origin_row, merge_origin_col,
+                  merge_row_span, merge_col_span)
+                VALUES (71001, 1011, 6101, 1, 0, '合并值', 'TEXT', 1, 1, 0, 1, 2),
+                       (71002, 1011, 6101, 1, 1, '合并值', 'TEXT', 1, 1, 0, 1, 2)""");
+
+        // B3：lookup 多命中（6 行同值 → 最多 5 行）
+        insertTable(jdbc, 1012L, 1, 1, 7, "重复班表", "EXTRACTED", 1, 1, 6);
+        insertColumn(jdbc, 1012L, 0, "班级", "班级", "TEXT", "DIM", false);
+        for (int i = 1; i <= 6; i++) {
+            long rowId = 6200L + i;
+            jdbc.update("INSERT INTO document_table_row (id, table_id, row_index,"
+                    + " source_row_no, row_type) VALUES (?, ?, ?, ?, 'DATA')",
+                    rowId, 1012L, i, i);
+            jdbc.update("INSERT INTO document_table_cell (id, table_id, row_id, row_index,"
+                            + " col_index, value_text, value_type) VALUES (?, ?, ?, ?, 0, ?, 'TEXT')",
+                    72000L + i, 1012L, rowId, i, "重复班");
+        }
     }
 
     private static void insertTable(JdbcTemplate jdbc, long id, long kbId, long docId,

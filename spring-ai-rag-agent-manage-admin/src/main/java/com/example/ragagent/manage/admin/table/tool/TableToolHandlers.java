@@ -153,7 +153,7 @@ public class TableToolHandlers {
                 Math.min(20, props.getMaxRows()));
         int offset = ToolArgs.intArg(args, "offset", 0, 1_000, 0);
         return rowsResult(ToolRegistry.GET_TABLE_ROWS, ctx, tableId, columns, filters, orderBy,
-                limit, offset);
+                limit, offset, true);
     }
 
     ToolResult lookupRow(Map<String, Object> args, ToolContext ctx) {
@@ -164,7 +164,7 @@ public class TableToolHandlers {
         int limit = ToolArgs.intArg(args, "limit", 1, 5, 5);
         List<ToolFilter> filters = List.of(new ToolFilter(columnName, "eq", value));
         return rowsResult(ToolRegistry.LOOKUP_ROW, ctx, tableId, columns, filters, null,
-                limit, 0);
+                limit, 0, false);
     }
 
     ToolResult rankRows(Map<String, Object> args, ToolContext ctx) {
@@ -174,12 +174,13 @@ public class TableToolHandlers {
         List<ToolFilter> filters = ToolArgs.filters(args, ToolFilterValidator.MAX_FILTERS);
         int limit = ToolArgs.intArg(args, "limit", 1, props.getMaxRows(), 10);
         return rowsResult(ToolRegistry.RANK_ROWS, ctx, tableId, columns, filters, orderBy,
-                limit, 0);
+                limit, 0, false);
     }
 
     private ToolResult rowsResult(String tool, ToolContext ctx, long tableId,
                                   List<String> columns, List<ToolFilter> filters,
-                                  ToolArgs.OrderBy orderBy, int limit, int offset) {
+                                  ToolArgs.OrderBy orderBy, int limit, int offset,
+                                  boolean exposeNextOffset) {
         // 多取 1 行用于判断「还有更多」：截断标记必须覆盖 limit 与 cells/chars 两类上限
         RowPage page = query.rows(ctx, tableId, columns, filters, orderBy,
                 Math.min(limit + 1, TableToolQueryService.MAX_FETCH_ROWS), offset);
@@ -192,13 +193,19 @@ public class TableToolHandlers {
         for (ColumnHeader header : page.columns()) {
             columnMeta.add(columnMeta(header.name(), header.type(), null, false));
         }
-        // 用户显式 limit 的裁剪不算“截断”；只有平台 max-rows/cells/chars 生效时才算
+        // 用户显式 limit 的裁剪不算“截断”；hasMore 供分页（超出本次返回的还有数据）
         boolean truncated = limited.truncated()
                 || (more && limit >= props.getMaxRows());
+        boolean hasMore = more || limited.truncated();
+        // 只有 get_table_rows 有 offset 入参、可执行翻页；lookup/rank 固定 offset=0，nextOffset 必须 null
+        int next = offset + limited.rows().size();
+        Integer nextOffset = hasMore && exposeNextOffset && next <= 1_000 ? next : null;
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("columns", columnMeta);
         data.put("rows", limited.rows());
         data.put("returned", limited.rows().size());
+        data.put("hasMore", hasMore);
+        data.put("nextOffset", nextOffset);
         data.put("truncated", truncated);
         return ok(tool, data, limited.rows().size(), limited.cells(), truncated);
     }

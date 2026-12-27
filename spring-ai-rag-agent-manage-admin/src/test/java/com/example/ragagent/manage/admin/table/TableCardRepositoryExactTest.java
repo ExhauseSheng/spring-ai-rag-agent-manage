@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Map;
 
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,7 +20,9 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
  */
 class TableCardRepositoryExactTest {
 
-    private static final String DB = "table_b1_repo";
+    /** 每次运行独立 schema（与 TableToolQueryServiceDbTest 同口径），避免残留/并发撞库。 */
+    private static final String DB = "table_b1_repo_" + ProcessHandle.current().pid() + "_"
+            + Integer.toHexString((int) (System.nanoTime() & 0xFFFFFF));
     private static final String SERVER = "jdbc:mysql://127.0.0.1:3306/"
             + "?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
             + "&allowPublicKeyRetrieval=true&useSSL=false";
@@ -65,6 +69,16 @@ class TableCardRepositoryExactTest {
             if (i == 25) {
                 targetTableId = tableId;
             }
+        }
+    }
+
+    @AfterAll
+    static void dropSchema() {
+        try (Connection conn = DriverManager.getConnection(SERVER, "root", "root");
+             Statement st = conn.createStatement()) {
+            st.execute("DROP DATABASE IF EXISTS `" + DB + "`");
+        } catch (SQLException ignored) {
+            // 清理失败不影响结论（唯一库名保证下次运行不受影响）
         }
     }
 
