@@ -44,7 +44,9 @@ class KnowledgeBasePageSqlTest {
 
         kbMapper = mock(KnowledgeBaseMapper.class);
         service = new KnowledgeBaseService(kbMapper, mock(JdbcTemplate.class),
-                mock(StorageService.class), mock(com.example.ragagent.manage.admin.chunk.VectorSyncService.class));
+                mock(StorageService.class),
+                mock(com.example.ragagent.manage.admin.chunk.VectorSyncService.class),
+                new com.example.ragagent.manage.admin.table.NoopTableIngestHook());
     }
 
     @AfterEach

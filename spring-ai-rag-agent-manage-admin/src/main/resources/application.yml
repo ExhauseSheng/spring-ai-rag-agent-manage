@@ -325,3 +325,20 @@ app:
         model: ${DEEPSEEK_TRANSLATE_MODEL:deepseek-chat}
         api-key: ${DEEPSEEK_API_KEY:}
         cache-size: 1000
+    # A6/A7 表卡片：独立集合 kb_table_cards（与 kb_chunks* 完全隔离），默认关。
+    # 关时：不读表/不 embed/不碰 Milvus，searchTables 返回空。
+    cards:
+      enabled: ${APP_TABLE_CARDS_ENABLED:false}
+      collection-name: ${APP_TABLE_CARDS_COLLECTION:kb_table_cards}
+      dimension: 1024
+      max-card-chars: 1600
+      max-card-columns: 40
+      max-samples-per-column: 3
+      max-sample-chars: 24
+      max-caption-chars: 200
+      embed-batch-size: 16
+      search-top-k: 5
+      search-candidate-factor: 4
+      fallback-exact: true
+      reconcile-on-startup: false
+      template-version: 1

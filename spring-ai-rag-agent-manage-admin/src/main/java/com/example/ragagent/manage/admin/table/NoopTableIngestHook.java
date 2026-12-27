@@ -2,10 +2,7 @@ package com.example.ragagent.manage.admin.table;
 
 import java.util.List;
 
-import org.springframework.stereotype.Component;
-
-/** A7 默认实现：不产卡片/chunk（B1 只落表，检索零影响）。 */
-@Component
+/** 参考实现（A7 起由 {@link TableCardIngestHook} 提供唯一 bean）：不产卡片/chunk。 */
 public class NoopTableIngestHook implements TableIngestHook {
 
     @Override

@@ -422,6 +422,38 @@ class DocxTableExtractorTest {
     }
 
     @Test
+    void writesCardDrillFixtures() throws Exception {
+        XWPFDocument roster = new XWPFDocument();
+        roster.createParagraph().createRun().setText("一年级三班花名册");
+        XWPFTable table = roster.createTable(7, 5);
+        String[][] headers = {{"班级", "姓名", "学号", "金额", "神秘列Z"}};
+        for (int c = 0; c < headers[0].length; c++) {
+            setText(table, 0, c, headers[0][c]);
+        }
+        for (int r = 1; r <= 6; r++) {
+            setText(table, r, 0, r % 2 == 1 ? "一年级三班" : "一年级四班");
+            setText(table, r, 1, "张三" + r);
+            setText(table, r, 2, "2026000" + r);
+            setText(table, r, 3, String.valueOf(r * 100));
+            setText(table, r, 4, "说明" + r);
+        }
+        XWPFDocument notes = new XWPFDocument();
+        notes.createParagraph().createRun().setText("注释明细");
+        XWPFTable noteTable = notes.createTable(3, 2);
+        setText(noteTable, 0, 0, "神秘列A");
+        setText(noteTable, 0, 1, "神秘列B");
+        for (int r = 1; r <= 2; r++) {
+            setText(noteTable, r, 0, "甲" + r);
+            setText(noteTable, r, 1, "乙" + r);
+        }
+
+        Path dir = Path.of("target", "table-fixtures");
+        Files.createDirectories(dir);
+        Files.write(dir.resolve("roster.docx"), toBytes(roster));
+        Files.write(dir.resolve("notes.docx"), toBytes(notes));
+    }
+
+    @Test
     void helperRecognizesNumericAndDateRows() {
         assertThat(DocxTableExtractor.looksNumericOrDate("1,200")).isTrue();
         assertThat(DocxTableExtractor.looksNumericOrDate("2026-01-05")).isTrue();

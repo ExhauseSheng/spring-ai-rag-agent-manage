@@ -99,7 +99,13 @@ public class XlsxTableExtractor implements TableExtractor {
         int totalCells = 0;
         int totalMerged = 0;
         boolean dropped = false;
+        if (ctx.expired()) {
+            throw new java.util.concurrent.TimeoutException("xlsx extract timeout");
+        }
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(bytes))) {
+            if (ctx.expired()) {
+                throw new java.util.concurrent.TimeoutException("xlsx extract timeout");
+            }
             if (!(workbook instanceof XSSFWorkbook)) {
                 return TableExtractionResult.unsupported(version);
             }
@@ -120,6 +126,8 @@ public class XlsxTableExtractor implements TableExtractor {
                         totalCells += block.nonEmptyCellCount();
                         totalMerged += block.mergedCellCount();
                     }
+                } catch (java.util.concurrent.TimeoutException e) {
+                    throw e;   // 超时要让上层映射成 EXTRACT_TIMEOUT，不吞成 SHEET_FAILED
                 } catch (Exception e) {
                     // 单 sheet 失败跳过（不拖垮整簿）
                     warnings.add("SHEET_FAILED");
@@ -162,7 +170,8 @@ public class XlsxTableExtractor implements TableExtractor {
 
     /** 单 sheet：把可见行切成块 → 每块建网格 → 合并展开 → 表头/单元格。 */
     private SheetResult extractSheet(XSSFSheet sheet, ZoneId zone, int firstTableIndex,
-                                     TableExtractContext ctx) {
+                                     TableExtractContext ctx)
+            throws java.util.concurrent.TimeoutException {
         List<TableBlock> blocks = new ArrayList<>();
         List<String> sheetWarnings = new ArrayList<>();
         boolean dropped = false;
@@ -239,7 +248,7 @@ public class XlsxTableExtractor implements TableExtractor {
             List<TableRow> tableRows = new ArrayList<>();
             // P2-2：合并按**原始 rowIndex** 映射，空白行切块后不会错位
             Map<Long, MergedRegion> mergeByPos = mergedRegions(sheet, dataRows, colLimit,
-                    maxCells, sheetWarnings);
+                    maxCells, ctx, sheetWarnings);
             int nonEmpty = 0;
             int usedCells = 0;
             for (int r = 0; r < rowLimit; r++) {
@@ -342,7 +351,7 @@ public class XlsxTableExtractor implements TableExtractor {
     }
 
     /** 单元格 → 内部表示（公式取缓存值；日期保留 LocalDateTime + epoch）。 */
-    private record CellData(String text, String raw, TableCell.CellType type, BigDecimal num,
+    record CellData(String text, String raw, TableCell.CellType type, BigDecimal num,
                             LocalDateTime date, Long epochMs, List<String> warnings) {
     }
 
@@ -460,7 +469,7 @@ public class XlsxTableExtractor implements TableExtractor {
                 data.warnings());
     }
 
-    private record RowData(int rowIndex, Map<Integer, CellData> cells) {
+    record RowData(int rowIndex, Map<Integer, CellData> cells) {
     }
 
     private static int maxCol(RowData row) {
@@ -484,12 +493,29 @@ public class XlsxTableExtractor implements TableExtractor {
 
     /**
      * 合并区域：按**原始 rowIndex** 映射（P2-2）——空白行切块后，块内的 dataRows 下标与
-     * sheet 行号不再相等，用下标会让合并错位/丢失。合并起点不在本块 → 不属于该表；
-     * 展开格数超过单元格上限 → 跳过并 warning {@code MERGE_TOO_LARGE}（防 10k×200 巨型展开）。
+     * sheet 行号不再相等，用下标会让合并错位/丢失。合并起点不在本块 → 不属于该表。
+     *
+     * <p><b>资源上限（安全审查 MEDIUM）</b>：单区域面积、**每表累计展开预算**（主防线）、
+     * {@code map} 位置数三重封顶，任一超限即跳过并 warning {@code MERGE_TOO_LARGE}；
+     * 填充循环内每 256 格检查 deadline（超时抛 {@link java.util.concurrent.TimeoutException}）。</p>
      */
-    private Map<Long, MergedRegion> mergedRegions(XSSFSheet sheet, List<RowData> dataRows,
-                                                     int colLimit, int maxCells,
-                                                     List<String> warnings) {
+    Map<Long, MergedRegion> mergedRegions(XSSFSheet sheet, List<RowData> dataRows,
+                                          int colLimit, int maxCells,
+                                          TableExtractContext ctx, List<String> warnings)
+            throws java.util.concurrent.TimeoutException {
+        return mergedRegions(sheet, dataRows, colLimit, maxCells,
+                ctx == null ? () -> false : ctx::expired, warnings);
+    }
+
+    /** 可注入「是否已过期」判断的版本（单测用；生产走 ctx::expired）。 */
+    Map<Long, MergedRegion> mergedRegions(XSSFSheet sheet, List<RowData> dataRows,
+                                          int colLimit, int maxCells,
+                                          java.util.function.BooleanSupplier expired,
+                                          List<String> warnings)
+            throws java.util.concurrent.TimeoutException {
+        if (expired.getAsBoolean()) {
+            throw new java.util.concurrent.TimeoutException("xlsx merge timeout");
+        }
         Map<Long, MergedRegion> map = new HashMap<>();
         Map<Integer, Integer> logicalByOriginal = new HashMap<>();
         for (int i = 0; i < dataRows.size(); i++) {
@@ -498,7 +524,15 @@ public class XlsxTableExtractor implements TableExtractor {
         int lastOriginal = dataRows.get(dataRows.size() - 1).rowIndex();
         int budget = Math.max(0, props.getMaxMergedRegions());
         int used = 0;
-        for (CellRangeAddress address : sheet.getMergedRegions()) {
+        int expandedCells = 0;
+        List<CellRangeAddress> addresses = sheet.getMergedRegions();
+        if (expired.getAsBoolean()) {
+            throw new java.util.concurrent.TimeoutException("xlsx merge timeout");
+        }
+        for (CellRangeAddress address : addresses) {
+            if (expired.getAsBoolean()) {
+                throw new java.util.concurrent.TimeoutException("xlsx merge timeout");
+            }
             if (used >= budget) {
                 warnings.add("MERGED_LIMIT");
                 break;
@@ -522,13 +556,32 @@ public class XlsxTableExtractor implements TableExtractor {
                 warnings.add("MERGE_TOO_LARGE");
                 continue;
             }
+            // 累计展开预算（主防线）：多个「接近上限」的合并区域也不能把 map/内存撑爆
+            long cells = (long) rows * cols;
+            if (expandedCells + cells > maxCells) {
+                warnings.add("MERGE_TOO_LARGE");
+                continue;
+            }
+            if ((long) map.size() + cells > maxCells) {
+                warnings.add("MERGE_TOO_LARGE");
+                continue;
+            }
             CellData origin = dataRows.get(originLogical).cells().get(colStart);
             MergedRegion region = new MergedRegion(originLogical, colStart, rows, cols, origin);
+            int filled = 0;
             for (int r = 0; r < rows; r++) {
                 for (int c = 0; c < cols; c++) {
+                    if ((++filled & 0xFF) == 0 && expired.getAsBoolean()) {
+                        throw new java.util.concurrent.TimeoutException("xlsx merge timeout");
+                    }
+                    if (map.size() >= maxCells) {
+                        warnings.add("MERGE_TOO_LARGE");
+                        return map;   // 位置数硬上限：绝不超
+                    }
                     map.put(posKey(originOriginal + r, colStart + c), region);
                 }
             }
+            expandedCells += filled;
             used++;
         }
         return map;

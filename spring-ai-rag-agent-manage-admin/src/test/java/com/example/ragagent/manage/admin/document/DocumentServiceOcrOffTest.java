@@ -67,7 +67,8 @@ class DocumentServiceOcrOffTest {
 
         DocumentService service = new DocumentService(
                 documentMapper, chunkMapper, kbMapper, userMapper, jdbc, storageService,
-                parseTaskService, vectorSyncService, decisionService, ocrTaskService, props);
+                parseTaskService, vectorSyncService, decisionService, ocrTaskService, props,
+                new com.example.ragagent.manage.admin.table.NoopTableIngestHook());
 
         when(kbMapper.selectById(1L)).thenReturn(new KnowledgeBase());
         // 同库去重查询：无重复

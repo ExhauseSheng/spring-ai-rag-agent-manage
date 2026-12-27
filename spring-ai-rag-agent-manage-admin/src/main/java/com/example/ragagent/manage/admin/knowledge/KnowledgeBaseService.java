@@ -29,11 +29,14 @@ public class KnowledgeBaseService {
     private final JdbcTemplate jdbc;
     private final StorageService storageService;
     private final com.example.ragagent.manage.admin.chunk.VectorSyncService vectorSyncService;
+    private final com.example.ragagent.manage.admin.table.TableIngestHook tableIngestHook;
 
     public KnowledgeBaseService(KnowledgeBaseMapper kbMapper, JdbcTemplate jdbc,
                                 StorageService storageService,
-                                com.example.ragagent.manage.admin.chunk.VectorSyncService vectorSyncService) {
+                                com.example.ragagent.manage.admin.chunk.VectorSyncService vectorSyncService,
+                                com.example.ragagent.manage.admin.table.TableIngestHook tableIngestHook) {
         this.vectorSyncService = vectorSyncService;
+        this.tableIngestHook = tableIngestHook;
         this.kbMapper = kbMapper;
         this.jdbc = jdbc;
         this.storageService = storageService;
@@ -237,6 +240,8 @@ public class KnowledgeBaseService {
         // M3：级联删知识库向量（按 kb_id 过滤；失败仅记日志，残留由召回 DB 联查兜底）
         // 注意：VectorSyncService 内部已登记"事务提交后才执行"（见 afterCommit 注释）
         vectorSyncService.removeKb(id);
+        // A7：表卡片按 kb_id 在 afterCommit 删除；失败只 warning，不影响删除
+        tableIngestHook.afterKbDeleted(id);
 
         // 存储对象删除放事务末尾尽力而为：失败仅孤儿文件（可人工清理），不回滚库删除
         for (String key : objectKeys) {

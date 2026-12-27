@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CreationHelper;
@@ -344,6 +345,59 @@ class XlsxTableExtractorTest {
         assertThat(result.warnings()).contains("MERGE_TOO_LARGE");
         TableBlock block = result.tables().get(0);
         assertThat(block.mergedCellCount()).isZero();
+    }
+
+    @Test
+    void cumulativeMergeBudgetCapsExpansion() throws Exception {
+        props.setMaxCellsPerTable(450);
+        props.setMaxMergedRegions(1000);
+        XSSFWorkbook wb = new XSSFWorkbook();
+        XSSFSheet sheet = wb.createSheet("累计预算");
+        for (int r = 0; r < 300; r++) {
+            XSSFRow row = sheet.createRow(r);
+            row.createCell(0).setCellValue("r" + r);
+            row.createCell(1).setCellValue(r);
+        }
+        sheet.addMergedRegion(new CellRangeAddress(0, 99, 0, 1));
+        sheet.addMergedRegion(new CellRangeAddress(100, 199, 0, 1));
+        sheet.addMergedRegion(new CellRangeAddress(200, 299, 0, 1));
+
+        TableExtractionResult result = extract(wb);
+
+        TableBlock block = result.tables().get(0);
+        assertThat(result.warnings()).contains("MERGE_TOO_LARGE");
+        assertThat(block.mergedCellCount()).as("累计展开不得超出 maxCellsPerTable")
+                .isLessThanOrEqualTo(450);
+        assertThat(block.mergedCellCount()).as("前两个区域应展开").isGreaterThanOrEqualTo(400);
+    }
+
+    /** 直接调用合并映射：填充循环内的 deadline 检查必须在超时后中止（注入判定，避免时序抖动）。 */
+    @Test
+    void deadlineInsideMergeFillThrowsTimeout() throws Exception {
+        XSSFWorkbook wb = new XSSFWorkbook();
+        XSSFSheet sheet = wb.createSheet("deadline");
+        List<XlsxTableExtractor.RowData> rows = new java.util.ArrayList<>();
+        for (int r = 0; r < 300; r++) {
+            XSSFRow row = sheet.createRow(r);
+            row.createCell(0).setCellValue("r" + r);
+            row.createCell(1).setCellValue(r);
+            Map<Integer, XlsxTableExtractor.CellData> cells = new java.util.HashMap<>();
+            cells.put(0, new XlsxTableExtractor.CellData("r" + r, null,
+                    TableCell.CellType.TEXT, null, null, null, List.of()));
+            cells.put(1, new XlsxTableExtractor.CellData(String.valueOf(r), null,
+                    TableCell.CellType.NUMBER, java.math.BigDecimal.valueOf(r), null, null,
+                    List.of()));
+            rows.add(new XlsxTableExtractor.RowData(r, cells));
+        }
+        sheet.addMergedRegion(new CellRangeAddress(0, 299, 0, 1));
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        // 前 3 次判定（入口 / 取列表后 / 区域循环）通过，第 4 次（填充到第 256 格）才过期
+        java.util.function.BooleanSupplier expired = () -> calls.incrementAndGet() > 3;
+        List<String> warnings = new java.util.ArrayList<>();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> extractor.mergedRegions(sheet,
+                        rows, 2, 100_000, expired, warnings))
+                .isInstanceOf(java.util.concurrent.TimeoutException.class);
     }
 
     @Test

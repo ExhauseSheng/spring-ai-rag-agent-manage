@@ -81,13 +81,15 @@ public class DocumentService {
     private final OcrDecisionService ocrDecisionService;
     private final OcrTaskService ocrTaskService;
     private final OcrProperties ocrProperties;
+    private final com.example.ragagent.manage.admin.table.TableIngestHook tableIngestHook;
 
     public DocumentService(DocumentMapper documentMapper, DocumentChunkMapper chunkMapper,
                            KnowledgeBaseMapper kbMapper, UserMapper userMapper, JdbcTemplate jdbc,
                            StorageService storageService, ParseTaskService parseTaskService,
                            VectorSyncService vectorSyncService,
                            OcrDecisionService ocrDecisionService, OcrTaskService ocrTaskService,
-                           OcrProperties ocrProperties) {
+                           OcrProperties ocrProperties,
+                           com.example.ragagent.manage.admin.table.TableIngestHook tableIngestHook) {
         this.documentMapper = documentMapper;
         this.chunkMapper = chunkMapper;
         this.kbMapper = kbMapper;
@@ -99,6 +101,7 @@ public class DocumentService {
         this.ocrDecisionService = ocrDecisionService;
         this.ocrTaskService = ocrTaskService;
         this.ocrProperties = ocrProperties;
+        this.tableIngestHook = tableIngestHook;
     }
 
     // ===== 上传 =====
@@ -392,6 +395,8 @@ public class DocumentService {
         // M3：删除文档后立即召回不到——按 doc_id 过滤删向量（失败仅记日志，
         // 残留向量由召回侧 DB 联查兜底过滤，不会展示已删内容）
         vectorSyncService.removeDoc(docId);
+        // A7：表卡片按 afterCommit 删除（DB 回滚则卡不删）；失败只 warning，不影响删除
+        tableIngestHook.afterDocumentDeleted(docId);
         if (doc.getStoredPath() != null && !doc.getStoredPath().isBlank()) {
             try {
                 storageService.delete(doc.getStoredPath());

@@ -27,6 +27,8 @@ public final class LogSafe {
     public static final String TABLE_EXTRACT_FAILED = "table_extract_failed";
     /** 表格落库失败（回滚后保留旧表，文档仍 SUCCESS）。 */
     public static final String TABLE_PERSIST_FAILED = "table_persist_failed";
+    /** 表卡片构建/索引失败（不影响文档/表状态）。 */
+    public static final String TABLE_CARD_FAILED = "table_card_failed";
 
     /** 日志里原因字段的最大长度。 */
     static final int MAX_REASON_CHARS = 200;
