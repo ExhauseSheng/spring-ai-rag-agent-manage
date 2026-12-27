@@ -590,12 +590,18 @@ public class TableToolQueryService {
         };
     }
 
-    private static Object renderRaw(Object value, String type) {
+    static Object renderRaw(Object value, String type) {
         if (value == null) {
             return null;
         }
         if (value instanceof BigDecimal decimal) {
             return decimalJson(decimal);
+        }
+        // MySQL 对 MIN/MAX(date) 可能直接给 LocalDateTime（不是 Timestamp）：DATE 必须截到日，
+        // DATETIME 保留时间——保证 rows/distinct/aggregate 三种出口一致。
+        if (value instanceof LocalDateTime dateTime) {
+            return "DATETIME".equals(type) ? dateTime.toString()
+                    : dateTime.toLocalDate().toString();
         }
         if (value instanceof Timestamp timestamp) {
             return "DATETIME".equals(type) ? timestamp.toLocalDateTime().toString()

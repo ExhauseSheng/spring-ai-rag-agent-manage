@@ -680,6 +680,31 @@ class TableToolQueryServiceDbTest {
     }
 
     @Test
+    void dateRenderingIsConsistentAcrossRowsDistinctAndAggregate() {
+        assertThat(queryService.distinct(CTX, 1014L, "日期", List.of(), 200))
+                .containsExactly("2024-03-01", "2024-03-02");
+        RowPage dateRows = queryService.rows(CTX, 1014L, List.of("日期"), List.of(), null, 10, 0);
+        assertThat(asList(dateRows.rows().get(0))).containsExactly("2024-03-01");
+        assertThat(queryService.aggregate(CTX, 1014L, "min", "日期", List.of(), List.of(), 10)
+                .get(0).value()).isEqualTo("2024-03-01");
+        assertThat(queryService.aggregate(CTX, 1014L, "max", "日期", List.of(), List.of(), 10)
+                .get(0).value()).isEqualTo("2024-03-02");
+
+        assertThat(queryService.distinct(CTX, 1014L, "时间", List.of(), 200))
+                .containsExactly("2024-03-01T14:30", "2024-03-02T09:05");
+        RowPage timeRows = queryService.rows(CTX, 1014L, List.of("时间"), List.of(), null, 10, 0);
+        assertThat(asList(timeRows.rows().get(0))).containsExactly("2024-03-01T14:30");
+        assertThat(queryService.aggregate(CTX, 1014L, "min", "时间", List.of(), List.of(), 10)
+                .get(0).value()).isEqualTo("2024-03-01T14:30");
+
+        // 直接锁 LocalDateTime 分支（MIN/MAX(date) 在部分驱动直接返回 LocalDateTime）
+        LocalDateTime value = LocalDateTime.of(2024, 3, 1, 14, 30);
+        assertThat(TableToolQueryService.renderRaw(value, "DATE")).isEqualTo("2024-03-01");
+        assertThat(TableToolQueryService.renderRaw(value, "DATETIME"))
+                .isEqualTo("2024-03-01T14:30");
+    }
+
+    @Test
     void distinctValuesRespectLimitAndTruncation() {
         List<Object> all = queryService.distinct(CTX, TABLE_ID, "班级", List.of(), 200);
         assertThat(all).containsExactly("一年级三班", "一年级四班");
@@ -994,6 +1019,31 @@ class TableToolQueryServiceDbTest {
                             + " VALUES (?, ?, ?, ?, 1, ?, ?, 'MONEY')",
                     b4CellId++, 1013L, rowId, i, String.valueOf(i * 10),
                     new BigDecimal(i * 10));
+        }
+
+        // B4 P2：DATE/DATETIME 在 rows/distinct/min-max 三出口的一致渲染
+        insertTable(jdbc, 1014L, 1, 1, 9, "日期表", "EXTRACTED", 1, 2, 2);
+        insertColumn(jdbc, 1014L, 0, "日期", "日期", "DATE", "TIME", false);
+        insertColumn(jdbc, 1014L, 1, "时间", "时间", "DATETIME", "TIME", false);
+        long dateCellId = 74001;
+        String[][] dateData = {{"2024-03-01", "2024-03-01T14:30:00"},
+                {"2024-03-02", "2024-03-02T09:05:00"}};
+        for (int i = 0; i < dateData.length; i++) {
+            long rowId = 6401L + i;
+            jdbc.update("INSERT INTO document_table_row (id, table_id, row_index,"
+                    + " source_row_no, row_type) VALUES (?, ?, ?, ?, 'DATA')",
+                    rowId, 1014L, i + 1, i + 1);
+            jdbc.update("INSERT INTO document_table_cell (id, table_id, row_id, row_index,"
+                            + " col_index, value_text, value_date, value_type)"
+                            + " VALUES (?, ?, ?, ?, 0, ?, ?, 'DATE')",
+                    dateCellId++, 1014L, rowId, i + 1, dateData[i][0],
+                    Timestamp.valueOf(dateData[i][0] + " 00:00:00"));
+            jdbc.update("INSERT INTO document_table_cell (id, table_id, row_id, row_index,"
+                            + " col_index, value_text, value_date, value_type)"
+                            + " VALUES (?, ?, ?, ?, 1, ?, ?, 'DATETIME')",
+                    dateCellId++, 1014L, rowId, i + 1,
+                    dateData[i][1].replace("T", " "),
+                    Timestamp.valueOf(dateData[i][1].replace("T", " ")));
         }
     }
 
