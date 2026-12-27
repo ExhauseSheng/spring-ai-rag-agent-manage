@@ -1,7 +1,6 @@
 package com.example.ragagent.manage.admin.table.tool;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,8 +11,6 @@ import org.springframework.stereotype.Service;
 
 import com.example.ragagent.manage.admin.table.TableCardRepository;
 import com.example.ragagent.manage.admin.table.TableCardRepository.StoredColumn;
-import com.example.ragagent.manage.admin.table.TableCardRepository.TableMeta;
-import com.example.ragagent.manage.admin.table.TableDictionaryProperties;
 import com.example.ragagent.manage.admin.table.TableSearchService;
 import com.example.ragagent.manage.admin.table.TableSearchService.ColumnSummary;
 import com.example.ragagent.manage.admin.table.TableSearchService.TableHit;
@@ -40,17 +37,17 @@ public class TableToolHandlers {
 
     private final TableToolQueryService query;
     private final TableCardRepository repository;
-    private final TableSearchService tableSearch;
+    private final TableDiscoveryService discovery;
     private final ResultTruncator truncator;
     private final TableToolProperties props;
     private final Map<String, ToolHandler> handlers;
 
     public TableToolHandlers(TableToolQueryService query, TableCardRepository repository,
-                             TableSearchService tableSearch, ResultTruncator truncator,
+                             TableDiscoveryService discovery, ResultTruncator truncator,
                              TableToolProperties props) {
         this.query = query;
         this.repository = repository;
-        this.tableSearch = tableSearch;
+        this.discovery = discovery;
         this.truncator = truncator;
         this.props = props;
         Map<String, ToolHandler> map = new LinkedHashMap<>();
@@ -78,11 +75,12 @@ public class TableToolHandlers {
         if (repository.findUsableTables(ctx.kbId()).isEmpty()) {
             throw new ToolValidationException(ToolErrorCode.KB_NO_TABLES, null);
         }
-        List<TableHit> hits = tableSearch.searchTables(ctx.kbId(), queryText, topK);
-        if (hits.isEmpty()) {
-            hits = exactFallback(ctx.kbId(), queryText, topK);
-        }
+        List<TableHit> hits = discovery.discover(ctx.kbId(), queryText, topK);
         List<Map<String, Object>> tables = new ArrayList<>(hits.size());
+        boolean truncated = false;
+        // 每个表分到「总预算/表数 − 固定字段开销」，避免每个 columns 都塞满 12k 后父层超限
+        int perTableBudget = Math.max(64, truncator.maxChars()
+                / Math.max(1, hits.size()) - 160);
         for (TableHit hit : hits) {
             Map<String, Object> table = new LinkedHashMap<>();
             table.put("tableId", Long.toString(hit.tableId()));
@@ -95,45 +93,21 @@ public class TableToolHandlers {
                 columns.add(columnMeta(column.headerText(), column.inferredType(),
                         column.semanticGroup(), column.needsReview()));
             }
-            table.put("columns", columns);
+            ResultTruncator.LimitedList<Map<String, Object>> columnLimited =
+                    truncator.limitChars(columns, perTableBudget);
+            truncated |= columnLimited.truncated();
+            table.put("columns", columnLimited.values());
             tables.add(table);
         }
+        ResultTruncator.LimitedList<Map<String, Object>> tableLimited =
+                truncator.limitChars(tables);
+        truncated |= tableLimited.truncated();
+        List<Map<String, Object>> finalTables = tableLimited.values();
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("tables", tables);
-        data.put("returned", tables.size());
-        data.put("truncated", false);
-        return ok(ToolRegistry.SEARCH_TABLES, data, tables.size(), 0, false);
-    }
-
-    /** DB 精确回退（A6 卡片关/失败/空）：caption 归一化 + 列名精确/包含，仍用 DB 权威校验。 */
-    private List<TableHit> exactFallback(long kbId, String queryText, int topK) {
-        String normalized = TableDictionaryProperties.normalize(queryText);
-        Map<Long, Double> scores = repository.exactCandidates(kbId, normalized,
-                Math.max(topK * 4, 10));
-        List<Map.Entry<Long, Double>> ordered = new ArrayList<>(scores.entrySet());
-        ordered.sort(Comparator.comparingDouble((Map.Entry<Long, Double> e) -> e.getValue())
-                .reversed().thenComparingLong(Map.Entry::getKey));
-        List<TableHit> hits = new ArrayList<>(topK);
-        for (Map.Entry<Long, Double> entry : ordered) {
-            if (hits.size() >= topK) {
-                break;
-            }
-            TableMeta meta = repository.findValidTable(entry.getKey(), kbId);
-            if (meta == null) {
-                continue;
-            }
-            List<ColumnSummary> columns = new ArrayList<>();
-            for (StoredColumn column : meta.columns()) {
-                columns.add(new ColumnSummary(column.colIndex(), column.headerText(),
-                        column.normalizedName(), column.inferredType(),
-                        column.semanticGroup(), column.needsReview()));
-            }
-            hits.add(new TableHit(meta.table().tableId(), meta.table().caption(),
-                    entry.getValue(), meta.table().schemaVersion(), columns,
-                    meta.table().dataRowCount(), meta.table().sourceRef(),
-                    meta.table().sheetName()));
-        }
-        return hits;
+        data.put("tables", finalTables);
+        data.put("returned", finalTables.size());
+        data.put("truncated", truncated);
+        return ok(ToolRegistry.SEARCH_TABLES, data, finalTables.size(), 0, truncated);
     }
 
     // ===== get_table_schema =====
@@ -154,14 +128,17 @@ public class TableToolHandlers {
             entry.put("needsReview", column.needsReview());
             columns.add(entry);
         }
+        ResultTruncator.LimitedList<Map<String, Object>> columnLimited =
+                truncator.limitChars(columns, Math.max(64, truncator.maxChars() - 200));
+        boolean truncated = limit < resolved.columns().size() || columnLimited.truncated();
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("tableId", Long.toString(resolved.table().tableId()));
         data.put("caption", resolved.table().caption());
         data.put("schemaVersion", resolved.table().schemaVersion());
         data.put("rowCount", resolved.table().dataRowCount());
-        data.put("columns", columns);
-        data.put("truncated", limit < resolved.columns().size());
-        return ok(ToolRegistry.GET_TABLE_SCHEMA, data, 0, 0, limit < resolved.columns().size());
+        data.put("columns", columnLimited.values());
+        data.put("truncated", truncated);
+        return ok(ToolRegistry.GET_TABLE_SCHEMA, data, 0, 0, truncated);
     }
 
     // ===== get_table_rows / lookup_row / rank_rows =====
@@ -270,14 +247,17 @@ public class TableToolHandlers {
             row.put("value", group.value());
             groupRows.add(row);
         }
+        ResultTruncator.LimitedList<Map<String, Object>> charLimited =
+                truncator.limitChars(groupRows, Math.max(64, truncator.maxChars() - 200));
+        boolean truncated = limited.truncated() || charLimited.truncated();
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("metric", metric);
         data.put("groupBy", groupMeta);
-        data.put("groups", groupRows);
-        data.put("returned", groupRows.size());
-        data.put("truncated", limited.truncated());
-        return ok(ToolRegistry.AGGREGATE_TABLE, data, groupRows.size(), 0,
-                limited.truncated());
+        data.put("groups", charLimited.values());
+        data.put("returned", charLimited.values().size());
+        data.put("truncated", truncated);
+        return ok(ToolRegistry.AGGREGATE_TABLE, data, charLimited.values().size(), 0,
+                truncated);
     }
 
     // ===== distinct_values =====

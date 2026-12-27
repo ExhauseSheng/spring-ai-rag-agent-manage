@@ -123,6 +123,20 @@ public class TableCardRepository {
                         + " ORDER BY id", (rs, rowNum) -> mapTable(rs), kbId);
     }
 
+    /** 该 kb 下所有 usable 列（意图门判断「学号/金额」等列是否存在；只读、无值）。 */
+    public List<StoredColumn> findUsableColumns(long kbId) {
+        return jdbc.query("SELECT c.col_index, c.header_text, c.normalized_name,"
+                        + " c.inferred_type, c.semantic_group, c.needs_review"
+                        + " FROM document_table t JOIN document_table_column c"
+                        + " ON c.table_id = t.id WHERE t.kb_id = ? AND t.status IN "
+                        + USABLE_STATUS + " AND c.needs_review = 0"
+                        + " ORDER BY t.id, c.col_index LIMIT 2000",
+                (rs, rowNum) -> new StoredColumn(rs.getInt("col_index"),
+                        rs.getString("header_text"), rs.getString("normalized_name"),
+                        rs.getString("inferred_type"), rs.getString("semantic_group"),
+                        rs.getInt("needs_review") == 1), kbId);
+    }
+
     /**
      * 精确路候选（caption 归一化 exact/contains → 0.85；列 normalized exact → 0.80；
      * header contains → 0.70）。只查当前 kb、可用状态、needs_review=0 列。

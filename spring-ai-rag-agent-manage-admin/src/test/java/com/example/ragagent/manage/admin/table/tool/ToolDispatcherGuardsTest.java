@@ -1,13 +1,16 @@
 package com.example.ragagent.manage.admin.table.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.sql.SQLTimeoutException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -15,7 +18,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.QueryTimeoutException;
 
 import com.example.ragagent.manage.admin.table.TableCardRepository;
+import com.example.ragagent.manage.admin.table.TableCardRepository.StoredColumn;
+import com.example.ragagent.manage.admin.table.TableCardRepository.StoredTable;
+import com.example.ragagent.manage.admin.table.TableCardRepository.TableMeta;
 import com.example.ragagent.manage.admin.table.TableSearchService;
+import com.example.ragagent.manage.admin.table.TableSearchService.ColumnSummary;
+import com.example.ragagent.manage.admin.table.TableSearchService.TableHit;
+import com.example.ragagent.manage.admin.table.tool.TableToolQueryService.GroupResult;
+import com.example.ragagent.manage.admin.table.tool.TableToolQueryService.ResolvedTable;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -34,8 +44,8 @@ class ToolDispatcherGuardsTest {
     private ToolDispatcher dispatcher() {
         ToolRegistry registry = new ToolRegistry(props);
         ResultTruncator truncator = new ResultTruncator(props, mapper);
-        TableToolHandlers handlers = new TableToolHandlers(query, repository, search, truncator,
-                props);
+        TableToolHandlers handlers = new TableToolHandlers(query, repository,
+                new TableDiscoveryService(search, repository), truncator, props);
         return new ToolDispatcher(props, registry, handlers, mapper);
     }
 
@@ -209,6 +219,121 @@ class ToolDispatcherGuardsTest {
 
         assertThat(result.errorCode()).isEqualTo(ToolErrorCode.INTERNAL);
         assertThat(result.message()).doesNotContain("boom");
+    }
+
+    @Test
+    void searchTablesFallsBackToExactWhenSearchServiceThrows() {
+        props.setEnabled(true);
+        props.setKbAllowlist(List.of(1L));
+        ToolDispatcher dispatcher = dispatcher();
+        StoredTable table = new StoredTable(1001L, 1L, 1L, "一年级三班花名册", null, null, 1, 4,
+                "EXTRACTED", 1);
+        when(search.searchTables(anyLong(), anyString(), anyInt()))
+                .thenThrow(new IllegalStateException("milvus down"));
+        when(repository.findUsableTables(1L)).thenReturn(List.of(table));
+        when(repository.exactCandidates(anyLong(), anyString(), anyInt()))
+                .thenReturn(Map.of(1001L, 0.85));
+        when(repository.findValidTable(1001L, 1L)).thenReturn(new TableMeta(table,
+                List.of(new StoredColumn(0, "班级", "班级", "TEXT", "DIM", false))));
+
+        ToolResult result = dispatcher.execute(ToolRegistry.SEARCH_TABLES,
+                ToolArgs.map("query", "一年级三班"), ctx(1L));
+
+        assertThat(result.ok()).isTrue();
+        assertThat(result.data()).containsEntry("returned", 1);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> tables = (List<Map<String, Object>>) result.data().get("tables");
+        assertThat(tables.get(0)).containsEntry("tableId", "1001")
+                .containsEntry("score", 0.85);
+    }
+
+    @Test
+    void wideSchemasAndAggregatesAreCharCapped() {
+        props.setEnabled(true);
+        props.setKbAllowlist(List.of(1L));
+        props.setMaxResultChars(600);
+        ToolDispatcher dispatcher = dispatcher();
+        StoredTable table = new StoredTable(1001L, 1L, 1L, "花名册", null, null, 1, 4,
+                "EXTRACTED", 1);
+        List<StoredColumn> manyColumns = new ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            manyColumns.add(new StoredColumn(i, "很长很长的列名" + i, "很长很长的列名" + i,
+                    "TEXT", "DIM", false));
+        }
+        when(repository.findUsableTables(1L)).thenReturn(List.of(table));
+        when(search.searchTables(anyLong(), anyString(), anyInt()))
+                .thenReturn(List.of(new TableHit(1001L, "花名册", 0.9, 1,
+                        summaries(manyColumns), 4, null, null)));
+
+        ToolResult searchResult = dispatcher.execute(ToolRegistry.SEARCH_TABLES,
+                ToolArgs.map("query", "花名册"), ctx(1L));
+        assertThat(searchResult.data()).containsEntry("truncated", true);
+        assertThat(searchResult.meta().bytes()).isLessThanOrEqualTo(600);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> searched = (List<Map<String, Object>>)
+                searchResult.data().get("tables");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> searchedColumns =
+                (List<Map<String, Object>>) searched.get(0).get("columns");
+        assertThat(searchedColumns.size()).isLessThan(60);
+
+        when(query.requireTable(any(), anyLong()))
+                .thenReturn(new ResolvedTable(table, manyColumns));
+        ToolResult schemaResult = dispatcher.execute(ToolRegistry.GET_TABLE_SCHEMA,
+                ToolArgs.map("tableId", "1001"), ctx(1L));
+        assertThat(schemaResult.data()).containsEntry("truncated", true);
+        assertThat(schemaResult.meta().bytes()).isLessThanOrEqualTo(600);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> schemaColumns =
+                (List<Map<String, Object>>) schemaResult.data().get("columns");
+        assertThat(schemaColumns.size()).isLessThan(60);
+
+        List<GroupResult> groups = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            groups.add(new GroupResult(List.of("键" + i), 1L));
+        }
+        when(query.aggregate(any(), anyLong(), anyString(), any(), any(), any(), anyInt()))
+                .thenReturn(groups);
+        ToolResult aggregateResult = dispatcher.execute(ToolRegistry.AGGREGATE_TABLE,
+                ToolArgs.map("tableId", "1001", "metric", "count", "groupBy", List.of()),
+                ctx(1L));
+        assertThat(aggregateResult.data()).containsEntry("truncated", true);
+        assertThat(aggregateResult.meta().bytes()).isLessThanOrEqualTo(600);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> aggregateGroups =
+                (List<Map<String, Object>>) aggregateResult.data().get("groups");
+        assertThat(aggregateGroups.size()).isLessThan(50);
+    }
+
+    @Test
+    void oversizedCaptionDropsTableInsteadOfBreakingCharCap() {
+        props.setEnabled(true);
+        props.setKbAllowlist(List.of(1L));
+        props.setMaxResultChars(300);
+        ToolDispatcher dispatcher = dispatcher();
+        StoredTable table = new StoredTable(1001L, 1L, 1L, "花名册", null, null, 1, 4,
+                "EXTRACTED", 1);
+        when(repository.findUsableTables(1L)).thenReturn(List.of(table));
+        when(search.searchTables(anyLong(), anyString(), anyInt()))
+                .thenReturn(List.of(new TableHit(1001L, "长".repeat(400), 0.9, 1,
+                        List.of(), 4, null, null)));
+
+        ToolResult result = dispatcher.execute(ToolRegistry.SEARCH_TABLES,
+                ToolArgs.map("query", "花名册"), ctx(1L));
+
+        assertThat(result.data()).containsEntry("returned", 0)
+                .containsEntry("truncated", true);
+        assertThat(result.meta().bytes()).isLessThanOrEqualTo(300);
+    }
+
+    private static List<ColumnSummary> summaries(List<StoredColumn> columns) {
+        List<ColumnSummary> out = new ArrayList<>();
+        for (StoredColumn column : columns) {
+            out.add(new ColumnSummary(column.colIndex(), column.headerText(),
+                    column.normalizedName(), column.inferredType(), column.semanticGroup(),
+                    column.needsReview()));
+        }
+        return out;
     }
 
     @Test

@@ -31,6 +31,8 @@ public final class LogSafe {
     public static final String TABLE_CARD_FAILED = "table_card_failed";
     /** 工具执行失败（B 批；只记类名，不记参数/结果）。 */
     public static final String TOOL_CALL_FAILED = "tool_call_failed";
+    /** 表检索失败（回落 DB 精确路；只记原因码）。 */
+    public static final String TABLE_SEARCH_FAILED = "table_search_failed";
 
     /** 日志里原因字段的最大长度。 */
     static final int MAX_REASON_CHARS = 200;

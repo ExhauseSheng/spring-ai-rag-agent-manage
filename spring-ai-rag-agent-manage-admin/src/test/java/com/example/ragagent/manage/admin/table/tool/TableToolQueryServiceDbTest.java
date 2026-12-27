@@ -129,8 +129,8 @@ class TableToolQueryServiceDbTest {
         when(search.searchTables(anyLong(), anyString(), anyInt())).thenReturn(List.of());
         ResultTruncator truncator = new ResultTruncator(properties, new ObjectMapper());
         TableToolHandlers handlers = new TableToolHandlers(
-                new TableToolQueryService(jdbc, repository, properties), repository, search,
-                truncator, properties);
+                new TableToolQueryService(jdbc, repository, properties), repository,
+                new TableDiscoveryService(search, repository), truncator, properties);
         return new ToolDispatcher(properties, new ToolRegistry(properties), handlers,
                 new ObjectMapper());
     }

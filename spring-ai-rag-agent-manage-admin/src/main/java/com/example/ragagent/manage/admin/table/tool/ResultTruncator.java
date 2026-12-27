@@ -72,14 +72,26 @@ public class ResultTruncator {
 
     /** 按 max-result-chars 裁剪列表（distinct 长文本兜底）；超限去掉尾部并标记。 */
     public <T> LimitedList<T> limitChars(List<T> values) {
-        int maxChars = Math.max(256, props.getMaxResultChars());
+        return limitChars(values, Math.max(256, props.getMaxResultChars()));
+    }
+
+    /**
+     * 指定字符预算的列表裁剪（嵌套数组用：父数组给子数组分配份额，避免「每层都塞满上限 → 父层超限」）。
+     */
+    public <T> LimitedList<T> limitChars(List<T> values, int maxChars) {
+        int budget = Math.max(64, maxChars);
         int end = values.size();
         boolean truncated = false;
-        while (end > 0 && charsOf((Object) values.subList(0, end)) > maxChars) {
+        while (end > 0 && charsOf((Object) values.subList(0, end)) > budget) {
             end--;
             truncated = true;
         }
         return new LimitedList<>(List.copyOf(values.subList(0, end)), truncated);
+    }
+
+    /** 当前 max-result-chars（供嵌套预算计算）。 */
+    public int maxChars() {
+        return Math.max(256, props.getMaxResultChars());
     }
 
     /** 单个工具结果体积（序列化字符数）。 */
