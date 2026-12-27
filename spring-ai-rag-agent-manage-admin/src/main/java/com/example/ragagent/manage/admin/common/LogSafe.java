@@ -23,6 +23,10 @@ public final class LogSafe {
     public static final String TRACE_WRITE_FAILED = "trace_write_failed";
     /** 查询改写失败（回退原 query）。 */
     public static final String REWRITE_FAILED = "rewrite_failed";
+    /** 表格抽取失败（表格旁路，文档仍 SUCCESS）。 */
+    public static final String TABLE_EXTRACT_FAILED = "table_extract_failed";
+    /** 表格落库失败（回滚后保留旧表，文档仍 SUCCESS）。 */
+    public static final String TABLE_PERSIST_FAILED = "table_persist_failed";
 
     /** 日志里原因字段的最大长度。 */
     static final int MAX_REASON_CHARS = 200;

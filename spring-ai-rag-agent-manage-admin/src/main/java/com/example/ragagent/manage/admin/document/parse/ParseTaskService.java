@@ -22,6 +22,7 @@ import com.example.ragagent.manage.admin.document.entity.DocumentChunk;
 import com.example.ragagent.manage.admin.document.entity.KbDocument;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.ragagent.manage.admin.storage.StorageService;
+import com.example.ragagent.manage.admin.table.TableIngestService;
 
 /**
  * 异步解析任务（技术报告 §3.4：@Async 线程池 + MySQL 状态字段 + 前端轮询，无 MQ）。
@@ -61,11 +62,13 @@ public class ParseTaskService {
     private final SplitStrategyFactory strategyFactory;
     private final TransactionTemplate txTemplate;
     private final VectorSyncService vectorSyncService;
+    private final TableIngestService tableIngestService;
 
     public ParseTaskService(DocumentMapper documentMapper, DocumentChunkMapper chunkMapper,
                             StorageService storageService, DocumentStructureParser structureParser,
                             SplitStrategyFactory strategyFactory, TransactionTemplate txTemplate,
-                            VectorSyncService vectorSyncService) {
+                            VectorSyncService vectorSyncService,
+                            TableIngestService tableIngestService) {
         this.documentMapper = documentMapper;
         this.chunkMapper = chunkMapper;
         this.storageService = storageService;
@@ -73,6 +76,7 @@ public class ParseTaskService {
         this.strategyFactory = strategyFactory;
         this.txTemplate = txTemplate;
         this.vectorSyncService = vectorSyncService;
+        this.tableIngestService = tableIngestService;
     }
 
     /**
@@ -115,6 +119,14 @@ public class ParseTaskService {
                 }
             }
             indexInternal(docId, doc, parsed, null, null);
+            // ⑤ B1 表格旁路：**文档已 SUCCESS 之后**才提交到独立 tableExecutor（§8.1/深审 P2-3）。
+            // 开关关闭时 submit 立即返回（不读文件、不写表）；表格失败/队列满都不影响文档状态。
+            try {
+                tableIngestService.submit(doc);
+            } catch (Exception tableError) {
+                log.warn("表格旁路提交异常（不影响文档状态）docId={} reason={}",
+                        docId, tableError.getClass().getSimpleName());
+            }
             log.info("解析完成 docId={} strategy={} costMs={}",
                     docId, doc.getSplitStrategy(), System.currentTimeMillis() - begin);
         } catch (Exception e) {

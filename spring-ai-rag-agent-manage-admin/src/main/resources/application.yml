@@ -293,3 +293,18 @@ app:
       bucket: kb-documents
     local:
       base-dir: ./data/kb-documents   # local 兜底的磁盘目录（相对运行目录）
+  # B1 表格旁路（V17 + SPI）：默认关 = 不读文件、不建表、chunks/向量/检索逐字节不变。
+  # 开关只影响「文档 SUCCESS 之后」的 best-effort 提取/落库；表失败不会让文档 FAILED。
+  # 列字典（app.table.column-dictionary.*）随 A5 落地，本批不引入。
+  table:
+    extraction:
+      enabled: ${APP_TABLE_EXTRACTION_ENABLED:false}
+      max-tables-per-doc: ${APP_TABLE_MAX_TABLES_PER_DOC:50}
+      max-rows-per-table: ${APP_TABLE_MAX_ROWS_PER_TABLE:10000}
+      max-cols-per-table: ${APP_TABLE_MAX_COLS_PER_TABLE:200}
+      max-cells-per-table: ${APP_TABLE_MAX_CELLS_PER_TABLE:50000}
+      max-cells-per-doc: ${APP_TABLE_MAX_CELLS_PER_DOC:200000}
+      max-cell-chars: ${APP_TABLE_MAX_CELL_CHARS:4000}
+      max-merged-regions: ${APP_TABLE_MAX_MERGED_REGIONS:10000}
+      extract-timeout-ms: ${APP_TABLE_EXTRACT_TIMEOUT_MS:60000}
+      timezone: ${APP_TABLE_TIMEZONE:Asia/Shanghai}

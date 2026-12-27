@@ -89,4 +89,23 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * 表格抽取专用线程池（B1 深审 P2-3）：单 worker + 队列 8 + AbortPolicy。
+     *
+     * <p>为什么不复用 {@code parseExecutor}：表抽取最长 60s，共用会把解析线程占住、批量上传时排队；
+     * 队列满直接拒绝（调用侧只写 {@code table_extract_status=PARTIAL + TABLE_QUEUE_FULL}，
+     * **绝不让文档 FAILED**，也不把任务压回 HTTP 线程）。</p>
+     */
+    @Bean("tableExecutor")
+    public ThreadPoolTaskExecutor tableExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(8);
+        executor.setThreadNamePrefix("table-extract-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.initialize();
+        return executor;
+    }
 }
