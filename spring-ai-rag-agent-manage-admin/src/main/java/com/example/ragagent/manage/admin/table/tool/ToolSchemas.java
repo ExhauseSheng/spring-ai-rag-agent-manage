@@ -89,6 +89,87 @@ public final class ToolSchemas {
             + "\"topK\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":10,\"default\":5}},"
             + "\"required\":[\"query\"],\"additionalProperties\":false}";
 
+    // ===== compact（S2）：只保留类型/必填/tableId pattern/op·metric·dir enum =====
+
+    private static final String FILTER_C = "{\"properties\":{"
+            + "\"column\":{\"type\":\"string\"},"
+            + "\"op\":{\"type\":\"string\",\"enum\":[\"eq\",\"ne\",\"contains\",\"in\",\"gt\","
+            + "\"gte\",\"lt\",\"lte\",\"between\",\"is_null\",\"not_null\"]},"
+            + "\"value\":{}},\"required\":[\"column\",\"op\"]}";
+    private static final String COLUMNS_C = "{\"type\":\"array\",\"items\":{\"type\":\"string\"}}";
+    private static final String FILTERS_C = "{\"type\":\"array\",\"items\":" + FILTER_C + "}";
+    private static final String TABLE_ID_C =
+            "{\"type\":\"string\",\"pattern\":\"^[0-9]{1,19}$\"}";
+
+    public static final String SEARCH_TABLES_C = "{\"type\":\"object\",\"properties\":{"
+            + "\"query\":{\"type\":\"string\"}},"
+            + "\"required\":[\"query\"]}";
+
+    public static final String GET_TABLE_SCHEMA_C = "{\"type\":\"object\",\"properties\":{"
+            + "\"tableId\":" + TABLE_ID_C + "},"
+            + "\"required\":[\"tableId\"]}";
+
+    public static final String GET_TABLE_ROWS_C = "{\"type\":\"object\",\"properties\":{"
+            + "\"tableId\":" + TABLE_ID_C + ",\"columns\":" + COLUMNS_C
+            + ",\"filters\":" + FILTERS_C + "},"
+            + "\"required\":[\"tableId\",\"columns\"]}";
+
+    public static final String COUNT_TABLE_ROWS_C = "{\"type\":\"object\",\"properties\":{"
+            + "\"tableId\":" + TABLE_ID_C + ",\"filters\":" + FILTERS_C + "},"
+            + "\"required\":[\"tableId\"]}";
+
+    public static final String AGGREGATE_TABLE_C = "{\"type\":\"object\",\"properties\":{"
+            + "\"tableId\":" + TABLE_ID_C + ","
+            + "\"metric\":{\"type\":\"string\",\"enum\":[\"count\",\"sum\",\"avg\",\"min\","
+            + "\"max\"]},"
+            + "\"column\":{\"type\":\"string\"},\"filters\":" + FILTERS_C + ","
+            + "\"groupBy\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},"
+            + "\"required\":[\"tableId\",\"metric\"]}";
+
+    public static final String DISTINCT_VALUES_C = "{\"type\":\"object\",\"properties\":{"
+            + "\"tableId\":" + TABLE_ID_C + ",\"column\":{\"type\":\"string\"}},"
+            + "\"required\":[\"tableId\",\"column\"]}";
+
+    public static final String LOOKUP_ROW_C = "{\"type\":\"object\",\"properties\":{"
+            + "\"tableId\":" + TABLE_ID_C + ",\"column\":{\"type\":\"string\"},"
+            + "\"value\":{},\"columns\":" + COLUMNS_C + "},"
+            + "\"required\":[\"tableId\",\"column\",\"value\",\"columns\"],"
+            + "\"additionalProperties\":false}";
+
+    public static final String RANK_ROWS_C = "{\"type\":\"object\",\"properties\":{"
+            + "\"tableId\":" + TABLE_ID_C + ","
+            + "\"orderBy\":{\"type\":\"object\",\"properties\":{"
+            + "\"column\":{\"type\":\"string\"},"
+            + "\"dir\":{\"type\":\"string\",\"enum\":[\"asc\",\"desc\"]}},"
+            + "\"required\":[\"column\"]},"
+            + "\"filters\":" + FILTERS_C + ",\"columns\":" + COLUMNS_C + ","
+            + "\"limit\":{\"type\":\"integer\"}},"
+            + "\"required\":[\"tableId\",\"orderBy\",\"columns\"],"
+            + "\"additionalProperties\":false}";
+
+    public static final String SEARCH_KB_C = "{\"type\":\"object\",\"properties\":{"
+            + "\"query\":{\"type\":\"string\"}},"
+            + "\"required\":[\"query\"]}";
+
+    /** 按 profile 取该工具的规范 schema。未知工具返回 null。 */
+    public static String parametersFor(String tool, SchemaProfile profile) {
+        boolean compact = profile == SchemaProfile.COMPACT;
+        return switch (tool) {
+            case ToolRegistry.SEARCH_TABLES -> compact ? SEARCH_TABLES_C : SEARCH_TABLES;
+            case ToolRegistry.GET_TABLE_SCHEMA -> compact ? GET_TABLE_SCHEMA_C
+                    : GET_TABLE_SCHEMA;
+            case ToolRegistry.GET_TABLE_ROWS -> compact ? GET_TABLE_ROWS_C : GET_TABLE_ROWS;
+            case ToolRegistry.COUNT_TABLE_ROWS -> compact ? COUNT_TABLE_ROWS_C
+                    : COUNT_TABLE_ROWS;
+            case ToolRegistry.AGGREGATE_TABLE -> compact ? AGGREGATE_TABLE_C : AGGREGATE_TABLE;
+            case ToolRegistry.DISTINCT_VALUES -> compact ? DISTINCT_VALUES_C : DISTINCT_VALUES;
+            case ToolRegistry.LOOKUP_ROW -> compact ? LOOKUP_ROW_C : LOOKUP_ROW;
+            case ToolRegistry.RANK_ROWS -> compact ? RANK_ROWS_C : RANK_ROWS;
+            case ToolRegistry.SEARCH_KB -> compact ? SEARCH_KB_C : SEARCH_KB;
+            default -> null;
+        };
+    }
+
     private ToolSchemas() {
     }
 }

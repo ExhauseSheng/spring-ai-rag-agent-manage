@@ -144,4 +144,22 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * Stage1 规划专用（S2）：2 worker + 队列 8 + AbortPolicy。
+     *
+     * <p>Stage1 是阻塞 ChatModel 调用（HTTP），不能用 commonPool/cancel 不中断；有界队列保证慢模型
+     * 不会累积孤儿任务。队列满 → 拒绝 → 回退原 RAG（不压 HTTP 线程）。</p>
+     */
+    @Bean("toolStage1Executor")
+    public ThreadPoolTaskExecutor toolStage1Executor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(8);
+        executor.setThreadNamePrefix("tool-stage1-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.initialize();
+        return executor;
+    }
 }

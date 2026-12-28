@@ -67,6 +67,8 @@ class ToolIntentGateTest {
             assertThat(weak).as(question).contains(decision.rule());
             assertThat(decision.calls()).as(question).isEqualTo(1);
             assertThat(decision.probeScore()).as(question).isEqualTo(0.9);
+            // S2.1 P2-3：probe 命中必须随 decision 带出，供单轮候选注入复用
+            assertThat(decision.candidates()).as(question).isNotEmpty();
         }
         assertThat(strongQuestions()).hasSize(38);
         assertThat(weakQuestions()).hasSize(22);

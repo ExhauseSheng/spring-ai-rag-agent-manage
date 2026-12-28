@@ -46,4 +46,21 @@ class ToolExecutorConfigTest {
             executor.shutdown();
         }
     }
+
+    /** S2：Stage1 规划阻塞调用必须有界（慢模型不累积孤儿任务）。 */
+    @Test
+    void toolStage1ExecutorIsBounded() {
+        ThreadPoolTaskExecutor executor = new AsyncConfig().toolStage1Executor();
+        try {
+            assertThat(executor.getCorePoolSize()).isEqualTo(2);
+            assertThat(executor.getMaxPoolSize()).isEqualTo(2);
+            assertThat(executor.getThreadPoolExecutor().getQueue().remainingCapacity())
+                    .isEqualTo(8);
+            assertThat(executor.getThreadPoolExecutor().getRejectedExecutionHandler())
+                    .isInstanceOf(ThreadPoolExecutor.AbortPolicy.class);
+            assertThat(executor.getThreadNamePrefix()).isEqualTo("tool-stage1-");
+        } finally {
+            executor.shutdown();
+        }
+    }
 }

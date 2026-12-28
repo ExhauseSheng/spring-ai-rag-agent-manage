@@ -349,6 +349,14 @@ app:
     enabled: ${APP_TOOL_AGENT_ENABLED:false}
     kb-allowlist: []
     search-kb-enabled: ${APP_TOOL_AGENT_SEARCH_KB_ENABLED:false}
+    schema-profile: ${APP_TOOL_AGENT_SCHEMA_PROFILE:compact}
+    single-round: ${APP_TOOL_AGENT_SINGLE_ROUND:true}
+    pre-discover: ${APP_TOOL_AGENT_PRE_DISCOVER:true}
+    stage1-thinking: ${APP_TOOL_AGENT_STAGE1_THINKING:false}
+    subset-by-intent: ${APP_TOOL_AGENT_SUBSET_BY_INTENT:false}
+    stage2-max-chars: ${APP_TOOL_AGENT_STAGE2_MAX_CHARS:12000}
+    stage1-single-round-max-tokens: ${APP_TOOL_AGENT_STAGE1_SINGLE_ROUND_MAX_TOKENS:160}
+    stage2-non-refusal: ${APP_TOOL_AGENT_STAGE2_NON_REFUSAL:true}
     max-calls: 4
     stage1-max-rounds: 2
     max-total-ms: 8000

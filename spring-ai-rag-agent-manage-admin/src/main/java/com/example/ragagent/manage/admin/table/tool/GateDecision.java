@@ -8,26 +8,40 @@ import com.example.ragagent.manage.admin.table.TableSearchService.TableHit;
 /**
  * 意图门判定结果（设计 §5.1/§5.4）：最终 route 只有 RAG/TOOL。
  *
- * <p>{@link #toMeta()} 只输出 route/rule/probeScore/calls/tableIds，不含问题/参数/结果原文。</p>
+ * <p>{@link #toMeta()} 只输出 route/rule/probeScore/calls/tableIds，不含问题/参数/结果原文。
+ * {@code candidates} 仅供工具路由内部复用 probe 命中（一次 discover），不进 meta。</p>
  */
 public record GateDecision(Route route, String rule, Double probeScore, int calls,
-                           List<Long> tableIds) {
+                           List<Long> tableIds, List<TableHit> candidates) {
 
     /** 最终路由。 */
     public enum Route {
         RAG, TOOL
     }
 
+    public GateDecision {
+        tableIds = tableIds == null ? List.of() : List.copyOf(tableIds);
+        candidates = candidates == null ? List.of() : List.copyOf(candidates);
+    }
+
     public static GateDecision rag(String rule, int calls, Double probeScore,
                                    List<Long> tableIds) {
-        return new GateDecision(Route.RAG, rule, probeScore, calls,
-                tableIds == null ? List.of() : List.copyOf(tableIds));
+        return rag(rule, calls, probeScore, tableIds, List.of());
+    }
+
+    public static GateDecision rag(String rule, int calls, Double probeScore,
+                                   List<Long> tableIds, List<TableHit> candidates) {
+        return new GateDecision(Route.RAG, rule, probeScore, calls, tableIds, candidates);
     }
 
     public static GateDecision tool(String rule, int calls, Double probeScore,
                                     List<Long> tableIds) {
-        return new GateDecision(Route.TOOL, rule, probeScore, calls,
-                tableIds == null ? List.of() : List.copyOf(tableIds));
+        return tool(rule, calls, probeScore, tableIds, List.of());
+    }
+
+    public static GateDecision tool(String rule, int calls, Double probeScore,
+                                    List<Long> tableIds, List<TableHit> candidates) {
+        return new GateDecision(Route.TOOL, rule, probeScore, calls, tableIds, candidates);
     }
 
     public boolean isTool() {

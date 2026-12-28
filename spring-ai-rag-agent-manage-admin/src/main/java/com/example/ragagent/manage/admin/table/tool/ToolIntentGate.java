@@ -129,7 +129,8 @@ public class ToolIntentGate {
         }
         GateDecision.Probe probe = probe(ctx.kbId(), question);
         if (probe.confirmed()) {
-            return GateDecision.tool(weak.get(0).wire(), 1, probe.score(), tableIds(probe.hits()));
+            return GateDecision.tool(weak.get(0).wire(), 1, probe.score(),
+                    tableIds(probe.hits()), probe.hits());
         }
         if (props.getIntentLlm().isEnabled()) {
             ToolIntentClassifier classifier = classifiers == null ? null
@@ -138,11 +139,12 @@ public class ToolIntentGate {
                 ToolIntentClassifier.Verdict verdict = classify(classifier, question, probe);
                 if (verdict == ToolIntentClassifier.Verdict.TABLE) {
                     return GateDecision.tool("intent-llm", 1, probe.score(),
-                            tableIds(probe.hits()));
+                            tableIds(probe.hits()), probe.hits());
                 }
             }
         }
-        return GateDecision.rag("probe-reject", 1, probe.score(), tableIds(probe.hits()));
+        return GateDecision.rag("probe-reject", 1, probe.score(), tableIds(probe.hits()),
+                probe.hits());
     }
 
     private GateDecision.Probe probe(long kbId, String question) {

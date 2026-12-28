@@ -20,6 +20,21 @@ class ToolSchemasAndRegistryTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Test
+    void s2DefaultsAreCompactSingleRoundAndB6FallbackCapable() {
+        TableToolProperties props = new TableToolProperties();
+        assertThat(props.getSchemaProfile()).isEqualTo("compact");
+        assertThat(props.isSingleRound()).isTrue();
+        assertThat(props.isPreDiscover()).isTrue();
+        assertThat(props.isStage1Thinking()).isFalse();
+        assertThat(props.isSubsetByIntent()).isFalse();
+        assertThat(props.getStage2MaxChars()).isEqualTo(12_000);
+        assertThat(props.getStage1SingleRoundMaxTokens()).isEqualTo(160);
+        assertThat(props.isStage2NonRefusal()).isTrue();
+        assertThat(props.getStage1MaxTokens()).isEqualTo(300);
+        assertThat(props.getStage1MaxRounds()).isEqualTo(2);
+    }
+
+    @Test
     void defaultRegistryExposesEightTableToolsAndHidesSearchKb() {
         TableToolProperties props = new TableToolProperties();
         ToolRegistry registry = new ToolRegistry(props);
@@ -43,6 +58,7 @@ class ToolSchemasAndRegistryTest {
 
         TableToolProperties on = new TableToolProperties();
         on.setSearchKbEnabled(true);
+        on.setSchemaProfile("full");
         ToolRegistry onRegistry = new ToolRegistry(on);
         assertThat(onRegistry.names()).hasSize(9);
         assertThat(onRegistry.spec(ToolRegistry.SEARCH_KB).parametersJson())
@@ -52,7 +68,9 @@ class ToolSchemasAndRegistryTest {
     /** P2-3：注册表 schema 必须逐字符等于 ToolSchemas（唯一真源），不经过 @Tool 反射。 */
     @Test
     void registeredSchemaJsonIsExactlyTheDesignConstants() {
-        ToolRegistry registry = new ToolRegistry(new TableToolProperties());
+        TableToolProperties full = new TableToolProperties();
+        full.setSchemaProfile("full");
+        ToolRegistry registry = new ToolRegistry(full);
         assertThat(registry.spec(ToolRegistry.SEARCH_TABLES).parametersJson())
                 .isEqualTo(ToolSchemas.SEARCH_TABLES);
         assertThat(registry.spec(ToolRegistry.GET_TABLE_SCHEMA).parametersJson())
@@ -73,7 +91,9 @@ class ToolSchemasAndRegistryTest {
 
     @Test
     void everySchemaIsStrictObjectWithRequiredFields() throws Exception {
-        ToolRegistry registry = new ToolRegistry(new TableToolProperties());
+        TableToolProperties full = new TableToolProperties();
+        full.setSchemaProfile("full");
+        ToolRegistry registry = new ToolRegistry(full);
         assertThat(registry.specs()).hasSize(8);
         for (ToolSpec spec : registry.specs()) {
             JsonNode root = mapper.readTree(spec.parametersJson());
@@ -83,6 +103,33 @@ class ToolSchemasAndRegistryTest {
             assertThat(root.path("required")).as(spec.name()).isNotEmpty();
             assertThat(spec.description()).isNotBlank();
         }
+    }
+
+    @Test
+    void compactProfileCutsSchemaTokensAndKeepsValidationAnchors() throws Exception {
+        ToolRegistry registry = new ToolRegistry(new TableToolProperties());
+        int chars = 0;
+        for (ToolSpec spec : registry.specs()) {
+            String json = spec.parametersJson();
+            chars += json.length();
+            JsonNode root = mapper.readTree(json);
+            assertThat(root.path("type").asString()).as(spec.name()).isEqualTo("object");
+            assertThat(root.path("required")).as(spec.name()).isNotEmpty();
+            assertThat(json).as(spec.name())
+                    .doesNotContain("minLength", "maxLength", "minimum", "maximum",
+                            "default", "minItems", "maxItems");
+        }
+        int estimatedTokens = (int) Math.ceil(chars * 1509.0 / 5350.0);
+        assertThat(estimatedTokens).as("compact 8 工具 token 估算（按设计 §1 GPT-4 比率，chars="
+                + chars + "）").isLessThanOrEqualTo(700);
+
+        JsonNode rows = mapper.readTree(ToolSchemas.parametersFor(ToolRegistry.GET_TABLE_ROWS,
+                SchemaProfile.COMPACT));
+        assertThat(rows.path("required").toString()).contains("tableId", "columns");
+        assertThat(rows.path("properties").has("orderBy")).isFalse();
+        assertThat(rows.path("properties").has("limit")).isFalse();
+        assertThat(mapper.readTree(ToolSchemas.FILTER).path("properties").path("op")
+                .path("enum")).hasSize(11);
     }
 
     @Test

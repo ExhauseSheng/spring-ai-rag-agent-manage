@@ -21,6 +21,22 @@ public class TableToolProperties {
     private List<Long> kbAllowlist = new ArrayList<>();
     /** search_kb 独立开关（默认关；关时不注册该工具）。 */
     private boolean searchKbEnabled = false;
+    /** S2：schema 档位 full|compact（默认 compact；full+两轮 = B6 等价）。 */
+    private String schemaProfile = "compact";
+    /** S2：单轮主路径（候选注入；默认 true；false = B6 两轮）。 */
+    private boolean singleRound = true;
+    /** S2：单轮前置发现（服务端本地 discover，无 LLM token；默认 true）。 */
+    private boolean preDiscover = true;
+    /** S2：Stage1 思考模式（默认 false = DeepSeek disableThinking；true 回退 B6 thinking）。 */
+    private boolean stage1Thinking = false;
+    /** S2 L3：按意图注册工具子集（实验，默认关）。 */
+    private boolean subsetByIntent = false;
+    /** S2：Stage2 数据块字符上限（默认 12k，A/B 通过前不动）。 */
+    private int stage2MaxChars = 12_000;
+    /** S2：单轮 Stage1 maxTokens（设计 §4.2 建议 160）。 */
+    private int stage1SingleRoundMaxTokens = 160;
+    /** S2.3：动作结果非空必须作答；false = Stage2 原文回滚（B6 逐字节）。 */
+    private boolean stage2NonRefusal = true;
     private int maxCalls = 4;
     private int stage1MaxRounds = 2;
     private long maxTotalMs = 8_000L;
@@ -100,6 +116,32 @@ public class TableToolProperties {
     public boolean isFallbackOnUncertain() { return fallbackOnUncertain; }
     public void setFallbackOnUncertain(boolean fallbackOnUncertain) {
         this.fallbackOnUncertain = fallbackOnUncertain;
+    }
+    public String getSchemaProfile() { return schemaProfile; }
+    public void setSchemaProfile(String schemaProfile) {
+        this.schemaProfile = schemaProfile;
+    }
+    public boolean isSingleRound() { return singleRound; }
+    public void setSingleRound(boolean singleRound) { this.singleRound = singleRound; }
+    public boolean isPreDiscover() { return preDiscover; }
+    public void setPreDiscover(boolean preDiscover) { this.preDiscover = preDiscover; }
+    public boolean isStage1Thinking() { return stage1Thinking; }
+    public void setStage1Thinking(boolean stage1Thinking) {
+        this.stage1Thinking = stage1Thinking;
+    }
+    public boolean isSubsetByIntent() { return subsetByIntent; }
+    public void setSubsetByIntent(boolean subsetByIntent) {
+        this.subsetByIntent = subsetByIntent;
+    }
+    public int getStage2MaxChars() { return stage2MaxChars; }
+    public void setStage2MaxChars(int stage2MaxChars) { this.stage2MaxChars = stage2MaxChars; }
+    public int getStage1SingleRoundMaxTokens() { return stage1SingleRoundMaxTokens; }
+    public void setStage1SingleRoundMaxTokens(int value) {
+        this.stage1SingleRoundMaxTokens = value;
+    }
+    public boolean isStage2NonRefusal() { return stage2NonRefusal; }
+    public void setStage2NonRefusal(boolean stage2NonRefusal) {
+        this.stage2NonRefusal = stage2NonRefusal;
     }
     public IntentLlm getIntentLlm() { return intentLlm; }
 }
