@@ -67,7 +67,21 @@ cd spring-ai-rag-agent-manage-admin
 cp src/main/resources/application-local.yml.example src/main/resources/application-local.yml
 
 # 2) 后端：端口 8088；默认 profile 即 local，首次启动 Flyway 自动建表
-mvn spring-boot:run -Dspring-boot.run.profiles=local
+#
+#    ⚠️ 启动护栏（LiveDbGuardEnvironmentPostProcessor）：示例配置的库名与线上库同名
+#    （spring_ai_rag_agent_manage），未显式放行时启动会在任何 DataSource/Flyway 之前
+#    直接失败——这是为了**防止误连线上库并被自动迁移**，不是故障。二选一：
+#
+#    ① 推荐：把 datasource 指到独立开发库（命令行参数优先级高于 application-local.yml），无需放行
+mvn spring-boot:run -Dspring-boot.run.profiles=local \
+  -Dspring-boot.run.arguments="--spring.datasource.url=jdbc:mysql://localhost:3306/spring_ai_rag_agent_manage_dev?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
+#
+#    ② 仅当你确认该名字的库是本机受控副本、不是线上实例时，才显式放行本次进程：
+ALLOW_LIVE_DB=true mvn spring-boot:run -Dspring-boot.run.profiles=local
+#
+#    Windows 写法：Git Bash 用上面的 `ALLOW_LIVE_DB=true mvn ...`；
+#    PowerShell 用 `$env:ALLOW_LIVE_DB='true'; mvn ...`。
+#    生产/受控演练确实需要连线上库时，才显式设 ALLOW_LIVE_DB=true（环境变量或 -D 均可）。
 
 # 3) 前端（另开终端）：端口 5173，/api 默认代理到 http://localhost:8088
 cd ../spring-ai-rag-agent-manage-ui

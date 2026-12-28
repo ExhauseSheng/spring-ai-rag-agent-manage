@@ -1,7 +1,7 @@
 -- 全新部署：Spring AI Session 三表（会话历史事件溯源）
 --
 -- 为什么单独执行：
---   这三张表由 Spring AI Session JDBC starter 拥有，不在业务 Flyway（V1–V16）里。
+--   这三张表由 Spring AI Session JDBC starter 拥有，不在业务 Flyway（V1–V17）里。
 --   生产默认 spring.ai.session.repository.jdbc.initialize-schema=never（应用启动不做 DDL），
 --   所以全新部署必须先执行本脚本，否则 /api/knowledge-bases/{kbId}/chat-session 运行期 500。
 --
