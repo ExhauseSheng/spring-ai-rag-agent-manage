@@ -2,7 +2,7 @@
 
 基于 Spring Boot 4 + Spring AI 2 的企业知识库管理后台（Maven 多模块 parent 结构）。
 
-**当前进度：M1–M5 已实现** — 账号权限、知识库 CRUD/授权、文档上传与解析、四种分段策略、向量化与召回测试、多轮问答（引用/拒答/压缩）、首页概览、403 与加载态收尾。
+**当前进度：M1–M5 已实现；P1.1 检索增强与 P1.2 OCR/表格 Tool 已实现，增强能力默认关闭** — 账号权限、知识库 CRUD/授权、文档上传与解析、四种分段策略、向量化与召回测试、多轮问答（引用/拒答/压缩）、SSE 流式、hybrid/rerank/query rewrite、OCR 四模式、表格结构化 + 9 只读工具 + 两阶段 Tool Agent、首页概览、403 与加载态收尾。
 
 ## 技术栈
 
@@ -172,7 +172,7 @@ remote 线路（内部契约）：`POST {endpoint}/ocr`，JSON `{page_no,image_b
 ## 已知限制
 
 - **OCR 依赖企业内网服务**：`mode=remote` 必须能访问 `APP_OCR_ENDPOINT`；无外网/内网服务时本地只能用 fake（不产生真实识别结果）。
-- **无流式输出**：问答为一次性完整返回，不是 SSE/流式打字机效果。
+- **流式输出已支持**：`/api/knowledge-bases/{kbId}/chat/stream` 为 SSE（`meta → delta* → done`）；非流式 `/chat` 仍保留。
 - **单进行中会话**：每个「用户 × 知识库」只有一个进行中会话；「新建对话」会清空该会话历史与压缩摘要。
 - **失败文档弹窗上限**：首页概览的失败文档弹窗最多展示最近 100 条；失败总数 > 100 时标题显示「共 N 条，展示最近 100 条」。
 
@@ -189,6 +189,8 @@ remote 线路（内部契约）：`POST {endpoint}/ocr`，JSON `{page_no,image_b
 | V5 | `V5__m4_token_epoch.sql` | 令牌版本 `token_epoch`（权限失效即时生效） |
 | V6 | `V6__audit_log.sql` | 关键操作审计 `audit_log` |
 
+> 完整迁移清单见 `db/migration/`，当前至 **V17**：V7 `qa_usage`、V8 `qa_trace_and_eval`、V9 `qa_trace_hits_json_and_time_index`、V10–V12 `qa_feedback*`、V13 `kb_retrieval_policy`、V14 `ocr_document_fields`、V15 `kb_qa_config_query_rewrite`、V16 `document_ocr_page`、V17 `table_data_model`（表格结构化：`document_table*` / `column_synonym` / `qa_tool_state`）。
+
 合并分支后若出现 checksum mismatch（本地 `flyway_schema_history` 与迁移文件不一致）：
 
 1. **优先**用 Flyway CLI `repair` 对齐历史（需本机安装 Flyway CLI 及 MySQL 驱动；在仓库根目录执行）：
@@ -198,14 +200,14 @@ remote 线路（内部契约）：`POST {endpoint}/ocr`，JSON `{page_no,image_b
      -locations=filesystem:spring-ai-rag-agent-manage-admin/src/main/resources/db/migration \
      repair
    ```
-2. 本地开发库数据可丢弃时，直接重建干净库（`createDatabaseIfNotExist=true` 会重新建库并跑 V1–V6）：
+2. 本地开发库数据可丢弃时，直接重建干净库（`createDatabaseIfNotExist=true` 会重新建库并跑 V1–V17）：
    `DROP DATABASE spring_ai_rag_agent_manage;` 后重启后端。
 3. **不要删除或改写已应用的迁移文件**；测试库/E2E 库同理。
 
 ### 全新部署：`ai_session*` 三表不在 Flyway 内（必须额外执行一次）
 
 `ai_session` / `ai_session_index` / `ai_session_event` 由 Spring AI Session JDBC starter 所有，
-**不在 V1–V16 迁移里**。生产默认 `spring.ai.session.repository.jdbc.initialize-schema=never`
+**不在 Flyway 迁移里**。生产默认 `spring.ai.session.repository.jdbc.initialize-schema=never`
 （应用启动不做 DDL），所以全新部署必须额外执行一次建表脚本（脚本幂等，重复执行不报错）：
 
 ```bash
@@ -218,7 +220,7 @@ mysql -h <host> -u <user> -p <database> < docs/deploy/session-table.sql
 ## 测试与构建
 
 ```bash
-# 后端：当前 140 例（集成测试使用 spring_ai_rag_agent_manage_test 库）
+# 后端：当前全量 972 例（Milvus/MySQL/Redis 起；以最近一次全量日志为准）
 mvn test          # 依赖已缓存时可加 -o 离线运行
 
 # 前端类型检查 + 构建
@@ -252,4 +254,4 @@ npm run test:e2e
 
 ## 后续路线
 
-OCR（扫描版 PDF）→ 流式输出 → 多会话/会话管理 → 组织架构与 SSO → 更完整的审计查询与告警。
+多会话/会话管理 → 企业权限线（组织架构 → 文档级 ACL → SSO → 权限一致性 → 审计）→ 开放 API/连接器。
