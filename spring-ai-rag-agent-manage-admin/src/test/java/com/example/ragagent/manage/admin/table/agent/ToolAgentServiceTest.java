@@ -159,6 +159,41 @@ class ToolAgentServiceTest {
     }
 
     @Test
+    void gateRunsInsideTheSameBudgetSoClassifierCanSeeIt() {
+        long[] now = {0L};
+        ToolBudget budget = new ToolBudget(4, 8_000L, 1_500L, () -> now[0]);
+        now[0] = 7_700L;   // 只剩 300ms
+        when(dispatcher.newBudget()).thenReturn(budget);
+        Object[] seen = new Object[2];
+        when(gate.evaluate(any(), any())).thenAnswer(invocation -> {
+            seen[0] = com.example.ragagent.manage.admin.table.tool.ToolBudgetContext
+                    .currentBudget();
+            seen[1] = com.example.ragagent.manage.admin.table.tool.ToolBudgetContext
+                    .callTimeoutMsOrNull();
+            return GateDecision.rag("no-rule", 0, null, List.of());
+        });
+
+        service().tryHandle(1L, 7L, "一年级三班有多少人", "s1");
+
+        assertThat(seen[0]).isSameAs(budget);
+        assertThat(seen[1]).isEqualTo(300L);   // 分类器超时必须取 min(1.5s, remaining)
+    }
+
+    @Test
+    void zeroBudgetSkipsGateAndModelEntirely() {
+        long[] now = {0L};
+        ToolBudget budget = new ToolBudget(4, 8_000L, 1_500L, () -> now[0]);
+        now[0] = 8_000L;
+        when(dispatcher.newBudget()).thenReturn(budget);
+
+        ToolAgentService.Plan plan = service().tryHandle(1L, 7L, "一年级三班有多少人", "s1");
+
+        assertThat(plan).isNull();
+        verifyNoInteractions(gate);
+        assertThat(model.prompts).isEmpty();
+    }
+
+    @Test
     void disabledDoesZeroWork() {
         props.setEnabled(false);
         ToolAgentService.Plan plan = service().tryHandle(1L, 7L, "一年级三班有多少人", "s1");

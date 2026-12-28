@@ -84,6 +84,9 @@ public class ToolDispatcher {
             return reject(toolName, ToolErrorCode.BUDGET_EXCEEDED);
         }
         long startedAt = System.nanoTime();
+        // P1-2：save/restore（不能 clear）——外层（ToolAgentService gate）已发布同一预算，
+        // 内层 clear 会把外层预算抹掉，分类器/后续调用读到 null。
+        ToolBudget previousBudget = ToolBudgetContext.currentBudget();
         ToolBudgetContext.set(budget);
         try {
             ToolResult result = handler.handle(args == null ? Map.of() : args, ctx);
@@ -102,7 +105,11 @@ public class ToolDispatcher {
             auditError(toolName, args, code, elapsedMs, e);
             return ToolResult.error(toolName, code);
         } finally {
-            ToolBudgetContext.clear();
+            if (previousBudget == null) {
+                ToolBudgetContext.clear();
+            } else {
+                ToolBudgetContext.set(previousBudget);
+            }
         }
     }
 

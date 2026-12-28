@@ -42,15 +42,19 @@ public class LlmToolIntentClassifier implements ToolIntentClassifier {
     private final TableToolProperties props;
     private final ObjectProvider<ChatModel> chatModel;
     private final String provider;
+    private final org.springframework.core.task.AsyncTaskExecutor intentLlmExecutor;
 
     public LlmToolIntentClassifier(TableToolProperties props,
                                    ObjectProvider<ChatModel> chatModel,
                                    @org.springframework.beans.factory.annotation.Value(
-                                           "${app.llm.provider:deepseek}") String provider) {
+                                           "${app.llm.provider:deepseek}") String provider,
+                                   @org.springframework.beans.factory.annotation.Qualifier("intentLlmExecutor")
+                                   org.springframework.core.task.AsyncTaskExecutor intentLlmExecutor) {
         this.props = props;
         this.chatModel = chatModel;
         this.provider = provider == null ? "deepseek"
                 : provider.trim().toLowerCase(java.util.Locale.ROOT);
+        this.intentLlmExecutor = intentLlmExecutor;
     }
 
     @Override
@@ -68,6 +72,16 @@ public class LlmToolIntentClassifier implements ToolIntentClassifier {
             return Verdict.UNCERTAIN;
         }
         long timeoutMs = Math.max(1L, props.getIntentLlm().getTimeoutMs());
+        Long budgetTimeout = com.example.ragagent.manage.admin.table.tool.ToolBudgetContext
+                .callTimeoutMsOrNull();
+        com.example.ragagent.manage.admin.table.tool.ToolBudget budget =
+                com.example.ragagent.manage.admin.table.tool.ToolBudgetContext.currentBudget();
+        if (budgetTimeout != null) {
+            if (budgetTimeout <= 0) {
+                return Verdict.UNCERTAIN;   // 预算耗尽：不提交任务
+            }
+            timeoutMs = Math.min(timeoutMs, budgetTimeout);
+        }
         // maxTokens=4 会被 DeepSeek thinking 吃掉（只出推理不出 TABLE）；≥64 且显式关闭 thinking。
         org.springframework.ai.chat.prompt.ChatOptions options = "deepseek".equals(provider)
                 ? org.springframework.ai.deepseek.DeepSeekChatOptions.builder()
@@ -75,8 +89,30 @@ public class LlmToolIntentClassifier implements ToolIntentClassifier {
                 : ChatOptions.builder().temperature(0.0).maxTokens(64).build();
         Prompt prompt = new Prompt(List.of(new SystemMessage(SYSTEM),
                 new UserMessage(userContent(question, candidates))), options);
-        CompletableFuture<ChatResponse> future = CompletableFuture.supplyAsync(
-                () -> model.call(prompt));
+        final org.springframework.security.core.context.SecurityContext securityContext =
+                org.springframework.security.core.context.SecurityContextHolder.getContext();
+        java.util.concurrent.Future<ChatResponse> future;
+        try {
+            // S1：专用单 worker（队列 4）；不占 commonPool，队列满 → UNCERTAIN 回退 RAG
+            future = intentLlmExecutor.submit(
+                    () -> com.example.ragagent.manage.admin.table.tool.ToolBudgetContext.runWith(
+                            budget, () -> {
+                                org.springframework.security.core.context.SecurityContext
+                                        previous = org.springframework.security.core.context
+                                                .SecurityContextHolder.getContext();
+                                try {
+                                    org.springframework.security.core.context
+                                            .SecurityContextHolder.setContext(securityContext);
+                                    return model.call(prompt);
+                                } finally {
+                                    org.springframework.security.core.context
+                                            .SecurityContextHolder.setContext(previous);
+                                }
+                            }));
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            log.warn("event=tool_gate phase=intent-llm rule=rejected");
+            return Verdict.UNCERTAIN;
+        }
         try {
             ChatResponse response = future.get(timeoutMs, TimeUnit.MILLISECONDS);
             return parse(text(response));

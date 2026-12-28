@@ -108,4 +108,40 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * search_kb 专用（S1）：2 worker + 队列 8 + AbortPolicy。
+     *
+     * <p>不占 ForkJoinPool.commonPool：RecallService 的 HTTP/Milvus/DB 是阻塞调用，commonPool 线程被占后
+     * 无法中断（cancel 不抛），慢召回会累积孤儿任务。队列满 → TaskRejectedException，
+     * handler 映射为 {@code BUDGET_EXCEEDED}（资源已饱和，等同预算拒绝），不压回 HTTP 线程。</p>
+     */
+    @Bean("searchKbExecutor")
+    public ThreadPoolTaskExecutor searchKbExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(8);
+        executor.setThreadNamePrefix("tool-search-kb-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.initialize();
+        return executor;
+    }
+
+    /**
+     * 意图 LLM 分类器专用（S1）：单 worker + 队列 4 + AbortPolicy。
+     *
+     * <p>分类器只允许 1 次/问且 1.5s 超时；单 worker 保证串行，队列满 → 拒绝 → 门回退 RAG（UNCERTAIN）。</p>
+     */
+    @Bean("intentLlmExecutor")
+    public ThreadPoolTaskExecutor intentLlmExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(4);
+        executor.setThreadNamePrefix("tool-intent-llm-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.initialize();
+        return executor;
+    }
 }

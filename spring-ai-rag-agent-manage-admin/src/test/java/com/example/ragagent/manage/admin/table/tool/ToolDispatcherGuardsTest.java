@@ -43,11 +43,22 @@ class ToolDispatcherGuardsTest {
     private final com.example.ragagent.manage.admin.recall.RecallService recallService =
             mock(com.example.ragagent.manage.admin.recall.RecallService.class);
 
+    private static final java.util.concurrent.ExecutorService SEARCH_KB_POOL =
+            java.util.concurrent.Executors.newFixedThreadPool(2);
+    private static final org.springframework.core.task.AsyncTaskExecutor SEARCH_KB_EXECUTOR =
+            new org.springframework.core.task.support.TaskExecutorAdapter(SEARCH_KB_POOL);
+
+    @org.junit.jupiter.api.AfterAll
+    static void shutdownPool() {
+        SEARCH_KB_POOL.shutdownNow();
+    }
+
     private ToolDispatcher dispatcher() {
         ToolRegistry registry = new ToolRegistry(props);
         ResultTruncator truncator = new ResultTruncator(props, mapper);
         TableToolHandlers handlers = new TableToolHandlers(query, repository,
-                new TableDiscoveryService(search, repository), truncator, props, recallService);
+                new TableDiscoveryService(search, repository), truncator, props, recallService,
+                SEARCH_KB_EXECUTOR);
         return new ToolDispatcher(props, registry, handlers, mapper);
     }
 
@@ -445,6 +456,24 @@ class ToolDispatcherGuardsTest {
         assertThat(result.ok()).isTrue();
         assertThat(result.data()).containsEntry("returned", 1)
                 .containsEntry("truncated", true);
+    }
+
+    @Test
+    void dispatcherRestoresOuterBudgetAfterInnerCall() {
+        props.setEnabled(true);
+        props.setKbAllowlist(List.of(1L));
+        ToolDispatcher dispatcher = dispatcher();
+        when(query.count(any(), anyLong(), any())).thenReturn(0L);
+        ToolBudget outer = new ToolBudget(4, 8_000, 1_500);
+        ToolBudgetContext.set(outer);
+        try {
+            dispatcher.execute(ToolRegistry.COUNT_TABLE_ROWS,
+                    ToolArgs.map("tableId", "1001"), ctx(1L), new ToolBudget(4, 8_000, 1_500));
+            // save/restore 语义：内层结束不能 clear 掉外层（否则 Stage1 gate 发布的预算丢失）
+            assertThat(ToolBudgetContext.currentBudget()).isSameAs(outer);
+        } finally {
+            ToolBudgetContext.clear();
+        }
     }
 
     @Test

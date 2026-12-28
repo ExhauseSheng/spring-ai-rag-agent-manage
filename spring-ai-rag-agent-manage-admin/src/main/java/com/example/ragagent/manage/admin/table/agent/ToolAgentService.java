@@ -27,6 +27,7 @@ import com.example.ragagent.manage.admin.recall.dto.RecallResult;
 import com.example.ragagent.manage.admin.table.tool.GateDecision;
 import com.example.ragagent.manage.admin.table.tool.TableToolProperties;
 import com.example.ragagent.manage.admin.table.tool.ToolBudget;
+import com.example.ragagent.manage.admin.table.tool.ToolBudgetContext;
 import com.example.ragagent.manage.admin.table.tool.ToolContext;
 import com.example.ragagent.manage.admin.table.tool.ToolDispatcher;
 import com.example.ragagent.manage.admin.table.tool.ToolIntentGate;
@@ -107,10 +108,16 @@ public class ToolAgentService {
         LocalDateTime stage1Utc = LocalDateTime.now(java.time.ZoneOffset.UTC);
         // 预算从入口开始（gate/probe 的耗时都计入 8s）；probe 的 acquire 仍在 gate 之后
         ToolBudget budget = dispatcher.newBudget();
+        if (budget.callTimeoutMs() <= 0) {
+            // 预算入口即耗尽：不 gate、不模型调用（分类器/工具都不可进入）
+            log.info("event=tool_agent kbId={} route=rag rule=budget calls=0", kbId);
+            return null;
+        }
         ToolContext ctx = new ToolContext(kbId, uid, sessionId);
         GateDecision decision;
         try {
-            decision = gate.evaluate(question, ctx);
+            // P1-2：gate（含 probe/分类器）必须在同一预算上下文内，否则分类器 budget 恒 null、总预算可超 8s
+            decision = ToolBudgetContext.runWith(budget, () -> gate.evaluate(question, ctx));
         } catch (RuntimeException e) {
             log.warn("event=tool_agent kbId={} route=rag rule=gate-error reason={}", kbId,
                     LogSafe.reason(LogSafe.TOOL_CALL_FAILED, e));

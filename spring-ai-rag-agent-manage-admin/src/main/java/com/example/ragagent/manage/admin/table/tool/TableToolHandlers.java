@@ -41,18 +41,22 @@ public class TableToolHandlers {
     private final ResultTruncator truncator;
     private final TableToolProperties props;
     private final com.example.ragagent.manage.admin.recall.RecallService recallService;
+    private final org.springframework.core.task.AsyncTaskExecutor searchKbExecutor;
     private final Map<String, ToolHandler> handlers;
 
     public TableToolHandlers(TableToolQueryService query, TableCardRepository repository,
                              TableDiscoveryService discovery, ResultTruncator truncator,
                              TableToolProperties props,
-                             com.example.ragagent.manage.admin.recall.RecallService recallService) {
+                             com.example.ragagent.manage.admin.recall.RecallService recallService,
+                             @org.springframework.beans.factory.annotation.Qualifier("searchKbExecutor")
+                             org.springframework.core.task.AsyncTaskExecutor searchKbExecutor) {
         this.query = query;
         this.repository = repository;
         this.discovery = discovery;
         this.truncator = truncator;
         this.props = props;
         this.recallService = recallService;
+        this.searchKbExecutor = searchKbExecutor;
         Map<String, ToolHandler> map = new LinkedHashMap<>();
         map.put(ToolRegistry.SEARCH_TABLES, this::searchTables);
         map.put(ToolRegistry.GET_TABLE_SCHEMA, this::getTableSchema);
@@ -311,20 +315,28 @@ public class TableToolHandlers {
         // P1：异步线程默认 ForkJoinPool 无 SecurityContext；在当前线程捕获，lambda 内 set/finally 还原
         final org.springframework.security.core.context.SecurityContext securityContext =
                 org.springframework.security.core.context.SecurityContextHolder.getContext();
-        java.util.concurrent.CompletableFuture<com.example.ragagent.manage.admin.recall.dto
-                .RecallResult> future = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
-                    org.springframework.security.core.context.SecurityContext previous =
-                            org.springframework.security.core.context.SecurityContextHolder
-                                    .getContext();
-                    try {
+        final ToolBudget budget = ToolBudgetContext.current();
+        java.util.concurrent.Future<com.example.ragagent.manage.admin.recall.dto.RecallResult>
+                future;
+        try {
+            // S1：专用有界 executor（2 worker/队列 8），不占 commonPool；队列满即拒绝
+            future = searchKbExecutor.submit(() -> ToolBudgetContext.runWith(budget, () -> {
+                org.springframework.security.core.context.SecurityContext previous =
                         org.springframework.security.core.context.SecurityContextHolder
-                                .setContext(securityContext);
-                        return recallService.recallForTool(ctx.kbId(), queryText, topK, 0.0);
-                    } finally {
-                        org.springframework.security.core.context.SecurityContextHolder
-                                .setContext(previous);
-                    }
-                });
+                                .getContext();
+                try {
+                    org.springframework.security.core.context.SecurityContextHolder
+                            .setContext(securityContext);
+                    return recallService.recallForTool(ctx.kbId(), queryText, topK, 0.0);
+                } finally {
+                    org.springframework.security.core.context.SecurityContextHolder
+                            .setContext(previous);
+                }
+            }));
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            // 资源饱和按预算拒绝处理（不阻塞 HTTP、不无限排队）
+            throw new ToolValidationException(ToolErrorCode.BUDGET_EXCEEDED, null);
+        }
         com.example.ragagent.manage.admin.recall.dto.RecallResult recall;
         try {
             recall = future.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
@@ -332,6 +344,7 @@ public class TableToolHandlers {
             future.cancel(true);
             throw new ToolValidationException(ToolErrorCode.TIMEOUT, null);
         } catch (InterruptedException e) {
+            future.cancel(true);
             Thread.currentThread().interrupt();
             throw new ToolValidationException(ToolErrorCode.TIMEOUT, null);
         } catch (java.util.concurrent.ExecutionException e) {

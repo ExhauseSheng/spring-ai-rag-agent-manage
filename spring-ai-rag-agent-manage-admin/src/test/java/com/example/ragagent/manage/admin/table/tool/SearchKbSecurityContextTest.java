@@ -36,11 +36,22 @@ class SearchKbSecurityContextTest {
     private final RecallService recallService = mock(RecallService.class);
     private final AtomicReference<String> seenAuthority = new AtomicReference<>();
 
+    private static final java.util.concurrent.ExecutorService SEARCH_KB_POOL =
+            java.util.concurrent.Executors.newFixedThreadPool(2);
+    private static final org.springframework.core.task.AsyncTaskExecutor SEARCH_KB_EXECUTOR =
+            new org.springframework.core.task.support.TaskExecutorAdapter(SEARCH_KB_POOL);
+
+    @org.junit.jupiter.api.AfterAll
+    static void shutdownPool() {
+        SEARCH_KB_POOL.shutdownNow();
+    }
+
     private ToolDispatcher dispatcher() {
         ResultTruncator truncator = new ResultTruncator(props, new tools.jackson.databind
                 .ObjectMapper());
         TableToolHandlers handlers = new TableToolHandlers(query, repository,
-                new TableDiscoveryService(search, repository), truncator, props, recallService);
+                new TableDiscoveryService(search, repository), truncator, props, recallService,
+                SEARCH_KB_EXECUTOR);
         return new ToolDispatcher(props, new ToolRegistry(props), handlers,
                 new tools.jackson.databind.ObjectMapper());
     }
@@ -110,6 +121,17 @@ class SearchKbSecurityContextTest {
 
         assertThat(result.errorCode()).isEqualTo(ToolErrorCode.KB_NOT_ALLOWED);
         assertThat(result.message()).doesNotContain("无权限");
+    }
+
+    @Test
+    void unauthorized401AlsoMapsToKbNotAllowed() {
+        when(recallService.recallForTool(anyLong(), anyString(), anyInt(), anyDouble()))
+                .thenThrow(new BizException(401, "未登录"));
+
+        ToolResult result = dispatcher().execute(ToolRegistry.SEARCH_KB,
+                ToolArgs.map("query", "q"), new ToolContext(1L, 7L, "s1"));
+
+        assertThat(result.errorCode()).isEqualTo(ToolErrorCode.KB_NOT_ALLOWED);
     }
 
     @Test

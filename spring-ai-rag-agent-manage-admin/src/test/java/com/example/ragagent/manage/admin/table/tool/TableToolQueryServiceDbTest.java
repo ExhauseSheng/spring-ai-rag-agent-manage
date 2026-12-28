@@ -60,6 +60,11 @@ import tools.jackson.databind.ObjectMapper;
  */
 class TableToolQueryServiceDbTest {
 
+    private static final java.util.concurrent.ExecutorService SEARCH_KB_POOL =
+            java.util.concurrent.Executors.newFixedThreadPool(2);
+    private static final org.springframework.core.task.AsyncTaskExecutor SEARCH_KB_EXECUTOR =
+            new org.springframework.core.task.support.TaskExecutorAdapter(SEARCH_KB_POOL);
+
     /** 每次运行独立 schema：进程号 + 运行序号，避免并发/残留进程撞主键或 DROP 竞争。 */
     private static final String DB = "table_b1_tool_" + ProcessHandle.current().pid() + "_"
             + Integer.toHexString((int) (System.nanoTime() & 0xFFFFFF));
@@ -108,6 +113,7 @@ class TableToolQueryServiceDbTest {
 
     @AfterAll
     static void dropSchema() {
+        SEARCH_KB_POOL.shutdownNow();
         try (Connection conn = DriverManager.getConnection(SERVER, "root", "root");
              Statement st = conn.createStatement()) {
             st.execute("DROP DATABASE IF EXISTS `" + DB + "`");
@@ -131,7 +137,8 @@ class TableToolQueryServiceDbTest {
         TableToolHandlers handlers = new TableToolHandlers(
                 new TableToolQueryService(jdbc, repository, properties), repository,
                 new TableDiscoveryService(search, repository), truncator, properties,
-                mock(com.example.ragagent.manage.admin.recall.RecallService.class));
+                mock(com.example.ragagent.manage.admin.recall.RecallService.class),
+                SEARCH_KB_EXECUTOR);
         return new ToolDispatcher(properties, new ToolRegistry(properties), handlers,
                 new ObjectMapper());
     }
