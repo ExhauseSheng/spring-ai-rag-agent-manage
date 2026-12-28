@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "_comment": "D1 app 级评测的真实 fixture 定义。run_tool_e2e.py --seed 据此落库到隔离库；build_tool_set_v2.py 据此推导 expected。数据与 _leader/dispatch/b6rev/app-probe-e2e.py 的 roster 一致，并补齐 contract/types/60rows/empty/notes。",
+  "kbId": 1,
+  "kbName": "D1评测库",
+  "tables": [
+    {
+      "key": "roster",
+      "caption": "一年级三班花名册",
+      "docId": 1,
+      "filename": "roster.docx",
+      "tableId": 5001,
+      "status": "EXTRACTED",
+      "columns": [
+        {"index": 0, "header": "班级", "type": "TEXT", "group": "DIM"},
+        {"index": 1, "header": "姓名", "type": "TEXT", "group": "TEXT"},
+        {"index": 2, "header": "学号", "type": "TEXT", "group": "ID"},
+        {"index": 3, "header": "金额", "type": "MONEY", "group": "MEASURE"},
+        {"index": 4, "header": "日期", "type": "DATE", "group": "TIME"}
+      ],
+      "rows": [
+        ["一年级三班", "张三", "003", "120.50", "2024-03-01"],
+        ["一年级三班", "李四", "004", "80", "2024-03-02"],
+        ["一年级四班", "王五", "005", "120.50", "2024-04-01"],
+        ["一年级四班", "赵六", "006", "200", "2024-04-02"]
+      ]
+    },
+    {
+      "key": "contract",
+      "caption": "采购合同台账",
+      "docId": 2,
+      "filename": "contract.docx",
+      "tableId": 5002,
+      "status": "EXTRACTED",
+      "columns": [
+        {"index": 0, "header": "合同编号", "type": "TEXT", "group": "ID"},
+        {"index": 1, "header": "供应商", "type": "TEXT", "group": "DIM"},
+        {"index": 2, "header": "金额", "type": "MONEY", "group": "MEASURE"},
+        {"index": 3, "header": "签订日期", "type": "DATE", "group": "TIME"}
+      ],
+      "rows": [
+        ["C-1001", "甲公司", "5000", "2024-01-10"],
+        ["C-1002", "乙公司", "3000", "2024-02-20"],
+        ["C-1003", "丙公司", "8000", "2024-03-15"],
+        ["C-1004", "甲公司", "2000", "2024-04-05"]
+      ]
+    },
+    {
+      "key": "types",
+      "caption": "类型演示表",
+      "docId": 3,
+      "filename": "types.docx",
+      "tableId": 5003,
+      "status": "EXTRACTED",
+      "columns": [
+        {"index": 0, "header": "数量", "type": "NUMBER", "group": "MEASURE"},
+        {"index": 1, "header": "单价", "type": "MONEY", "group": "MEASURE"},
+        {"index": 2, "header": "日期", "type": "DATE", "group": "TIME"},
+        {"index": 3, "header": "是否", "type": "BOOL", "group": "DIM"},
+        {"index": 4, "header": "名称", "type": "TEXT", "group": "DIM"}
+      ],
+      "rows": [
+        ["3", "10.50", "2024-05-01", "是", "甲型"],
+        ["5", "20.00", "2024-05-02", "否", "乙型"],
+        ["7", "8.00", "2024-05-03", "是", "甲型"]
+      ]
+    },
+    {
+      "key": "60rows",
+      "caption": "一年级长名单",
+      "docId": 4,
+      "filename": "60rows.docx",
+      "tableId": 5004,
+      "status": "EXTRACTED",
+      "columns": [
+        {"index": 0, "header": "姓名", "type": "TEXT", "group": "TEXT"},
+        {"index": 1, "header": "学号", "type": "TEXT", "group": "ID"}
+      ],
+      "rows_generated": {"count": 60, "template": ["人{n:02d}", "{n:03d}"]}
+    },
+    {
+      "key": "notes",
+      "caption": "会议备注表",
+      "docId": 5,
+      "filename": "notes.docx",
+      "tableId": 5005,
+      "status": "PARTIAL",
+      "columns": [
+        {"index": 0, "header": "备注", "type": "TEXT", "group": "TEXT", "needsReview": true}
+      ],
+      "rows": [
+        ["需补录"]
+      ]
+    },
+    {
+      "key": "empty",
+      "caption": "空白统计表",
+      "docId": 6,
+      "filename": "empty.docx",
+      "tableId": 5006,
+      "status": "EXTRACTED",
+      "columns": [
+        {"index": 0, "header": "班级", "type": "TEXT", "group": "DIM"}
+      ],
+      "rows": []
+    }
+  ]
+}

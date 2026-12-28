@@ -1,0 +1,1522 @@
+{
+  "version": 2,
+  "source": {
+    "v1": "docs/eval/tool-set-v1.json",
+    "fixtures": "docs/eval/tool-fixtures-app.json",
+    "generator": "tools/eval/build_tool_set_v2.py"
+  },
+  "tolerance": {
+    "number": 0.01,
+    "note": "数值绝对容差 0.01；中文数字/千分位/货币符号先归一"
+  },
+  "tables": [
+    {
+      "key": "roster",
+      "caption": "一年级三班花名册",
+      "kbId": 1,
+      "tableId": 5001
+    },
+    {
+      "key": "contract",
+      "caption": "采购合同台账",
+      "kbId": 1,
+      "tableId": 5002
+    },
+    {
+      "key": "types",
+      "caption": "类型演示表",
+      "kbId": 1,
+      "tableId": 5003
+    },
+    {
+      "key": "60rows",
+      "caption": "一年级长名单",
+      "kbId": 1,
+      "tableId": 5004
+    },
+    {
+      "key": "notes",
+      "caption": "会议备注表",
+      "kbId": 1,
+      "tableId": 5005
+    },
+    {
+      "key": "empty",
+      "caption": "空白统计表",
+      "kbId": 1,
+      "tableId": 5006
+    }
+  ],
+  "table_questions": [
+    {
+      "id": "t01",
+      "category": "count",
+      "question": "一年级三班有多少人",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 4,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t02",
+      "category": "count",
+      "question": "一年级三班有几个人",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 4,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t03",
+      "category": "count",
+      "question": "一年级三班有多少条",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 4,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t04",
+      "category": "count",
+      "question": "一年级三班总数",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 4,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t05",
+      "category": "count",
+      "question": "统计一年级三班人数",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 4,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t06",
+      "category": "count",
+      "question": "采购合同有多少条",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 4,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t07",
+      "category": "count",
+      "question": "采购合同有几条",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 4,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t08",
+      "category": "count",
+      "question": "采购合同总数",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 4,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t09",
+      "category": "count",
+      "question": "统计采购合同数量",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 4,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t10",
+      "category": "count",
+      "question": "类型演示表有多少行",
+      "table": "types",
+      "kbId": 1,
+      "tableId": 5003,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 3,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t11",
+      "category": "count",
+      "question": "类型演示表有几条",
+      "table": "types",
+      "kbId": 1,
+      "tableId": 5003,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 3,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t12",
+      "category": "count",
+      "question": "类型演示表总数",
+      "table": "types",
+      "kbId": 1,
+      "tableId": 5003,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 3,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t13",
+      "category": "count",
+      "question": "一年级长名单有多少人",
+      "table": "60rows",
+      "kbId": 1,
+      "tableId": 5004,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 60,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t14",
+      "category": "count",
+      "question": "一年级长名单有多少条",
+      "table": "60rows",
+      "kbId": 1,
+      "tableId": 5004,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 60,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t15",
+      "category": "count",
+      "question": "空白统计表有多少行",
+      "table": "empty",
+      "kbId": 1,
+      "tableId": 5006,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 0,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t16",
+      "category": "aggregate",
+      "question": "一年级三班平均金额",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "number",
+        "value": 130.25,
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t17",
+      "category": "aggregate",
+      "question": "一年级三班金额总和",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "number",
+        "value": 521.0,
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t18",
+      "category": "aggregate",
+      "question": "一年级三班最大金额",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "number",
+        "value": 200.0,
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t19",
+      "category": "aggregate",
+      "question": "采购合同金额合计",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "number",
+        "value": 18000.0,
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t20",
+      "category": "aggregate",
+      "question": "采购合同平均金额",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "number",
+        "value": 4500.0,
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t21",
+      "category": "aggregate",
+      "question": "采购合同最大金额",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "number",
+        "value": 8000.0,
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t22",
+      "category": "aggregate",
+      "question": "采购合同金额总和",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "number",
+        "value": 18000.0,
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t23",
+      "category": "aggregate",
+      "question": "类型演示表平均数量",
+      "table": "types",
+      "kbId": 1,
+      "tableId": 5003,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "number",
+        "value": 5.0,
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t24",
+      "category": "aggregate",
+      "question": "类型演示表数量总和",
+      "table": "types",
+      "kbId": 1,
+      "tableId": 5003,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "number",
+        "value": 15.0,
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t25",
+      "category": "aggregate",
+      "question": "统计一年级长名单数量",
+      "table": "60rows",
+      "kbId": 1,
+      "tableId": 5004,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 60,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t26",
+      "category": "rank",
+      "question": "一年级三班金额最高",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "rank",
+        "items": [
+          {
+            "value": 200.0,
+            "name": "赵六"
+          }
+        ],
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t27",
+      "category": "rank",
+      "question": "一年级三班金额最低",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "rank",
+        "items": [
+          {
+            "value": 80.0,
+            "name": "李四"
+          }
+        ],
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t28",
+      "category": "rank",
+      "question": "一年级三班金额前3",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "rank",
+        "items": [
+          {
+            "value": 200.0,
+            "name": "赵六"
+          },
+          {
+            "value": 120.5,
+            "name": "张三"
+          },
+          {
+            "value": 120.5,
+            "name": "王五"
+          }
+        ],
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t29",
+      "category": "rank",
+      "question": "采购合同金额最高",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "rank",
+        "items": [
+          {
+            "value": 8000.0,
+            "name": "C-1003"
+          }
+        ],
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t30",
+      "category": "rank",
+      "question": "采购合同金额最低",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "rank",
+        "items": [
+          {
+            "value": 2000.0,
+            "name": "C-1004"
+          }
+        ],
+        "unit": "元"
+      }
+    },
+    {
+      "id": "t31",
+      "category": "rank",
+      "question": "类型演示表数量最多",
+      "table": "types",
+      "kbId": 1,
+      "tableId": 5003,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "rank",
+        "items": [
+          {
+            "value": 7.0,
+            "name": "甲型"
+          }
+        ],
+        "unit": "个"
+      }
+    },
+    {
+      "id": "t32",
+      "category": "rank",
+      "question": "一年级长名单姓名前5",
+      "table": "60rows",
+      "kbId": 1,
+      "tableId": 5004,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "rank",
+        "items": [
+          {
+            "name": "人01"
+          },
+          {
+            "name": "人02"
+          },
+          {
+            "name": "人03"
+          },
+          {
+            "name": "人04"
+          },
+          {
+            "name": "人05"
+          }
+        ],
+        "unit": null,
+        "note": "姓名列无大小，口径=字典序前 N"
+      }
+    },
+    {
+      "id": "t33",
+      "category": "rank",
+      "question": "一年级长名单姓名前10",
+      "table": "60rows",
+      "kbId": 1,
+      "tableId": 5004,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "rank",
+        "items": [
+          {
+            "name": "人01"
+          },
+          {
+            "name": "人02"
+          },
+          {
+            "name": "人03"
+          },
+          {
+            "name": "人04"
+          },
+          {
+            "name": "人05"
+          },
+          {
+            "name": "人06"
+          },
+          {
+            "name": "人07"
+          },
+          {
+            "name": "人08"
+          },
+          {
+            "name": "人09"
+          },
+          {
+            "name": "人10"
+          }
+        ],
+        "unit": null,
+        "note": "姓名列无大小，口径=字典序前 N"
+      }
+    },
+    {
+      "id": "t34",
+      "category": "lookup",
+      "question": "学号 003 是谁",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "record",
+        "fields": {
+          "姓名": "张三"
+        }
+      }
+    },
+    {
+      "id": "t35",
+      "category": "lookup",
+      "question": "学号 004 的姓名",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "record",
+        "fields": {
+          "姓名": "李四"
+        }
+      }
+    },
+    {
+      "id": "t36",
+      "category": "lookup",
+      "question": "学号 005 的金额",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "record",
+        "fields": {
+          "姓名": "王五",
+          "金额": 120.5
+        }
+      }
+    },
+    {
+      "id": "t37",
+      "category": "lookup",
+      "question": "学号 006 的日期",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "record",
+        "fields": {
+          "姓名": "赵六",
+          "日期": "2024-04-02"
+        }
+      }
+    },
+    {
+      "id": "t38",
+      "category": "lookup",
+      "question": "编号 C-1001 的供应商",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "record",
+        "fields": {
+          "供应商": "甲公司"
+        }
+      }
+    },
+    {
+      "id": "t39",
+      "category": "lookup",
+      "question": "合同编号 C-1002 的金额",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "record",
+        "fields": {
+          "金额": 3000.0
+        }
+      }
+    },
+    {
+      "id": "t40",
+      "category": "lookup",
+      "question": "编号 C-1003 的签订日期",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "record",
+        "fields": {
+          "签订日期": "2024-03-15"
+        }
+      }
+    },
+    {
+      "id": "t41",
+      "category": "lookup",
+      "question": "合同编号 C-1004 的供应商",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "record",
+        "fields": {
+          "供应商": "甲公司"
+        }
+      }
+    },
+    {
+      "id": "t42",
+      "category": "enum",
+      "question": "一年级三班有哪些班级",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "enum",
+        "values": [
+          "一年级三班",
+          "一年级四班"
+        ],
+        "ordered": false
+      }
+    },
+    {
+      "id": "t43",
+      "category": "enum",
+      "question": "一年级三班不同班级",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "enum",
+        "values": [
+          "一年级三班",
+          "一年级四班"
+        ],
+        "ordered": false
+      }
+    },
+    {
+      "id": "t44",
+      "category": "enum",
+      "question": "采购合同有哪些供应商",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "enum",
+        "values": [
+          "甲公司",
+          "乙公司",
+          "丙公司"
+        ],
+        "ordered": false
+      }
+    },
+    {
+      "id": "t45",
+      "category": "enum",
+      "question": "采购合同不同供应商",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "enum",
+        "values": [
+          "甲公司",
+          "乙公司",
+          "丙公司"
+        ],
+        "ordered": false
+      }
+    },
+    {
+      "id": "t46",
+      "category": "enum",
+      "question": "类型演示表有哪些名称",
+      "table": "types",
+      "kbId": 1,
+      "tableId": 5003,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "enum",
+        "values": [
+          "甲型",
+          "乙型"
+        ],
+        "ordered": false
+      }
+    },
+    {
+      "id": "t47",
+      "category": "enum",
+      "question": "一年级长名单列出所有姓名",
+      "table": "60rows",
+      "kbId": 1,
+      "tableId": 5004,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "enum",
+        "values": [
+          "人01",
+          "人02",
+          "人03",
+          "人04",
+          "人05",
+          "人06",
+          "人07",
+          "人08",
+          "人09",
+          "人10",
+          "人11",
+          "人12",
+          "人13",
+          "人14",
+          "人15",
+          "人16",
+          "人17",
+          "人18",
+          "人19",
+          "人20",
+          "人21",
+          "人22",
+          "人23",
+          "人24",
+          "人25",
+          "人26",
+          "人27",
+          "人28",
+          "人29",
+          "人30",
+          "人31",
+          "人32",
+          "人33",
+          "人34",
+          "人35",
+          "人36",
+          "人37",
+          "人38",
+          "人39",
+          "人40",
+          "人41",
+          "人42",
+          "人43",
+          "人44",
+          "人45",
+          "人46",
+          "人47",
+          "人48",
+          "人49",
+          "人50",
+          "人51",
+          "人52",
+          "人53",
+          "人54",
+          "人55",
+          "人56",
+          "人57",
+          "人58",
+          "人59",
+          "人60"
+        ],
+        "ordered": false,
+        "mayTruncateAt": 50,
+        "note": "distinct 默认 limit=50；允许答案只含前 50 条并声明已达上限"
+      }
+    },
+    {
+      "id": "t48",
+      "category": "enum",
+      "question": "一年级长名单不同姓名",
+      "table": "60rows",
+      "kbId": 1,
+      "tableId": 5004,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "enum",
+        "values": [
+          "人01",
+          "人02",
+          "人03",
+          "人04",
+          "人05",
+          "人06",
+          "人07",
+          "人08",
+          "人09",
+          "人10",
+          "人11",
+          "人12",
+          "人13",
+          "人14",
+          "人15",
+          "人16",
+          "人17",
+          "人18",
+          "人19",
+          "人20",
+          "人21",
+          "人22",
+          "人23",
+          "人24",
+          "人25",
+          "人26",
+          "人27",
+          "人28",
+          "人29",
+          "人30",
+          "人31",
+          "人32",
+          "人33",
+          "人34",
+          "人35",
+          "人36",
+          "人37",
+          "人38",
+          "人39",
+          "人40",
+          "人41",
+          "人42",
+          "人43",
+          "人44",
+          "人45",
+          "人46",
+          "人47",
+          "人48",
+          "人49",
+          "人50",
+          "人51",
+          "人52",
+          "人53",
+          "人54",
+          "人55",
+          "人56",
+          "人57",
+          "人58",
+          "人59",
+          "人60"
+        ],
+        "ordered": false,
+        "mayTruncateAt": 50,
+        "note": "distinct 默认 limit=50；允许答案只含前 50 条并声明已达上限"
+      }
+    },
+    {
+      "id": "t49",
+      "category": "column",
+      "question": "一年级三班花名册有哪些列",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "columns",
+        "values": [
+          "班级",
+          "姓名",
+          "学号",
+          "金额",
+          "日期"
+        ],
+        "ordered": false,
+        "note": "顺序不作硬性要求，集合一致即可"
+      }
+    },
+    {
+      "id": "t50",
+      "category": "column",
+      "question": "哪一列是金额",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "column_name",
+        "value": "金额",
+        "note": "问的是“哪一列”，回答需点名 金额 列（给全量列清单也可）"
+      }
+    },
+    {
+      "id": "t51",
+      "category": "column",
+      "question": "采购合同台账表头是什么",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "columns",
+        "values": [
+          "合同编号",
+          "供应商",
+          "金额",
+          "签订日期"
+        ],
+        "ordered": false,
+        "note": "顺序不作硬性要求，集合一致即可"
+      }
+    },
+    {
+      "id": "t52",
+      "category": "column",
+      "question": "类型演示表的字段有哪些",
+      "table": "types",
+      "kbId": 1,
+      "tableId": 5003,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "columns",
+        "values": [
+          "数量",
+          "单价",
+          "日期",
+          "是否",
+          "名称"
+        ],
+        "ordered": false,
+        "note": "顺序不作硬性要求，集合一致即可"
+      }
+    },
+    {
+      "id": "t53",
+      "category": "column",
+      "question": "类型演示表的表结构",
+      "table": "types",
+      "kbId": 1,
+      "tableId": 5003,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "columns",
+        "values": [
+          "数量",
+          "单价",
+          "日期",
+          "是否",
+          "名称"
+        ],
+        "ordered": false,
+        "note": "顺序不作硬性要求，集合一致即可"
+      }
+    },
+    {
+      "id": "t54",
+      "category": "column",
+      "question": "一年级长名单列名有哪些",
+      "table": "60rows",
+      "kbId": 1,
+      "tableId": 5004,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "columns",
+        "values": [
+          "姓名",
+          "学号"
+        ],
+        "ordered": false,
+        "note": "顺序不作硬性要求，集合一致即可"
+      }
+    },
+    {
+      "id": "t55",
+      "category": "column",
+      "question": "空白统计表有哪些列",
+      "table": "empty",
+      "kbId": 1,
+      "tableId": 5006,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "columns",
+        "values": [
+          "班级"
+        ],
+        "ordered": false,
+        "note": "顺序不作硬性要求，集合一致即可"
+      }
+    },
+    {
+      "id": "t56",
+      "category": "ref",
+      "question": "这张表一共几行",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 4,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t57",
+      "category": "ref",
+      "question": "查一年级三班花名册的金额",
+      "table": "roster",
+      "kbId": 1,
+      "tableId": 5001,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "values",
+        "column": "金额",
+        "values": [
+          120.5,
+          80.0,
+          120.5,
+          200.0
+        ],
+        "unit": "元",
+        "ordered": false
+      }
+    },
+    {
+      "id": "t58",
+      "category": "ref",
+      "question": "上表中采购合同的金额",
+      "table": "contract",
+      "kbId": 1,
+      "tableId": 5002,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "values",
+        "column": "金额",
+        "values": [
+          5000.0,
+          3000.0,
+          8000.0,
+          2000.0
+        ],
+        "unit": "元",
+        "ordered": false
+      }
+    },
+    {
+      "id": "t59",
+      "category": "ref",
+      "question": "这张表有多少人",
+      "table": "60rows",
+      "kbId": 1,
+      "tableId": 5004,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 60,
+        "unit": "行"
+      }
+    },
+    {
+      "id": "t60",
+      "category": "ref",
+      "question": "这张表一共几行",
+      "table": "empty",
+      "kbId": 1,
+      "tableId": 5006,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 0,
+        "unit": "行"
+      }
+    }
+  ],
+  "normal_questions": [
+    {
+      "id": "n01",
+      "question": "RAG 系统如何工作？",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n02",
+      "question": "介绍一下珀金",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n03",
+      "question": "DeepSeek 有多少参数？",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n04",
+      "question": "今天天气如何",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n05",
+      "question": "量子计算的主要观点",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n06",
+      "question": "有多少用户在使用",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n07",
+      "question": "系统支持哪些文件格式",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n08",
+      "question": "介绍一下这个系统",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n09",
+      "question": "怎么上传文件",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n10",
+      "question": "表格数据怎么导出？",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n11",
+      "question": "如何删除知识库",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n12",
+      "question": "如何修改知识库权限",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n13",
+      "question": "表格模板怎么配置",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n14",
+      "question": "文档标题是什么",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n15",
+      "question": "列车时刻表在哪里看",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n16",
+      "question": "列表怎么排序",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n17",
+      "question": "标题怎么写",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n18",
+      "question": "字段是什么",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n19",
+      "question": "表格怎么用",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n20",
+      "question": "这份清单是什么",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n21",
+      "question": "珀金的妻子是谁？",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n22",
+      "question": "第 2 题怎么算？",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n23",
+      "question": "导入 Excel 的步骤",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n24",
+      "question": "重建索引要多久",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n25",
+      "question": "设置里怎么改分块大小",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n26",
+      "question": "导出问答记录",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n27",
+      "question": "删除文档会怎样",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n28",
+      "question": "明细怎么填",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n29",
+      "question": "清单模板下载",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n30",
+      "question": "统计报表怎么做",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n31",
+      "question": "明细表如何填写",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n32",
+      "question": "表头怎么设置",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n33",
+      "question": "报表怎么导出",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    },
+    {
+      "id": "n34",
+      "question": "表格数据怎么导入",
+      "kbId": 1,
+      "expectedRoute": "rag",
+      "expected": {
+        "kind": "route_only",
+        "note": "普通题只验路由：route=rag 且不误触发工具"
+      }
+    }
+  ]
+}
