@@ -806,4 +806,40 @@ class RecallServiceTest {
                 .as("接口返回的 hits 不得被截断")
                 .isEqualTo(longContent);
     }
+
+    @Test
+    void recallForToolDoesNotWriteTrace() {
+        stubSearch(List.of(hit("11", 0.9)));
+        stubDbRows(11L);
+
+        RecallResult result = service.recallForTool(KB_ID, "问题", 5, 0.5);
+
+        assertThat(result.hits()).hasSize(1);
+        verifyNoInteractions(qaTraceService);
+    }
+
+    @Test
+    void recallForToolEnforcesVisibilityByRealRequireVisible() {
+        stubSearch(List.of(hit("11", 0.9)));
+        stubDbRows(11L);
+
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
+                1L, "n/a", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+        assertThat(service.recallForTool(KB_ID, "问题", 5, 0.5).hits()).hasSize(1);
+
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
+                7L, "n/a", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("kb_authorization"),
+                org.mockito.ArgumentMatchers.eq(Integer.class), any(), any())).thenReturn(1);
+        assertThat(service.recallForTool(KB_ID, "问题", 5, 0.5).hits()).hasSize(1);
+
+        SecurityContextHolder.clearContext();
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("kb_authorization"),
+                org.mockito.ArgumentMatchers.eq(Integer.class), any(), any())).thenReturn(0);
+        assertThatThrownBy(() -> service.recallForTool(KB_ID, "问题", 5, 0.5))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getStatus())
+                .isEqualTo(403);
+        verifyNoInteractions(qaTraceService);
+    }
 }

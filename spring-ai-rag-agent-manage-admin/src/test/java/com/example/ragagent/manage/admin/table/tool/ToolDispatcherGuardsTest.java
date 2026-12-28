@@ -40,12 +40,14 @@ class ToolDispatcherGuardsTest {
     private final TableToolQueryService query = mock(TableToolQueryService.class);
     private final TableCardRepository repository = mock(TableCardRepository.class);
     private final TableSearchService search = mock(TableSearchService.class);
+    private final com.example.ragagent.manage.admin.recall.RecallService recallService =
+            mock(com.example.ragagent.manage.admin.recall.RecallService.class);
 
     private ToolDispatcher dispatcher() {
         ToolRegistry registry = new ToolRegistry(props);
         ResultTruncator truncator = new ResultTruncator(props, mapper);
         TableToolHandlers handlers = new TableToolHandlers(query, repository,
-                new TableDiscoveryService(search, repository), truncator, props);
+                new TableDiscoveryService(search, repository), truncator, props, recallService);
         return new ToolDispatcher(props, registry, handlers, mapper);
     }
 
@@ -102,16 +104,23 @@ class ToolDispatcherGuardsTest {
     }
 
     @Test
-    void searchKbSwitchOnStillNotRegisteredInB1() {
+    void searchKbExecutesOnlyWhenSwitchOnAndReturnsChunks() {
         props.setEnabled(true);
         props.setKbAllowlist(List.of(1L));
         props.setSearchKbEnabled(true);
+        when(recallService.recallForTool(anyLong(), anyString(),
+                org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyDouble()))
+                .thenReturn(new com.example.ragagent.manage.admin.recall.dto.RecallResult(
+                        0, 0.0, List.of(), "x"));
         ToolDispatcher dispatcher = dispatcher();
 
         ToolResult result = dispatcher.execute(ToolRegistry.SEARCH_KB,
                 ToolArgs.map("query", "x"), ctx(1L));
-        assertThat(result.errorCode()).isEqualTo(ToolErrorCode.TOOL_NOT_ALLOWED);
-        assertThat(result.message()).doesNotContain("x");
+
+        assertThat(result.ok()).isTrue();
+        assertThat(result.data()).containsEntry("returned", 0)
+                .containsEntry("truncated", false);
     }
 
     /** P2-2：4 次调用每次最多 2s，总预算 8s 必须刚好用满而不再多给。 */
@@ -334,6 +343,108 @@ class ToolDispatcherGuardsTest {
                     column.needsReview()));
         }
         return out;
+    }
+
+    @Test
+    void searchKbContentIsCharCapped() {
+        props.setEnabled(true);
+        props.setKbAllowlist(List.of(1L));
+        props.setSearchKbEnabled(true);
+        props.setMaxResultChars(600);
+        when(recallService.recallForTool(anyLong(), anyString(),
+                org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyDouble()))
+                .thenReturn(new com.example.ragagent.manage.admin.recall.dto.RecallResult(
+                        0, 0.0, List.of(new com.example.ragagent.manage.admin.recall.dto
+                                .RecallResult.Hit(1, 0.9, 9L, "a.md", 1, 11L,
+                                "段落内容".repeat(2000))), "x"));
+        ToolDispatcher dispatcher = dispatcher();
+
+        ToolResult result = dispatcher.execute(ToolRegistry.SEARCH_KB,
+                ToolArgs.map("query", "x"), ctx(1L));
+
+        assertThat(result.ok()).isTrue();
+        assertThat(result.data()).containsEntry("truncated", true);
+        assertThat(result.meta().bytes()).isLessThanOrEqualTo(600);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> chunks =
+                (List<Map<String, Object>>) result.data().get("chunks");
+        for (Map<String, Object> chunk : chunks) {
+            assertThat(String.valueOf(chunk.get("content")).length()).isLessThanOrEqualTo(1200);
+        }
+    }
+
+    @Test
+    void searchTablesFallsBackToEntityTokensForNaturalQuestion() {
+        props.setEnabled(true);
+        props.setKbAllowlist(List.of(1L));
+        ToolDispatcher dispatcher = dispatcher();
+        StoredTable table = new StoredTable(1001L, 1L, 1L, "一年级三班花名册", null, null, 1, 4,
+                "EXTRACTED", 1);
+        when(search.searchTables(anyLong(), anyString(), anyInt())).thenReturn(List.of());
+        when(repository.findUsableTables(1L)).thenReturn(List.of(table));
+        when(repository.exactCandidates(anyLong(), anyString(), anyInt()))
+                .thenReturn(Map.of());
+        when(repository.exactCandidates(1L, "一年级三班花名册", 10))
+                .thenReturn(Map.of(1001L, 0.85));
+        when(repository.findValidTable(1001L, 1L)).thenReturn(new TableMeta(table,
+                List.of(new StoredColumn(0, "班级", "班级", "TEXT", "DIM", false))));
+
+        ToolResult result = dispatcher.execute(ToolRegistry.SEARCH_TABLES,
+                ToolArgs.map("query", "查一年级三班花名册的金额"), ctx(1L));
+
+        assertThat(result.ok()).isTrue();
+        assertThat(result.data()).containsEntry("returned", 1);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> tables = (List<Map<String, Object>>) result.data().get("tables");
+        assertThat(tables.get(0)).containsEntry("tableId", "1001");
+    }
+
+    @Test
+    void searchKbTimesOutUsingSharedToolBudget() {
+        props.setEnabled(true);
+        props.setKbAllowlist(List.of(1L));
+        props.setSearchKbEnabled(true);
+        props.setPerCallMs(50);
+        when(recallService.recallForTool(anyLong(), anyString(),
+                org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyDouble())).thenAnswer(invocation -> {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return new com.example.ragagent.manage.admin.recall.dto.RecallResult(
+                    0, 0.0, List.of(), "x");
+        });
+        ToolDispatcher dispatcher = dispatcher();
+
+        ToolResult result = dispatcher.execute(ToolRegistry.SEARCH_KB,
+                ToolArgs.map("query", "x"), ctx(1L));
+
+        assertThat(result.errorCode()).isEqualTo(ToolErrorCode.TIMEOUT);
+    }
+
+    @Test
+    void searchKbClippedContentSetsTruncated() {
+        props.setEnabled(true);
+        props.setKbAllowlist(List.of(1L));
+        props.setSearchKbEnabled(true);
+        when(recallService.recallForTool(anyLong(), anyString(),
+                org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyDouble()))
+                .thenReturn(new com.example.ragagent.manage.admin.recall.dto.RecallResult(
+                        0, 0.0, List.of(new com.example.ragagent.manage.admin.recall.dto
+                                .RecallResult.Hit(1, 0.9, 9L, "a.md", 1, 11L,
+                                "段落".repeat(700))), "x"));
+        ToolDispatcher dispatcher = dispatcher();
+
+        ToolResult result = dispatcher.execute(ToolRegistry.SEARCH_KB,
+                ToolArgs.map("query", "x"), ctx(1L));
+
+        assertThat(result.ok()).isTrue();
+        assertThat(result.data()).containsEntry("returned", 1)
+                .containsEntry("truncated", true);
     }
 
     @Test

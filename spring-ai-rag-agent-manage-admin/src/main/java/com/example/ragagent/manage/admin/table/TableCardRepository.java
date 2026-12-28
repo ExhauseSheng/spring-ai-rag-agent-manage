@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 
 /**
@@ -21,6 +22,9 @@ public class TableCardRepository {
 
     /** 可出卡/可被检索的表状态（A3/A5 列级语义）。 */
     static final String USABLE_STATUS = "('EXTRACTED','PARTIAL')";
+
+    /** 意图门/发现的只读查询超时（秒）：gate 在 8s 预算内，不能被单条 SQL 拖死（B5 P3）。 */
+    static final int GATE_SQL_TIMEOUT_SECONDS = 2;
 
     private final JdbcTemplate jdbc;
 
@@ -117,7 +121,7 @@ public class TableCardRepository {
 
     /** 该 kb 下所有可用表（reconcile 用）。 */
     public List<StoredTable> findUsableTables(long kbId) {
-        return jdbc.query("SELECT id, kb_id, doc_id, caption, source_ref, sheet_name,"
+        return queryRows("SELECT id, kb_id, doc_id, caption, source_ref, sheet_name,"
                         + " header_row_count, data_row_count, status, schema_version"
                         + " FROM document_table WHERE kb_id = ? AND status IN " + USABLE_STATUS
                         + " ORDER BY id", (rs, rowNum) -> mapTable(rs), kbId);
@@ -125,7 +129,7 @@ public class TableCardRepository {
 
     /** 该 kb 下所有 usable 列（意图门判断「学号/金额」等列是否存在；只读、无值）。 */
     public List<StoredColumn> findUsableColumns(long kbId) {
-        return jdbc.query("SELECT c.col_index, c.header_text, c.normalized_name,"
+        return queryRows("SELECT c.col_index, c.header_text, c.normalized_name,"
                         + " c.inferred_type, c.semantic_group, c.needs_review"
                         + " FROM document_table t JOIN document_table_column c"
                         + " ON c.table_id = t.id WHERE t.kb_id = ? AND t.status IN "
@@ -149,7 +153,7 @@ public class TableCardRepository {
         String like = "%" + escapeLike(normalizedQuery) + "%";
         // P2-4：caption 精确路必须**SQL 侧过滤**（LIKE）再打分，不能先 LIMIT 再 Java 过滤——
         // 表多时目标表在第 25 位也会被截断。上限 5000 仅作防御。
-        List<Map<String, Object>> captionRows = jdbc.queryForList(
+        List<Map<String, Object>> captionRows = queryMaps(
                 "SELECT id, caption FROM document_table WHERE kb_id = ? AND status IN "
                         + USABLE_STATUS + " AND caption LIKE ? ESCAPE '\\\\' LIMIT 5000",
                 kbId, like);
@@ -164,7 +168,7 @@ public class TableCardRepository {
                 scores.merge(((Number) row.get("id")).longValue(), 0.85, Math::max);
             }
         }
-        List<Map<String, Object>> columnRows = jdbc.queryForList(
+        List<Map<String, Object>> columnRows = queryMaps(
                 "SELECT DISTINCT t.id AS table_id, c.normalized_name, c.header_text"
                         + " FROM document_table t JOIN document_table_column c ON c.table_id = t.id"
                         + " WHERE t.kb_id = ? AND t.status IN " + USABLE_STATUS
@@ -211,6 +215,42 @@ public class TableCardRepository {
     public List<Long> findTableIdsByDoc(long docId) {
         return jdbc.queryForList("SELECT id FROM document_table WHERE doc_id = ?"
                 + " AND status IN " + USABLE_STATUS + " ORDER BY id", Long.class, docId);
+    }
+
+    // ===== 只读查询（带 gate 级超时） =====
+
+    private <T> List<T> queryRows(String sql, RowMapper<T> mapper, Object... args) {
+        return jdbc.query(sql, ps -> bind(ps, args), rs -> {
+            List<T> rows = new ArrayList<>();
+            int rowNum = 0;
+            while (rs.next()) {
+                rows.add(mapper.mapRow(rs, rowNum++));
+            }
+            return rows;
+        });
+    }
+
+    private List<Map<String, Object>> queryMaps(String sql, Object... args) {
+        return jdbc.query(sql, ps -> bind(ps, args), rs -> {
+            java.sql.ResultSetMetaData meta = rs.getMetaData();
+            List<Map<String, Object>> rows = new ArrayList<>();
+            while (rs.next()) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                for (int i = 1; i <= meta.getColumnCount(); i++) {
+                    row.put(meta.getColumnLabel(i), rs.getObject(i));
+                }
+                rows.add(row);
+            }
+            return rows;
+        });
+    }
+
+    private static void bind(java.sql.PreparedStatement ps, Object... args)
+            throws java.sql.SQLException {
+        ps.setQueryTimeout(GATE_SQL_TIMEOUT_SECONDS);
+        for (int i = 0; i < args.length; i++) {
+            ps.setObject(i + 1, args[i]);
+        }
     }
 
     private static String escapeLike(String text) {

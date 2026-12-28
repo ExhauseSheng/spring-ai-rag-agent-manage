@@ -34,14 +34,19 @@ class ToolSchemasAndRegistryTest {
     }
 
     @Test
-    void searchKbStaysUnregisteredUntilB6EvenWhenSwitchOn() {
-        TableToolProperties props = new TableToolProperties();
-        props.setSearchKbEnabled(true);
-        ToolRegistry registry = new ToolRegistry(props);
+    void searchKbOnlyRegisteredWhenIndependentSwitchOn() {
+        TableToolProperties off = new TableToolProperties();
+        ToolRegistry offRegistry = new ToolRegistry(off);
+        assertThat(offRegistry.names()).hasSize(8);
+        assertThat(offRegistry.isRegistered(ToolRegistry.SEARCH_KB)).isFalse();
+        assertThat(offRegistry.spec(ToolRegistry.SEARCH_KB)).isNull();
 
-        assertThat(registry.names()).hasSize(8);
-        assertThat(registry.isRegistered(ToolRegistry.SEARCH_KB)).isFalse();
-        assertThat(registry.spec(ToolRegistry.SEARCH_KB)).isNull();
+        TableToolProperties on = new TableToolProperties();
+        on.setSearchKbEnabled(true);
+        ToolRegistry onRegistry = new ToolRegistry(on);
+        assertThat(onRegistry.names()).hasSize(9);
+        assertThat(onRegistry.spec(ToolRegistry.SEARCH_KB).parametersJson())
+                .isEqualTo(ToolSchemas.SEARCH_KB);
     }
 
     /** P2-3：注册表 schema 必须逐字符等于 ToolSchemas（唯一真源），不经过 @Tool 反射。 */

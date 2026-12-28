@@ -52,6 +52,11 @@ public class ToolIntentGate {
     }
 
     public GateDecision evaluate(String question, ToolContext ctx) {
+        return evaluate(question, ctx, true);
+    }
+
+    /** 评测臂：{@code strongRulesEnabled=false} 时只走弱规则+probe（+LLM），用于证明强规则贡献。 */
+    GateDecision evaluate(String question, ToolContext ctx, boolean strongRulesEnabled) {
         if (!props.isEnabled()) {
             return GateDecision.rag("disabled", 0, null, List.of());
         }
@@ -86,34 +91,36 @@ public class ToolIntentGate {
             return GateDecision.rag("b1a-" + b1a.pattern(), 0, null, List.of());
         }
 
-        String exactColumn = IntentRuleMatcher.exactLookupColumn(question);
-        if (exactColumn != null) {
-            // 列存在性只在精确号分支懒加载（避免每个问题都多一次 DB 查询）
-            List<StoredColumn> columns = usableColumns(ctx.kbId());
-            if (hasColumn(columns, exactColumn)) {
-                return GateDecision.tool(IntentRuleMatcher.Rule.EXACT_LOOKUP.wire(), 0, null,
+        if (strongRulesEnabled) {
+            String exactColumn = IntentRuleMatcher.exactLookupColumn(question);
+            if (exactColumn != null) {
+                // 列存在性只在精确号分支懒加载（避免每个问题都多一次 DB 查询）
+                List<StoredColumn> columns = usableColumns(ctx.kbId());
+                if (hasColumn(columns, exactColumn)) {
+                    return GateDecision.tool(IntentRuleMatcher.Rule.EXACT_LOOKUP.wire(), 0,
+                            null, List.of());
+                }
+            }
+            if (matchesTableName(question, usable)) {
+                return GateDecision.tool(IntentRuleMatcher.Rule.TABLE_NAME.wire(), 0, null,
                         List.of());
             }
-        }
-        if (matchesTableName(question, usable)) {
-            return GateDecision.tool(IntentRuleMatcher.Rule.TABLE_NAME.wire(), 0, null,
-                    List.of());
-        }
-        if (IntentRuleMatcher.hasTableColumn(question)) {
-            return GateDecision.tool(IntentRuleMatcher.Rule.TABLE_COLUMN.wire(), 0, null,
-                    List.of());
-        }
-        if (IntentRuleMatcher.hasTableLookup(question)) {
-            return GateDecision.tool(IntentRuleMatcher.Rule.TABLE_LOOKUP.wire(), 0, null,
-                    List.of());
-        }
-        if (IntentRuleMatcher.hasTableRef(question)) {
-            return GateDecision.tool(IntentRuleMatcher.Rule.TABLE_REF.wire(), 0, null,
-                    List.of());
-        }
-        if (IntentRuleMatcher.hasTableArtifact(question)) {
-            return GateDecision.tool(IntentRuleMatcher.Rule.TABLE_ARTIFACT.wire(), 0, null,
-                    List.of());
+            if (IntentRuleMatcher.hasTableColumn(question)) {
+                return GateDecision.tool(IntentRuleMatcher.Rule.TABLE_COLUMN.wire(), 0, null,
+                        List.of());
+            }
+            if (IntentRuleMatcher.hasTableLookup(question)) {
+                return GateDecision.tool(IntentRuleMatcher.Rule.TABLE_LOOKUP.wire(), 0, null,
+                        List.of());
+            }
+            if (IntentRuleMatcher.hasTableRef(question)) {
+                return GateDecision.tool(IntentRuleMatcher.Rule.TABLE_REF.wire(), 0, null,
+                        List.of());
+            }
+            if (IntentRuleMatcher.hasTableArtifact(question)) {
+                return GateDecision.tool(IntentRuleMatcher.Rule.TABLE_ARTIFACT.wire(), 0, null,
+                        List.of());
+            }
         }
 
         List<IntentRuleMatcher.Rule> weak = IntentRuleMatcher.weakRules(question);

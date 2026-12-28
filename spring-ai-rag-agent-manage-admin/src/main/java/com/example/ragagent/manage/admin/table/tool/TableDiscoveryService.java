@@ -55,8 +55,19 @@ public class TableDiscoveryService {
     /** DB 精确回退（caption 归一化 + 列名精确/包含），仍用 DB 权威校验。 */
     public List<TableHit> exactFallback(long kbId, String queryText, int topK) {
         String normalized = TableDictionaryProperties.normalize(queryText);
-        Map<Long, Double> scores = repository.exactCandidates(kbId, normalized,
-                Math.max(topK * 4, 10));
+        Map<Long, Double> scores = new java.util.LinkedHashMap<>(
+                repository.exactCandidates(kbId, normalized, Math.max(topK * 4, 10)));
+        if (scores.isEmpty()) {
+            // 自然问句整句不会等于 caption：「查一年级三班花名册的金额」需按实体片段再查（≤5 个）
+            for (String token : entityTokens(queryText)) {
+                Map<Long, Double> byToken = repository.exactCandidates(kbId, token,
+                        Math.max(topK * 2, 6));
+                byToken.forEach((id, score) -> scores.merge(id, score, Math::max));
+                if (scores.size() >= topK) {
+                    break;
+                }
+            }
+        }
         List<Map.Entry<Long, Double>> ordered = new ArrayList<>(scores.entrySet());
         ordered.sort(Comparator.comparingDouble((Map.Entry<Long, Double> e) -> e.getValue())
                 .reversed().thenComparingLong(Map.Entry::getKey));
@@ -81,5 +92,46 @@ public class TableDiscoveryService {
                     meta.table().sheetName()));
         }
         return hits;
+    }
+
+    /** 问句 → 实体片段：先按疑问/聚合/操作词切段（保序），不足再退回 3–8 字窗口；最多 5 个。 */
+    static List<String> entityTokens(String queryText) {
+        String q = IntentRuleMatcher.normalize(queryText);
+        List<String> tokens = new ArrayList<>();
+        String stripped = q.replaceAll("查|请|帮我|帮忙|看一下|看看|一下|的|里|中|内|是多少|多少|"
+                + "几个人|几个|几条|几行|几笔|几项|最高|最低|最多|最少|最大|最小|平均|合计|"
+                + "总计|总和|汇总|统计|列出|列举|有哪些|哪些|不同|去重|唯一|所有|全部|一共|有|"
+                + "金额|数量|个数|人数|总数|总量|共计|前[0-9]+", "#");
+        for (String part : stripped.split("#+")) {
+            String token = part.strip();
+            if (token.length() >= 2 && token.length() <= 64 && !tokens.contains(token)) {
+                tokens.add(token);
+            }
+            if (tokens.size() >= 5) {
+                return tokens;
+            }
+        }
+        java.util.regex.Matcher han = java.util.regex.Pattern.compile("\\p{IsHan}+").matcher(q);
+        while (han.find() && tokens.size() < 5) {
+            String run = han.group();
+            int max = Math.min(8, run.length());
+            for (int len = max; len >= 3 && tokens.size() < 5; len--) {
+                for (int start = 0; start + len <= run.length() && tokens.size() < 5; start++) {
+                    String token = run.substring(start, start + len);
+                    if (!tokens.contains(token)) {
+                        tokens.add(token);
+                    }
+                }
+            }
+        }
+        java.util.regex.Matcher word = java.util.regex.Pattern.compile("[a-zA-Z0-9]{2,}")
+                .matcher(q);
+        while (word.find() && tokens.size() < 5) {
+            String token = word.group();
+            if (!tokens.contains(token)) {
+                tokens.add(token);
+            }
+        }
+        return tokens;
     }
 }

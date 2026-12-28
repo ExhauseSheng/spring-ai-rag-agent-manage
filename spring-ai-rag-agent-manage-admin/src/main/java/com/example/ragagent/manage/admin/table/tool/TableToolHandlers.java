@@ -40,16 +40,19 @@ public class TableToolHandlers {
     private final TableDiscoveryService discovery;
     private final ResultTruncator truncator;
     private final TableToolProperties props;
+    private final com.example.ragagent.manage.admin.recall.RecallService recallService;
     private final Map<String, ToolHandler> handlers;
 
     public TableToolHandlers(TableToolQueryService query, TableCardRepository repository,
                              TableDiscoveryService discovery, ResultTruncator truncator,
-                             TableToolProperties props) {
+                             TableToolProperties props,
+                             com.example.ragagent.manage.admin.recall.RecallService recallService) {
         this.query = query;
         this.repository = repository;
         this.discovery = discovery;
         this.truncator = truncator;
         this.props = props;
+        this.recallService = recallService;
         Map<String, ToolHandler> map = new LinkedHashMap<>();
         map.put(ToolRegistry.SEARCH_TABLES, this::searchTables);
         map.put(ToolRegistry.GET_TABLE_SCHEMA, this::getTableSchema);
@@ -295,8 +298,83 @@ public class TableToolHandlers {
     // ===== search_kb（B6 才实现；B1 明确拒绝） =====
 
     ToolResult searchKb(Map<String, Object> args, ToolContext ctx) {
-        return ToolResult.error(ToolRegistry.SEARCH_KB, ToolErrorCode.TOOL_NOT_ALLOWED,
-                "检索工具尚未开放");
+        if (!props.isSearchKbEnabled()) {
+            return ToolResult.error(ToolRegistry.SEARCH_KB, ToolErrorCode.TOOL_NOT_ALLOWED);
+        }
+        String queryText = ToolArgs.string(args, "query", 1, 200);
+        int topK = ToolArgs.intArg(args, "topK", 1, 10, 5);
+        // P1：tool 专用无 trace 入口；P2：墙钟超时用 ToolBudget 的 min(perCall, remaining)
+        long timeoutMs = ToolBudgetContext.callTimeoutMs(props.getPerCallMs());
+        if (timeoutMs <= 0) {
+            throw new ToolValidationException(ToolErrorCode.BUDGET_EXCEEDED, null);
+        }
+        // P1：异步线程默认 ForkJoinPool 无 SecurityContext；在当前线程捕获，lambda 内 set/finally 还原
+        final org.springframework.security.core.context.SecurityContext securityContext =
+                org.springframework.security.core.context.SecurityContextHolder.getContext();
+        java.util.concurrent.CompletableFuture<com.example.ragagent.manage.admin.recall.dto
+                .RecallResult> future = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    org.springframework.security.core.context.SecurityContext previous =
+                            org.springframework.security.core.context.SecurityContextHolder
+                                    .getContext();
+                    try {
+                        org.springframework.security.core.context.SecurityContextHolder
+                                .setContext(securityContext);
+                        return recallService.recallForTool(ctx.kbId(), queryText, topK, 0.0);
+                    } finally {
+                        org.springframework.security.core.context.SecurityContextHolder
+                                .setContext(previous);
+                    }
+                });
+        com.example.ragagent.manage.admin.recall.dto.RecallResult recall;
+        try {
+            recall = future.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            future.cancel(true);
+            throw new ToolValidationException(ToolErrorCode.TIMEOUT, null);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ToolValidationException(ToolErrorCode.TIMEOUT, null);
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof com.example.ragagent.manage.admin.common.BizException biz
+                    && (biz.getStatus() == 401 || biz.getStatus() == 403 || biz.getStatus() == 404)) {
+                // 权限/可见性：保持 KB_NOT_ALLOWED 语义，不吞成 INTERNAL
+                throw new ToolValidationException(ToolErrorCode.KB_NOT_ALLOWED, null);
+            }
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new ToolValidationException(ToolErrorCode.INTERNAL, null);
+        }
+        List<Map<String, Object>> chunks = new ArrayList<>();
+        boolean contentClipped = false;
+        for (com.example.ragagent.manage.admin.recall.dto.RecallResult.Hit hit : recall.hits()) {
+            if (chunks.size() >= topK) {
+                break;
+            }
+            Map<String, Object> chunk = new LinkedHashMap<>();
+            chunk.put("chunkId", hit.chunkId() == null ? null : Long.toString(hit.chunkId()));
+            chunk.put("docId", hit.docId() == null ? null : Long.toString(hit.docId()));
+            chunk.put("filename", hit.filename());
+            chunk.put("seq", hit.chunkSeq());
+            chunk.put("score", hit.score());
+            String content = hit.content() == null ? "" : hit.content();
+            if (content.length() > 1200) {
+                content = content.substring(0, 1200);
+                contentClipped = true;   // P2：单 chunk 静默截断也必须并进 truncated
+            }
+            chunk.put("content", content);
+            chunks.add(chunk);
+        }
+        ResultTruncator.LimitedList<Map<String, Object>> limited =
+                truncator.limitChars(chunks, Math.max(64, truncator.maxChars() - 200));
+        boolean truncated = limited.truncated() || contentClipped
+                || limited.values().size() < recall.hits().size();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("chunks", limited.values());
+        data.put("returned", limited.values().size());
+        data.put("truncated", truncated);
+        return ok(ToolRegistry.SEARCH_KB, data, limited.values().size(), 0, truncated);
     }
 
     // ===== 内部 =====

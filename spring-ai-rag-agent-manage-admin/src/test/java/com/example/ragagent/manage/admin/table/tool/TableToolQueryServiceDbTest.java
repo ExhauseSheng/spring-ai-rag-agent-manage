@@ -130,7 +130,8 @@ class TableToolQueryServiceDbTest {
         ResultTruncator truncator = new ResultTruncator(properties, new ObjectMapper());
         TableToolHandlers handlers = new TableToolHandlers(
                 new TableToolQueryService(jdbc, repository, properties), repository,
-                new TableDiscoveryService(search, repository), truncator, properties);
+                new TableDiscoveryService(search, repository), truncator, properties,
+                mock(com.example.ragagent.manage.admin.recall.RecallService.class));
         return new ToolDispatcher(properties, new ToolRegistry(properties), handlers,
                 new ObjectMapper());
     }

@@ -351,6 +351,11 @@ class ToolAgentServiceTest {
         return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
     }
 
+    /** 供意图分类器测试复用。 */
+    static ChatResponse text(String text) {
+        return textResponse(text);
+    }
+
     /** 可脚本化 ChatModel：按序返回 response；可注入失败/延迟。 */
     static final class ScriptedChatModel implements ChatModel {
 

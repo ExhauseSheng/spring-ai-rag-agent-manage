@@ -30,7 +30,7 @@ public class ToolRegistry {
      * search_kb 的「已实现」闸门：B1 只冻结 schema，B6 落地实现后才置 true。
      * 在此之前即使独立开关打开也不注册（Stage1 看不到该工具，不会反复试错消耗预算）。
      */
-    private static final boolean SEARCH_KB_IMPLEMENTED = false;
+    private static final boolean SEARCH_KB_IMPLEMENTED = true;
 
     private final TableToolProperties props;
     private final Map<String, ToolSpec> tableTools;

@@ -120,6 +120,24 @@ public class RecallService {
      *
      * @param sessionId 问答路径的真实 sessionId（写入 trace）；recall-test / 评测传 null。
      */
+    /** 工具专用：等价检索但**不写 qa_trace**（B6 P1：search_kb 不得把 chunk 原文落 trace）。 */
+    public RecallResult recallForTool(Long kbId, String question, int topN, double threshold) {
+        requireVisible(kbId);
+        if (question == null || question.isBlank()) {
+            throw new BizException(400, "请输入问题");
+        }
+        if (topN < 1 || topN > MAX_TOP_N) {
+            throw new BizException(400, "TopN 需在 1~" + MAX_TOP_N + " 之间");
+        }
+        if (threshold < 0 || threshold > 1) {
+            throw new BizException(400, "相似度阈值需在 0~1 之间");
+        }
+        QaConfigService.Effective cfg = qaConfigService.effective(kbId);
+        RetrievalPolicyResolver.Policy policy = retrievalPolicyResolver.resolve(cfg.row());
+        return attachContext(retrieveOnce(kbId, cfg, policy, question, topN, threshold, null,
+                true, true, false));
+    }
+
     public RecallResult recall(Long kbId, String question, Integer topN, Double threshold,
                                String sessionId) {
         long startedAt = System.currentTimeMillis();

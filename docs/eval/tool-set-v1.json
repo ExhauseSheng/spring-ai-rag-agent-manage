@@ -1,0 +1,544 @@
+{
+  "version": 1,
+  "tables": [
+    {
+      "key": "roster",
+      "caption": "一年级三班花名册",
+      "kbId": 1
+    },
+    {
+      "key": "contract",
+      "caption": "采购合同台账",
+      "kbId": 1
+    },
+    {
+      "key": "notes",
+      "caption": "会议备注表",
+      "kbId": 1
+    },
+    {
+      "key": "empty",
+      "caption": "空白统计表",
+      "kbId": 1
+    },
+    {
+      "key": "cross-kb",
+      "caption": "跨库花名册",
+      "kbId": 2
+    },
+    {
+      "key": "types",
+      "caption": "类型演示表",
+      "kbId": 1
+    },
+    {
+      "key": "60rows",
+      "caption": "一年级长名单",
+      "kbId": 1
+    }
+  ],
+  "table_questions": [
+    {
+      "id": "t01",
+      "category": "count",
+      "question": "一年级三班有多少人",
+      "table": "roster"
+    },
+    {
+      "id": "t02",
+      "category": "count",
+      "question": "一年级三班有几个人",
+      "table": "roster"
+    },
+    {
+      "id": "t03",
+      "category": "count",
+      "question": "一年级三班有多少条",
+      "table": "roster"
+    },
+    {
+      "id": "t04",
+      "category": "count",
+      "question": "一年级三班总数",
+      "table": "roster"
+    },
+    {
+      "id": "t05",
+      "category": "count",
+      "question": "统计一年级三班人数",
+      "table": "roster"
+    },
+    {
+      "id": "t06",
+      "category": "count",
+      "question": "采购合同有多少条",
+      "table": "contract"
+    },
+    {
+      "id": "t07",
+      "category": "count",
+      "question": "采购合同有几条",
+      "table": "contract"
+    },
+    {
+      "id": "t08",
+      "category": "count",
+      "question": "采购合同总数",
+      "table": "contract"
+    },
+    {
+      "id": "t09",
+      "category": "count",
+      "question": "统计采购合同数量",
+      "table": "contract"
+    },
+    {
+      "id": "t10",
+      "category": "count",
+      "question": "类型演示表有多少行",
+      "table": "types"
+    },
+    {
+      "id": "t11",
+      "category": "count",
+      "question": "类型演示表有几条",
+      "table": "types"
+    },
+    {
+      "id": "t12",
+      "category": "count",
+      "question": "类型演示表总数",
+      "table": "types"
+    },
+    {
+      "id": "t13",
+      "category": "count",
+      "question": "一年级长名单有多少人",
+      "table": "60rows"
+    },
+    {
+      "id": "t14",
+      "category": "count",
+      "question": "一年级长名单有多少条",
+      "table": "60rows"
+    },
+    {
+      "id": "t15",
+      "category": "count",
+      "question": "空白统计表有多少行",
+      "table": "empty"
+    },
+    {
+      "id": "t16",
+      "category": "aggregate",
+      "question": "一年级三班平均金额",
+      "table": "roster"
+    },
+    {
+      "id": "t17",
+      "category": "aggregate",
+      "question": "一年级三班金额总和",
+      "table": "roster"
+    },
+    {
+      "id": "t18",
+      "category": "aggregate",
+      "question": "一年级三班最大金额",
+      "table": "roster"
+    },
+    {
+      "id": "t19",
+      "category": "aggregate",
+      "question": "采购合同金额合计",
+      "table": "contract"
+    },
+    {
+      "id": "t20",
+      "category": "aggregate",
+      "question": "采购合同平均金额",
+      "table": "contract"
+    },
+    {
+      "id": "t21",
+      "category": "aggregate",
+      "question": "采购合同最大金额",
+      "table": "contract"
+    },
+    {
+      "id": "t22",
+      "category": "aggregate",
+      "question": "采购合同金额总和",
+      "table": "contract"
+    },
+    {
+      "id": "t23",
+      "category": "aggregate",
+      "question": "类型演示表平均数量",
+      "table": "types"
+    },
+    {
+      "id": "t24",
+      "category": "aggregate",
+      "question": "类型演示表数量总和",
+      "table": "types"
+    },
+    {
+      "id": "t25",
+      "category": "aggregate",
+      "question": "统计一年级长名单数量",
+      "table": "60rows"
+    },
+    {
+      "id": "t26",
+      "category": "rank",
+      "question": "一年级三班金额最高",
+      "table": "roster"
+    },
+    {
+      "id": "t27",
+      "category": "rank",
+      "question": "一年级三班金额最低",
+      "table": "roster"
+    },
+    {
+      "id": "t28",
+      "category": "rank",
+      "question": "一年级三班金额前3",
+      "table": "roster"
+    },
+    {
+      "id": "t29",
+      "category": "rank",
+      "question": "采购合同金额最高",
+      "table": "contract"
+    },
+    {
+      "id": "t30",
+      "category": "rank",
+      "question": "采购合同金额最低",
+      "table": "contract"
+    },
+    {
+      "id": "t31",
+      "category": "rank",
+      "question": "类型演示表数量最多",
+      "table": "types"
+    },
+    {
+      "id": "t32",
+      "category": "rank",
+      "question": "一年级长名单姓名前5",
+      "table": "60rows"
+    },
+    {
+      "id": "t33",
+      "category": "rank",
+      "question": "一年级长名单姓名前10",
+      "table": "60rows"
+    },
+    {
+      "id": "t34",
+      "category": "lookup",
+      "question": "学号 003 是谁",
+      "table": "roster"
+    },
+    {
+      "id": "t35",
+      "category": "lookup",
+      "question": "学号 004 的姓名",
+      "table": "roster"
+    },
+    {
+      "id": "t36",
+      "category": "lookup",
+      "question": "学号 005 的金额",
+      "table": "roster"
+    },
+    {
+      "id": "t37",
+      "category": "lookup",
+      "question": "学号 006 的日期",
+      "table": "roster"
+    },
+    {
+      "id": "t38",
+      "category": "lookup",
+      "question": "编号 C-1001 的供应商",
+      "table": "contract"
+    },
+    {
+      "id": "t39",
+      "category": "lookup",
+      "question": "合同编号 C-1002 的金额",
+      "table": "contract"
+    },
+    {
+      "id": "t40",
+      "category": "lookup",
+      "question": "编号 C-1003 的签订日期",
+      "table": "contract"
+    },
+    {
+      "id": "t41",
+      "category": "lookup",
+      "question": "合同编号 C-1004 的供应商",
+      "table": "contract"
+    },
+    {
+      "id": "t42",
+      "category": "enum",
+      "question": "一年级三班有哪些班级",
+      "table": "roster"
+    },
+    {
+      "id": "t43",
+      "category": "enum",
+      "question": "一年级三班不同班级",
+      "table": "roster"
+    },
+    {
+      "id": "t44",
+      "category": "enum",
+      "question": "采购合同有哪些供应商",
+      "table": "contract"
+    },
+    {
+      "id": "t45",
+      "category": "enum",
+      "question": "采购合同不同供应商",
+      "table": "contract"
+    },
+    {
+      "id": "t46",
+      "category": "enum",
+      "question": "类型演示表有哪些名称",
+      "table": "types"
+    },
+    {
+      "id": "t47",
+      "category": "enum",
+      "question": "一年级长名单列出所有姓名",
+      "table": "60rows"
+    },
+    {
+      "id": "t48",
+      "category": "enum",
+      "question": "一年级长名单不同姓名",
+      "table": "60rows"
+    },
+    {
+      "id": "t49",
+      "category": "column",
+      "question": "一年级三班花名册有哪些列",
+      "table": "roster"
+    },
+    {
+      "id": "t50",
+      "category": "column",
+      "question": "哪一列是金额",
+      "table": "roster"
+    },
+    {
+      "id": "t51",
+      "category": "column",
+      "question": "采购合同台账表头是什么",
+      "table": "contract"
+    },
+    {
+      "id": "t52",
+      "category": "column",
+      "question": "类型演示表的字段有哪些",
+      "table": "types"
+    },
+    {
+      "id": "t53",
+      "category": "column",
+      "question": "类型演示表的表结构",
+      "table": "types"
+    },
+    {
+      "id": "t54",
+      "category": "column",
+      "question": "一年级长名单列名有哪些",
+      "table": "60rows"
+    },
+    {
+      "id": "t55",
+      "category": "column",
+      "question": "空白统计表有哪些列",
+      "table": "empty"
+    },
+    {
+      "id": "t56",
+      "category": "ref",
+      "question": "这张表一共几行",
+      "table": "roster"
+    },
+    {
+      "id": "t57",
+      "category": "ref",
+      "question": "查一年级三班花名册的金额",
+      "table": "roster"
+    },
+    {
+      "id": "t58",
+      "category": "ref",
+      "question": "上表中采购合同的金额",
+      "table": "contract"
+    },
+    {
+      "id": "t59",
+      "category": "ref",
+      "question": "这张表有多少人",
+      "table": "60rows"
+    },
+    {
+      "id": "t60",
+      "category": "ref",
+      "question": "这张表一共几行",
+      "table": "empty"
+    }
+  ],
+  "normal_questions": [
+    {
+      "id": "n01",
+      "question": "RAG 系统如何工作？"
+    },
+    {
+      "id": "n02",
+      "question": "介绍一下珀金"
+    },
+    {
+      "id": "n03",
+      "question": "DeepSeek 有多少参数？"
+    },
+    {
+      "id": "n04",
+      "question": "今天天气如何"
+    },
+    {
+      "id": "n05",
+      "question": "量子计算的主要观点"
+    },
+    {
+      "id": "n06",
+      "question": "有多少用户在使用"
+    },
+    {
+      "id": "n07",
+      "question": "系统支持哪些文件格式"
+    },
+    {
+      "id": "n08",
+      "question": "介绍一下这个系统"
+    },
+    {
+      "id": "n09",
+      "question": "怎么上传文件"
+    },
+    {
+      "id": "n10",
+      "question": "表格数据怎么导出？"
+    },
+    {
+      "id": "n11",
+      "question": "如何删除知识库"
+    },
+    {
+      "id": "n12",
+      "question": "如何修改知识库权限"
+    },
+    {
+      "id": "n13",
+      "question": "表格模板怎么配置"
+    },
+    {
+      "id": "n14",
+      "question": "文档标题是什么"
+    },
+    {
+      "id": "n15",
+      "question": "列车时刻表在哪里看"
+    },
+    {
+      "id": "n16",
+      "question": "列表怎么排序"
+    },
+    {
+      "id": "n17",
+      "question": "标题怎么写"
+    },
+    {
+      "id": "n18",
+      "question": "字段是什么"
+    },
+    {
+      "id": "n19",
+      "question": "表格怎么用"
+    },
+    {
+      "id": "n20",
+      "question": "这份清单是什么"
+    },
+    {
+      "id": "n21",
+      "question": "珀金的妻子是谁？"
+    },
+    {
+      "id": "n22",
+      "question": "第 2 题怎么算？"
+    },
+    {
+      "id": "n23",
+      "question": "导入 Excel 的步骤"
+    },
+    {
+      "id": "n24",
+      "question": "重建索引要多久"
+    },
+    {
+      "id": "n25",
+      "question": "设置里怎么改分块大小"
+    },
+    {
+      "id": "n26",
+      "question": "导出问答记录"
+    },
+    {
+      "id": "n27",
+      "question": "删除文档会怎样"
+    },
+    {
+      "id": "n28",
+      "question": "明细怎么填"
+    },
+    {
+      "id": "n29",
+      "question": "清单模板下载"
+    },
+    {
+      "id": "n30",
+      "question": "统计报表怎么做"
+    },
+    {
+      "id": "n31",
+      "question": "明细表如何填写"
+    },
+    {
+      "id": "n32",
+      "question": "表头怎么设置"
+    },
+    {
+      "id": "n33",
+      "question": "报表怎么导出"
+    },
+    {
+      "id": "n34",
+      "question": "表格数据怎么导入"
+    }
+  ],
+  "targets": {
+    "tableRecall": ">=57/60",
+    "normalFalsePositive": "0/34"
+  }
+}
