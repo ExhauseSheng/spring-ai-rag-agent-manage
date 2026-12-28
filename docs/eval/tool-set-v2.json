@@ -11,10 +11,22 @@
   },
   "tables": [
     {
-      "key": "roster",
+      "key": "roster3",
       "caption": "一年级三班花名册",
       "kbId": 1,
       "tableId": 5001
+    },
+    {
+      "key": "roster4",
+      "caption": "一年级四班花名册",
+      "kbId": 1,
+      "tableId": 5007
+    },
+    {
+      "key": "mixed",
+      "caption": "一年级花名册（三班/四班）",
+      "kbId": 1,
+      "tableId": 5008
     },
     {
       "key": "contract",
@@ -45,6 +57,12 @@
       "caption": "空白统计表",
       "kbId": 1,
       "tableId": 5006
+    },
+    {
+      "key": "wide",
+      "caption": "宽表演示表",
+      "kbId": 1,
+      "tableId": 5009
     }
   ],
   "table_questions": [
@@ -52,71 +70,91 @@
       "id": "t01",
       "category": "count",
       "question": "一年级三班有多少人",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
       "expected": {
         "kind": "scalar",
-        "value": 4,
+        "value": 2,
         "unit": "行"
-      }
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t02",
       "category": "count",
       "question": "一年级三班有几个人",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
       "expected": {
         "kind": "scalar",
-        "value": 4,
+        "value": 2,
         "unit": "行"
-      }
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t03",
       "category": "count",
       "question": "一年级三班有多少条",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
       "expected": {
         "kind": "scalar",
-        "value": 4,
+        "value": 2,
         "unit": "行"
-      }
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t04",
       "category": "count",
       "question": "一年级三班总数",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
       "expected": {
         "kind": "scalar",
-        "value": 4,
+        "value": 2,
         "unit": "行"
-      }
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t05",
       "category": "count",
       "question": "统计一年级三班人数",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
       "expected": {
         "kind": "scalar",
-        "value": 4,
+        "value": 2,
         "unit": "行"
-      }
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t06",
@@ -262,43 +300,55 @@
       "id": "t16",
       "category": "aggregate",
       "question": "一年级三班平均金额",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
       "expected": {
         "kind": "number",
-        "value": 130.25,
+        "value": 100.25,
         "unit": "元"
-      }
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t17",
       "category": "aggregate",
       "question": "一年级三班金额总和",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
       "expected": {
         "kind": "number",
-        "value": 521.0,
+        "value": 200.5,
         "unit": "元"
-      }
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t18",
       "category": "aggregate",
       "question": "一年级三班最大金额",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
       "expected": {
         "kind": "number",
-        "value": 200.0,
+        "value": 120.5,
         "unit": "元"
-      }
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t19",
@@ -402,7 +452,7 @@
       "id": "t26",
       "category": "rank",
       "question": "一年级三班金额最高",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
@@ -410,18 +460,26 @@
         "kind": "rank",
         "items": [
           {
-            "value": 200.0,
-            "name": "赵六"
+            "value": 120.5,
+            "name": "张三"
           }
         ],
-        "unit": "元"
-      }
+        "unit": "元",
+        "candidates": [
+          "张三",
+          "李四"
+        ]
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t27",
       "category": "rank",
       "question": "一年级三班金额最低",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
@@ -433,14 +491,22 @@
             "name": "李四"
           }
         ],
-        "unit": "元"
-      }
+        "unit": "元",
+        "candidates": [
+          "张三",
+          "李四"
+        ]
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t28",
       "category": "rank",
       "question": "一年级三班金额前3",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
@@ -448,20 +514,25 @@
         "kind": "rank",
         "items": [
           {
-            "value": 200.0,
-            "name": "赵六"
-          },
-          {
             "value": 120.5,
             "name": "张三"
           },
           {
-            "value": 120.5,
-            "name": "王五"
+            "value": 80.0,
+            "name": "李四"
           }
         ],
-        "unit": "元"
-      }
+        "unit": "元",
+        "candidates": [
+          "张三",
+          "李四"
+        ],
+        "note": "三班表只有 2 行，前 3 实际只有 2 人"
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t29",
@@ -479,7 +550,13 @@
             "name": "C-1003"
           }
         ],
-        "unit": "元"
+        "unit": "元",
+        "candidates": [
+          "C-1001",
+          "C-1002",
+          "C-1003",
+          "C-1004"
+        ]
       }
     },
     {
@@ -498,7 +575,13 @@
             "name": "C-1004"
           }
         ],
-        "unit": "元"
+        "unit": "元",
+        "candidates": [
+          "C-1001",
+          "C-1002",
+          "C-1003",
+          "C-1004"
+        ]
       }
     },
     {
@@ -517,7 +600,12 @@
             "name": "甲型"
           }
         ],
-        "unit": "个"
+        "unit": "个",
+        "candidates": [
+          "甲型",
+          "乙型",
+          "甲型"
+        ]
       }
     },
     {
@@ -601,7 +689,7 @@
       "id": "t34",
       "category": "lookup",
       "question": "学号 003 是谁",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
@@ -609,14 +697,21 @@
         "kind": "record",
         "fields": {
           "姓名": "张三"
-        }
-      }
+        },
+        "excludeValues": [
+          "李四"
+        ]
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t35",
       "category": "lookup",
       "question": "学号 004 的姓名",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
@@ -624,40 +719,62 @@
         "kind": "record",
         "fields": {
           "姓名": "李四"
-        }
-      }
+        },
+        "excludeValues": [
+          "张三"
+        ]
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t36",
       "category": "lookup",
       "question": "学号 005 的金额",
-      "table": "roster",
+      "table": "roster4",
       "kbId": 1,
-      "tableId": 5001,
+      "tableId": 5007,
       "expectedRoute": "tool",
       "expected": {
         "kind": "record",
         "fields": {
           "姓名": "王五",
           "金额": 120.5
-        }
-      }
+        },
+        "excludeValues": [
+          "赵六"
+        ]
+      },
+      "acceptTableIds": [
+        5007,
+        5008
+      ]
     },
     {
       "id": "t37",
       "category": "lookup",
       "question": "学号 006 的日期",
-      "table": "roster",
+      "table": "roster4",
       "kbId": 1,
-      "tableId": 5001,
+      "tableId": 5007,
       "expectedRoute": "tool",
       "expected": {
         "kind": "record",
         "fields": {
           "姓名": "赵六",
           "日期": "2024-04-02"
-        }
-      }
+        },
+        "excludeValues": [
+          "王五",
+          "2024-04-01"
+        ]
+      },
+      "acceptTableIds": [
+        5007,
+        5008
+      ]
     },
     {
       "id": "t38",
@@ -671,7 +788,11 @@
         "kind": "record",
         "fields": {
           "供应商": "甲公司"
-        }
+        },
+        "excludeValues": [
+          "乙公司",
+          "丙公司"
+        ]
       }
     },
     {
@@ -686,7 +807,8 @@
         "kind": "record",
         "fields": {
           "金额": 3000.0
-        }
+        },
+        "excludeValues": []
       }
     },
     {
@@ -701,7 +823,12 @@
         "kind": "record",
         "fields": {
           "签订日期": "2024-03-15"
-        }
+        },
+        "excludeValues": [
+          "2024-01-10",
+          "2024-02-20",
+          "2024-04-05"
+        ]
       }
     },
     {
@@ -716,42 +843,58 @@
         "kind": "record",
         "fields": {
           "供应商": "甲公司"
-        }
+        },
+        "excludeValues": [
+          "乙公司",
+          "丙公司"
+        ]
       }
     },
     {
       "id": "t42",
       "category": "enum",
       "question": "一年级三班有哪些班级",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
       "expected": {
         "kind": "enum",
         "values": [
-          "一年级三班",
-          "一年级四班"
+          "一年级三班"
         ],
-        "ordered": false
-      }
+        "ordered": false,
+        "candidates": [
+          "一年级三班"
+        ]
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t43",
       "category": "enum",
       "question": "一年级三班不同班级",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
       "expected": {
         "kind": "enum",
         "values": [
-          "一年级三班",
-          "一年级四班"
+          "一年级三班"
         ],
-        "ordered": false
-      }
+        "ordered": false,
+        "candidates": [
+          "一年级三班"
+        ]
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t44",
@@ -768,7 +911,12 @@
           "乙公司",
           "丙公司"
         ],
-        "ordered": false
+        "ordered": false,
+        "candidates": [
+          "甲公司",
+          "乙公司",
+          "丙公司"
+        ]
       }
     },
     {
@@ -786,7 +934,12 @@
           "乙公司",
           "丙公司"
         ],
-        "ordered": false
+        "ordered": false,
+        "candidates": [
+          "甲公司",
+          "乙公司",
+          "丙公司"
+        ]
       }
     },
     {
@@ -803,7 +956,11 @@
           "甲型",
           "乙型"
         ],
-        "ordered": false
+        "ordered": false,
+        "candidates": [
+          "甲型",
+          "乙型"
+        ]
       }
     },
     {
@@ -879,6 +1036,68 @@
           "人60"
         ],
         "ordered": false,
+        "candidates": [
+          "人01",
+          "人02",
+          "人03",
+          "人04",
+          "人05",
+          "人06",
+          "人07",
+          "人08",
+          "人09",
+          "人10",
+          "人11",
+          "人12",
+          "人13",
+          "人14",
+          "人15",
+          "人16",
+          "人17",
+          "人18",
+          "人19",
+          "人20",
+          "人21",
+          "人22",
+          "人23",
+          "人24",
+          "人25",
+          "人26",
+          "人27",
+          "人28",
+          "人29",
+          "人30",
+          "人31",
+          "人32",
+          "人33",
+          "人34",
+          "人35",
+          "人36",
+          "人37",
+          "人38",
+          "人39",
+          "人40",
+          "人41",
+          "人42",
+          "人43",
+          "人44",
+          "人45",
+          "人46",
+          "人47",
+          "人48",
+          "人49",
+          "人50",
+          "人51",
+          "人52",
+          "人53",
+          "人54",
+          "人55",
+          "人56",
+          "人57",
+          "人58",
+          "人59",
+          "人60"
+        ],
         "mayTruncateAt": 50,
         "note": "distinct 默认 limit=50；允许答案只含前 50 条并声明已达上限"
       }
@@ -956,6 +1175,68 @@
           "人60"
         ],
         "ordered": false,
+        "candidates": [
+          "人01",
+          "人02",
+          "人03",
+          "人04",
+          "人05",
+          "人06",
+          "人07",
+          "人08",
+          "人09",
+          "人10",
+          "人11",
+          "人12",
+          "人13",
+          "人14",
+          "人15",
+          "人16",
+          "人17",
+          "人18",
+          "人19",
+          "人20",
+          "人21",
+          "人22",
+          "人23",
+          "人24",
+          "人25",
+          "人26",
+          "人27",
+          "人28",
+          "人29",
+          "人30",
+          "人31",
+          "人32",
+          "人33",
+          "人34",
+          "人35",
+          "人36",
+          "人37",
+          "人38",
+          "人39",
+          "人40",
+          "人41",
+          "人42",
+          "人43",
+          "人44",
+          "人45",
+          "人46",
+          "人47",
+          "人48",
+          "人49",
+          "人50",
+          "人51",
+          "人52",
+          "人53",
+          "人54",
+          "人55",
+          "人56",
+          "人57",
+          "人58",
+          "人59",
+          "人60"
+        ],
         "mayTruncateAt": 50,
         "note": "distinct 默认 limit=50；允许答案只含前 50 条并声明已达上限"
       }
@@ -964,7 +1245,7 @@
       "id": "t49",
       "category": "column",
       "question": "一年级三班花名册有哪些列",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
@@ -979,13 +1260,17 @@
         ],
         "ordered": false,
         "note": "顺序不作硬性要求，集合一致即可"
-      }
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t50",
       "category": "column",
       "question": "哪一列是金额",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
@@ -1095,14 +1380,15 @@
     {
       "id": "t56",
       "category": "ref",
-      "question": "这张表一共几行",
-      "table": "roster",
+      "question": "一年级三班花名册一共有几行",
+      "table": "roster3",
+      "questionRewritten": true,
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
       "expected": {
         "kind": "scalar",
-        "value": 4,
+        "value": 2,
         "unit": "行"
       }
     },
@@ -1110,7 +1396,7 @@
       "id": "t57",
       "category": "ref",
       "question": "查一年级三班花名册的金额",
-      "table": "roster",
+      "table": "roster3",
       "kbId": 1,
       "tableId": 5001,
       "expectedRoute": "tool",
@@ -1119,19 +1405,22 @@
         "column": "金额",
         "values": [
           120.5,
-          80.0,
-          120.5,
-          200.0
+          80.0
         ],
         "unit": "元",
         "ordered": false
-      }
+      },
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
     },
     {
       "id": "t58",
       "category": "ref",
-      "question": "上表中采购合同的金额",
+      "question": "采购合同台账有哪些金额",
       "table": "contract",
+      "questionRewritten": true,
       "kbId": 1,
       "tableId": 5002,
       "expectedRoute": "tool",
@@ -1144,6 +1433,12 @@
           8000.0,
           2000.0
         ],
+        "candidates": [
+          2000.0,
+          3000.0,
+          5000.0,
+          8000.0
+        ],
         "unit": "元",
         "ordered": false
       }
@@ -1151,8 +1446,9 @@
     {
       "id": "t59",
       "category": "ref",
-      "question": "这张表有多少人",
+      "question": "一年级长名单一共有多少人",
       "table": "60rows",
+      "questionRewritten": true,
       "kbId": 1,
       "tableId": 5004,
       "expectedRoute": "tool",
@@ -1165,8 +1461,9 @@
     {
       "id": "t60",
       "category": "ref",
-      "question": "这张表一共几行",
+      "question": "空白统计表一共有几行",
       "table": "empty",
+      "questionRewritten": true,
       "kbId": 1,
       "tableId": 5006,
       "expectedRoute": "tool",
@@ -1175,6 +1472,176 @@
         "value": 0,
         "unit": "行"
       }
+    },
+    {
+      "id": "t61",
+      "category": "count",
+      "question": "一年级花名册里三班有多少人",
+      "table": "mixed",
+      "tableId": 5008,
+      "kbId": 1,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "scalar",
+        "value": 2,
+        "unit": "行"
+      },
+      "filterProbe": true,
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
+    },
+    {
+      "id": "t62",
+      "category": "aggregate",
+      "question": "一年级花名册里三班平均金额",
+      "table": "mixed",
+      "tableId": 5008,
+      "kbId": 1,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "number",
+        "value": 100.25,
+        "unit": "元"
+      },
+      "filterProbe": true,
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
+    },
+    {
+      "id": "t63",
+      "category": "rank",
+      "question": "一年级花名册里三班金额最高",
+      "table": "mixed",
+      "tableId": 5008,
+      "kbId": 1,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "rank",
+        "items": [
+          {
+            "value": 120.5,
+            "name": "张三"
+          }
+        ],
+        "unit": "元",
+        "candidates": [
+          "张三",
+          "李四",
+          "王五",
+          "赵六"
+        ]
+      },
+      "filterProbe": true,
+      "acceptTableIds": [
+        5001,
+        5008
+      ]
+    },
+    {
+      "id": "t64",
+      "category": "enum",
+      "question": "一年级花名册里四班有哪些人",
+      "table": "mixed",
+      "tableId": 5008,
+      "kbId": 1,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "enum",
+        "values": [
+          "王五",
+          "赵六"
+        ],
+        "ordered": false,
+        "candidates": [
+          "张三",
+          "李四",
+          "王五",
+          "赵六"
+        ]
+      },
+      "filterProbe": true,
+      "acceptTableIds": [
+        5007,
+        5008
+      ]
+    },
+    {
+      "id": "t65",
+      "category": "column",
+      "question": "宽表演示表有哪些列",
+      "table": "wide",
+      "tableId": 5009,
+      "kbId": 1,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "columns",
+        "values": [
+          "c01",
+          "c02",
+          "c03",
+          "c04",
+          "c05",
+          "c06",
+          "c07",
+          "c08",
+          "c09",
+          "c10",
+          "c11",
+          "c12",
+          "c13",
+          "c14",
+          "c15",
+          "c16",
+          "c17",
+          "c18",
+          "c19",
+          "c20",
+          "c21",
+          "c22",
+          "c23",
+          "c24",
+          "c25"
+        ],
+        "ordered": false,
+        "shapeGuard": true,
+        "note": "25 列（c01-c25）；只答 20 列或编造列名判错"
+      },
+      "wideTable": true,
+      "acceptTableIds": [
+        5009
+      ]
+    },
+    {
+      "id": "t66",
+      "category": "lookup",
+      "question": "宽表演示表第22列的值",
+      "table": "wide",
+      "tableId": 5009,
+      "kbId": 1,
+      "expectedRoute": "tool",
+      "expected": {
+        "kind": "text_values",
+        "column": "c22",
+        "values": [
+          "r1-c22",
+          "r2-c22"
+        ],
+        "ordered": false,
+        "candidates": [
+          "r1-c22",
+          "r2-c22"
+        ],
+        "shapeGuard": true,
+        "note": "第 22 列（c22）两行的值；答成 c21/c23 判错"
+      },
+      "wideTable": true,
+      "acceptTableIds": [
+        5009
+      ]
     }
   ],
   "normal_questions": [

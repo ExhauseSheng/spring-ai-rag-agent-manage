@@ -1,29 +1,193 @@
 {
   "version": 1,
-  "_comment": "D1 app 级评测的真实 fixture 定义。run_tool_e2e.py --seed 据此落库到隔离库；build_tool_set_v2.py 据此推导 expected。数据与 _leader/dispatch/b6rev/app-probe-e2e.py 的 roster 一致，并补齐 contract/types/60rows/empty/notes。",
+  "_comment": "D1 app 级评测的真实 fixture 定义。run_tool_e2e.py --seed 据此落库到隔离库；build_tool_set_v2.py 据此推导 expected。D1.2（方案 A）：roster3=一年级三班花名册(2 行,5001)、roster4=一年级四班花名册(2 行,5007)、mixed=一年级花名册（三班/四班）(4 行,5008)。班级题按表名命中单班表，不依赖 filter；mixed 只用于 t61-t64 四道 filter 专项题。 D1.3：新增 wide=宽表演示表(25 列 c01-c25 × 2 行, tableId 5009, docId 10)，只用于 t65（列清单 25 列）与 t66（第 22 列的值 r1-c22/r2-c22）；25 列 > 候选块注入上限 20 列，专门覆盖「候选截断→补轮取 schema」路径。",
   "kbId": 1,
   "kbName": "D1评测库",
   "tables": [
     {
-      "key": "roster",
+      "key": "roster3",
       "caption": "一年级三班花名册",
-      "docId": 1,
+      "docId": 7,
       "filename": "roster.docx",
       "tableId": 5001,
       "status": "EXTRACTED",
       "columns": [
-        {"index": 0, "header": "班级", "type": "TEXT", "group": "DIM"},
-        {"index": 1, "header": "姓名", "type": "TEXT", "group": "TEXT"},
-        {"index": 2, "header": "学号", "type": "TEXT", "group": "ID"},
-        {"index": 3, "header": "金额", "type": "MONEY", "group": "MEASURE"},
-        {"index": 4, "header": "日期", "type": "DATE", "group": "TIME"}
+        {
+          "index": 0,
+          "header": "班级",
+          "type": "TEXT",
+          "group": "DIM"
+        },
+        {
+          "index": 1,
+          "header": "姓名",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 2,
+          "header": "学号",
+          "type": "TEXT",
+          "group": "ID"
+        },
+        {
+          "index": 3,
+          "header": "金额",
+          "type": "MONEY",
+          "group": "MEASURE"
+        },
+        {
+          "index": 4,
+          "header": "日期",
+          "type": "DATE",
+          "group": "TIME"
+        }
       ],
       "rows": [
-        ["一年级三班", "张三", "003", "120.50", "2024-03-01"],
-        ["一年级三班", "李四", "004", "80", "2024-03-02"],
-        ["一年级四班", "王五", "005", "120.50", "2024-04-01"],
-        ["一年级四班", "赵六", "006", "200", "2024-04-02"]
-      ]
+        [
+          "一年级三班",
+          "张三",
+          "003",
+          "120.50",
+          "2024-03-01"
+        ],
+        [
+          "一年级三班",
+          "李四",
+          "004",
+          "80",
+          "2024-03-02"
+        ]
+      ],
+      "tableIndex": 0
+    },
+    {
+      "key": "roster4",
+      "caption": "一年级四班花名册",
+      "docId": 8,
+      "filename": "roster4.docx",
+      "tableId": 5007,
+      "status": "EXTRACTED",
+      "columns": [
+        {
+          "index": 0,
+          "header": "班级",
+          "type": "TEXT",
+          "group": "DIM"
+        },
+        {
+          "index": 1,
+          "header": "姓名",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 2,
+          "header": "学号",
+          "type": "TEXT",
+          "group": "ID"
+        },
+        {
+          "index": 3,
+          "header": "金额",
+          "type": "MONEY",
+          "group": "MEASURE"
+        },
+        {
+          "index": 4,
+          "header": "日期",
+          "type": "DATE",
+          "group": "TIME"
+        }
+      ],
+      "rows": [
+        [
+          "一年级四班",
+          "王五",
+          "005",
+          "120.50",
+          "2024-04-01"
+        ],
+        [
+          "一年级四班",
+          "赵六",
+          "006",
+          "200",
+          "2024-04-02"
+        ]
+      ],
+      "tableIndex": 0
+    },
+    {
+      "key": "mixed",
+      "caption": "一年级花名册（三班/四班）",
+      "docId": 9,
+      "filename": "mixed.docx",
+      "tableId": 5008,
+      "status": "EXTRACTED",
+      "columns": [
+        {
+          "index": 0,
+          "header": "班级",
+          "type": "TEXT",
+          "group": "DIM"
+        },
+        {
+          "index": 1,
+          "header": "姓名",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 2,
+          "header": "学号",
+          "type": "TEXT",
+          "group": "ID"
+        },
+        {
+          "index": 3,
+          "header": "金额",
+          "type": "MONEY",
+          "group": "MEASURE"
+        },
+        {
+          "index": 4,
+          "header": "日期",
+          "type": "DATE",
+          "group": "TIME"
+        }
+      ],
+      "rows": [
+        [
+          "一年级三班",
+          "张三",
+          "003",
+          "120.50",
+          "2024-03-01"
+        ],
+        [
+          "一年级三班",
+          "李四",
+          "004",
+          "80",
+          "2024-03-02"
+        ],
+        [
+          "一年级四班",
+          "王五",
+          "005",
+          "120.50",
+          "2024-04-01"
+        ],
+        [
+          "一年级四班",
+          "赵六",
+          "006",
+          "200",
+          "2024-04-02"
+        ]
+      ],
+      "tableIndex": 0
     },
     {
       "key": "contract",
@@ -33,17 +197,58 @@
       "tableId": 5002,
       "status": "EXTRACTED",
       "columns": [
-        {"index": 0, "header": "合同编号", "type": "TEXT", "group": "ID"},
-        {"index": 1, "header": "供应商", "type": "TEXT", "group": "DIM"},
-        {"index": 2, "header": "金额", "type": "MONEY", "group": "MEASURE"},
-        {"index": 3, "header": "签订日期", "type": "DATE", "group": "TIME"}
+        {
+          "index": 0,
+          "header": "合同编号",
+          "type": "TEXT",
+          "group": "ID"
+        },
+        {
+          "index": 1,
+          "header": "供应商",
+          "type": "TEXT",
+          "group": "DIM"
+        },
+        {
+          "index": 2,
+          "header": "金额",
+          "type": "MONEY",
+          "group": "MEASURE"
+        },
+        {
+          "index": 3,
+          "header": "签订日期",
+          "type": "DATE",
+          "group": "TIME"
+        }
       ],
       "rows": [
-        ["C-1001", "甲公司", "5000", "2024-01-10"],
-        ["C-1002", "乙公司", "3000", "2024-02-20"],
-        ["C-1003", "丙公司", "8000", "2024-03-15"],
-        ["C-1004", "甲公司", "2000", "2024-04-05"]
-      ]
+        [
+          "C-1001",
+          "甲公司",
+          "5000",
+          "2024-01-10"
+        ],
+        [
+          "C-1002",
+          "乙公司",
+          "3000",
+          "2024-02-20"
+        ],
+        [
+          "C-1003",
+          "丙公司",
+          "8000",
+          "2024-03-15"
+        ],
+        [
+          "C-1004",
+          "甲公司",
+          "2000",
+          "2024-04-05"
+        ]
+      ],
+      "tableIndex": 0
     },
     {
       "key": "types",
@@ -53,17 +258,61 @@
       "tableId": 5003,
       "status": "EXTRACTED",
       "columns": [
-        {"index": 0, "header": "数量", "type": "NUMBER", "group": "MEASURE"},
-        {"index": 1, "header": "单价", "type": "MONEY", "group": "MEASURE"},
-        {"index": 2, "header": "日期", "type": "DATE", "group": "TIME"},
-        {"index": 3, "header": "是否", "type": "BOOL", "group": "DIM"},
-        {"index": 4, "header": "名称", "type": "TEXT", "group": "DIM"}
+        {
+          "index": 0,
+          "header": "数量",
+          "type": "NUMBER",
+          "group": "MEASURE"
+        },
+        {
+          "index": 1,
+          "header": "单价",
+          "type": "MONEY",
+          "group": "MEASURE"
+        },
+        {
+          "index": 2,
+          "header": "日期",
+          "type": "DATE",
+          "group": "TIME"
+        },
+        {
+          "index": 3,
+          "header": "是否",
+          "type": "BOOL",
+          "group": "DIM"
+        },
+        {
+          "index": 4,
+          "header": "名称",
+          "type": "TEXT",
+          "group": "DIM"
+        }
       ],
       "rows": [
-        ["3", "10.50", "2024-05-01", "是", "甲型"],
-        ["5", "20.00", "2024-05-02", "否", "乙型"],
-        ["7", "8.00", "2024-05-03", "是", "甲型"]
-      ]
+        [
+          "3",
+          "10.50",
+          "2024-05-01",
+          "是",
+          "甲型"
+        ],
+        [
+          "5",
+          "20.00",
+          "2024-05-02",
+          "否",
+          "乙型"
+        ],
+        [
+          "7",
+          "8.00",
+          "2024-05-03",
+          "是",
+          "甲型"
+        ]
+      ],
+      "tableIndex": 0
     },
     {
       "key": "60rows",
@@ -73,10 +322,27 @@
       "tableId": 5004,
       "status": "EXTRACTED",
       "columns": [
-        {"index": 0, "header": "姓名", "type": "TEXT", "group": "TEXT"},
-        {"index": 1, "header": "学号", "type": "TEXT", "group": "ID"}
+        {
+          "index": 0,
+          "header": "姓名",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 1,
+          "header": "学号",
+          "type": "TEXT",
+          "group": "ID"
+        }
       ],
-      "rows_generated": {"count": 60, "template": ["人{n:02d}", "{n:03d}"]}
+      "rows_generated": {
+        "count": 60,
+        "template": [
+          "人{n:02d}",
+          "{n:03d}"
+        ]
+      },
+      "tableIndex": 0
     },
     {
       "key": "notes",
@@ -86,11 +352,20 @@
       "tableId": 5005,
       "status": "PARTIAL",
       "columns": [
-        {"index": 0, "header": "备注", "type": "TEXT", "group": "TEXT", "needsReview": true}
+        {
+          "index": 0,
+          "header": "备注",
+          "type": "TEXT",
+          "group": "TEXT",
+          "needsReview": true
+        }
       ],
       "rows": [
-        ["需补录"]
-      ]
+        [
+          "需补录"
+        ]
+      ],
+      "tableIndex": 0
     },
     {
       "key": "empty",
@@ -100,9 +375,232 @@
       "tableId": 5006,
       "status": "EXTRACTED",
       "columns": [
-        {"index": 0, "header": "班级", "type": "TEXT", "group": "DIM"}
+        {
+          "index": 0,
+          "header": "班级",
+          "type": "TEXT",
+          "group": "DIM"
+        }
       ],
-      "rows": []
+      "rows": [],
+      "tableIndex": 0
+    },
+    {
+      "key": "wide",
+      "caption": "宽表演示表",
+      "docId": 10,
+      "filename": "wide.docx",
+      "tableId": 5009,
+      "status": "EXTRACTED",
+      "columns": [
+        {
+          "index": 0,
+          "header": "c01",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 1,
+          "header": "c02",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 2,
+          "header": "c03",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 3,
+          "header": "c04",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 4,
+          "header": "c05",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 5,
+          "header": "c06",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 6,
+          "header": "c07",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 7,
+          "header": "c08",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 8,
+          "header": "c09",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 9,
+          "header": "c10",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 10,
+          "header": "c11",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 11,
+          "header": "c12",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 12,
+          "header": "c13",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 13,
+          "header": "c14",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 14,
+          "header": "c15",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 15,
+          "header": "c16",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 16,
+          "header": "c17",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 17,
+          "header": "c18",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 18,
+          "header": "c19",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 19,
+          "header": "c20",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 20,
+          "header": "c21",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 21,
+          "header": "c22",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 22,
+          "header": "c23",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 23,
+          "header": "c24",
+          "type": "TEXT",
+          "group": "TEXT"
+        },
+        {
+          "index": 24,
+          "header": "c25",
+          "type": "TEXT",
+          "group": "TEXT"
+        }
+      ],
+      "rows": [
+        [
+          "r1-c01",
+          "r1-c02",
+          "r1-c03",
+          "r1-c04",
+          "r1-c05",
+          "r1-c06",
+          "r1-c07",
+          "r1-c08",
+          "r1-c09",
+          "r1-c10",
+          "r1-c11",
+          "r1-c12",
+          "r1-c13",
+          "r1-c14",
+          "r1-c15",
+          "r1-c16",
+          "r1-c17",
+          "r1-c18",
+          "r1-c19",
+          "r1-c20",
+          "r1-c21",
+          "r1-c22",
+          "r1-c23",
+          "r1-c24",
+          "r1-c25"
+        ],
+        [
+          "r2-c01",
+          "r2-c02",
+          "r2-c03",
+          "r2-c04",
+          "r2-c05",
+          "r2-c06",
+          "r2-c07",
+          "r2-c08",
+          "r2-c09",
+          "r2-c10",
+          "r2-c11",
+          "r2-c12",
+          "r2-c13",
+          "r2-c14",
+          "r2-c15",
+          "r2-c16",
+          "r2-c17",
+          "r2-c18",
+          "r2-c19",
+          "r2-c20",
+          "r2-c21",
+          "r2-c22",
+          "r2-c23",
+          "r2-c24",
+          "r2-c25"
+        ]
+      ],
+      "tableIndex": 0
     }
   ]
 }

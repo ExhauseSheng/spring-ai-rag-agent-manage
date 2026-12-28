@@ -14,7 +14,7 @@ meta.toolAgent 路由、耗时、usage/成本，并按与单测同口径的判�
   python tools/eval/run_tool_e2e.py --ids t01,t16,t26,t34,t44        # 5 题冒烟
   python tools/eval/run_tool_e2e.py --limit 5 --out target/d1-smoke.jsonl
 
-默认只跑 `--ids`/`--limit` 指定的题；不给就是全量 60（成本较高，谨慎）。
+默认只跑 `--ids`/`--limit` 指定的题；不给就是全量 66（成本较高，谨慎）。
 """
 import argparse
 import json
@@ -32,152 +32,46 @@ ROOT = Path(__file__).resolve().parents[2]
 DATASET = ROOT / "docs" / "eval" / "tool-set-v2.json"
 FIXTURES = ROOT / "docs" / "eval" / "tool-fixtures-app.json"
 
-CN_DIGITS = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6,
-             "七": 7, "八": 8, "九": 9}
-CN_UNITS = {"十": 10, "百": 100, "千": 1000}
-REFUSAL_MARK = "未找到相关内容"
+# 判定统一走 tools/eval/tool_judge.py（D1.1 严格口径：enum 集合相等 / rank 成员+数值 /
+# record 关键字段 + 同列其他值 / 数值额外值仅记录）。runner 与离线重判共用同一份实现。
+from tool_judge import (  # noqa: E402
+    REFUSAL_MARK, close_enough, cn_to_int, has_all, norm_text,
+    numbers_in, to_number, judge_ex,
+)
 
 
-# ---------------------------------------------------------------- 归一化 / 判定
+def _accepted_tables(q):
+    """该题的选表接受集：v2 里的 tableId + acceptTableIds（数据等价的表）。
 
-def cn_to_int(text):
-    """把纯中文数字（十、二十三、一百零五…）转 int；非纯中文返回 None。"""
-    if not text or not all(c in CN_DIGITS or c in CN_UNITS for c in text):
-        return None
-    total, section, digit = 0, 0, 0
-    for c in text:
-        if c in CN_DIGITS:
-            digit = CN_DIGITS[c]
-        else:
-            unit = CN_UNITS[c]
-            section += (digit if digit else 1) * unit
-            digit = 0
-    return total + section + digit
-
-
-def to_number(token):
-    """'1,200.50' / '120.50' / '¥120.5元' / '一百二十' → Decimal。"""
-    token = token.strip().replace(",", "").replace("，", "")
-    token = re.sub(r"[¥￥$元人民币个行条份人位]", "", token).strip()
-    direct = cn_to_int(token)
-    if direct is not None:
-        return Decimal(direct)
-    try:
-        return Decimal(token)
-    except InvalidOperation:
-        return None
+    D1.1b 方案 A 拆表后，三班题在「三班专属表」与「混班表 + 班级过滤」上答案相同，
+    只认一张表会把正确行为随机记成 selectErrors —— 用数据等价集判定。
+    """
+    ids = []
+    for raw in [q.get("tableId")] + list(q.get("acceptTableIds") or []):
+        if raw is None:
+            continue
+        text = str(raw)
+        if text not in ids:
+            ids.append(text)
+    return ids
 
 
-def numbers_in(text):
-    """按出现顺序抽出文本里所有数值（含中文数字）。"""
-    out = []
-    for raw in re.findall(r"[-+]?\d[\d,]*\.?\d*", text):
-        v = to_number(raw)
-        if v is not None:
-            out.append(v)
-    if not out:
-        for raw in re.findall(r"[零一二两三四五六七八九十百千]+", text):
-            v = cn_to_int(raw)
-            if v is not None:
-                out.append(Decimal(v))
-    return out
-
-
-def norm_text(text):
-    return re.sub(r"\s+", "", text or "").replace("：", ":").replace("，", ",")
-
-
-def has_all(answer, needles):
-    a = norm_text(answer)
-    return all(norm_text(n) in a for n in needles)
-
-
-def has_any(answer, needles):
-    a = norm_text(answer)
-    return any(norm_text(n) in a for n in needles)
-
-
-def close_enough(a, b, tol):
-    try:
-        return abs(Decimal(str(a)) - Decimal(str(b))) <= Decimal(str(tol))
-    except (InvalidOperation, TypeError):
-        return False
+def _probe_stats(rows):
+    """filterProbe 组单独统计：这 5 题 = 产品「班级过滤」能力，不被总数稀释。"""
+    probe = [r for r in rows if r.get("filterProbe")]
+    if not probe:
+        return {"total": 0, "correct": 0, "failed": []}
+    return {"total": len(probe),
+            "correct": sum(1 for r in probe if r["ok"]),
+            "failed": [r["id"] for r in probe if not r["ok"]],
+            "bypass": [r["id"] for r in probe if r.get("filterBypass")],
+            "note": ("filterProbe 题点名混班表；bypass = 命中了单班表、绕过了过滤。"
+                     "本轮判分只按答案正确率，bypass 单列供判断「过滤是否真被用上」")}
 
 
 def judge(expected, answer, tol):
-    """返回 (ok, reason)。与单测同口径：数值容差、枚举顺序无关、拒答判定。"""
-    kind = expected.get("kind")
-    ans = answer or ""
-    if kind == "refusal":
-        ok = REFUSAL_MARK in ans
-        return ok, ("命中拒答话术" if ok else "未拒答（期望拒答）")
-    if expected.get("expectedRefusal"):
-        ok = REFUSAL_MARK in ans
-        return ok, ("命中拒答话术" if ok else "未拒答")
-    if kind == "route_only":
-        return True, "只验路由"
-    if kind == "scalar":
-        want = expected.get("value")
-        if want is None:
-            return REFUSAL_MARK in ans, "空值应拒答"
-        nums = numbers_in(ans)
-        ok = any(close_enough(n, want, tol) for n in nums)
-        return ok, ("数值 %s 命中" % want if ok else "答案数值 %s 不含 %s"
-                    % ([str(n) for n in nums][:6], want))
-    if kind == "number":
-        want = expected.get("value")
-        if want is None:
-            return REFUSAL_MARK in ans, "无数据应拒答"
-        nums = numbers_in(ans)
-        ok = any(close_enough(n, want, tol) for n in nums)
-        return ok, ("数值 %s 命中" % want if ok else "答案数值 %s 不含 %s"
-                    % ([str(n) for n in nums][:6], want))
-    if kind == "rank":
-        items = expected.get("items") or []
-        names = [i["name"] for i in items if i.get("name")]
-        values = [i["value"] for i in items if "value" in i]
-        if names:
-            ok = has_all(ans, names)
-            return ok, ("顺序/成员命中 %s" % names if ok else "答案缺 %s"
-                        % [n for n in names if norm_text(n) not in norm_text(ans)])
-        nums = numbers_in(ans)
-        ok = all(any(close_enough(n, v, tol) for n in nums) for v in values)
-        return ok, ("数值成员命中" if ok else "答案数值不全")
-    if kind == "record":
-        fields = expected.get("fields") or {}
-        missing = []
-        for name, want in fields.items():
-            if isinstance(want, float):
-                nums = numbers_in(ans)
-                if not any(close_enough(n, want, tol) for n in nums):
-                    missing.append("%s=%s" % (name, want))
-            else:
-                if norm_text(str(want)) not in norm_text(ans):
-                    missing.append("%s=%s" % (name, want))
-        return not missing, ("字段命中" if not missing else "缺 %s" % missing)
-    if kind == "enum":
-        want = expected.get("values") or []
-        if expected.get("mayTruncateAt"):
-            limit = expected["mayTruncateAt"]
-            # 允许只给前 limit 条（并声明已截断），但不许漏前 limit 条里的值
-            subset = want[:limit]
-            ok = has_all(ans, subset)
-            return ok, ("前 %d 条命中（允许截断）" % limit if ok else "前 %d 条有缺失" % limit)
-        ok = has_all(ans, want)
-        return ok, ("枚举 %d 项命中" % len(want) if ok else "枚举缺项 %d" % len(want))
-    if kind == "columns":
-        want = expected.get("values") or []
-        ok = has_all(ans, want)
-        return ok, ("列 %d 项命中" % len(want) if ok else "列缺项")
-    if kind == "column_name":
-        ok = norm_text(expected["value"]) in norm_text(ans)
-        return ok, ("点名 %s" % expected["value"] if ok else "未点名 %s" % expected["value"])
-    if kind == "values":
-        vals = expected.get("values") or []
-        nums = numbers_in(ans)
-        ok = all(any(close_enough(n, v, tol) for n in nums) for v in vals)
-        return ok, ("值集合命中（%d 项）" % len(vals) if ok else "值集合不全")
-    return False, "未知 expected.kind=%s" % kind
+    ok, reason, _extras = judge_ex(expected, answer, tol)
+    return ok, reason
 
 
 # ---------------------------------------------------------------- app 交互
@@ -227,6 +121,23 @@ def sse_ask(base_url, token, kb_id, question, timeout=180):
             "answer": "".join(deltas), "events": sorted(events)}
 
 
+def reset_session(base_url, token, kb_id):
+    """新建对话：清空该 (user, kb) 会话历史。
+
+    D3 修正：产品用固定 sessionId `chat-<uid>-<kb>`，所有题共用同一会话；
+    连问 5 轮后会触发会话压缩并把前几题内容带进上下文（A/B 实测污染 t49/t65）。
+    评测必须每题独立，故每题提问前调用产品自带的 chat-session reset 接口。
+    """
+    resp = requests.post("%s/api/knowledge-bases/%d/chat-session" % (base_url, kb_id),
+                         headers={"Authorization": "Bearer " + token}, timeout=15)
+    if resp.status_code != 200:
+        return False
+    try:
+        return resp.json().get("code") == 0
+    except ValueError:
+        return False
+
+
 # ---------------------------------------------------------------- 造数
 
 def seed(base_url, db, fixtures_path):
@@ -268,8 +179,9 @@ def seed(base_url, db, fixtures_path):
               header_row_count, column_count, data_row_count, cell_count, status,
               extractor_version, schema_version)
             VALUES (%s, %s, %s, %s, %s, 'DOCX', 1, %s, %s, %s, %s, 'd1', 1)""",
-                    (tid, kb_id, did, table["key"], table["caption"], len(table["columns"]),
-                     len(rows), len(rows) * len(table["columns"]), table["status"]))
+                    (tid, kb_id, did, table.get("tableIndex", 0), table["caption"],
+                     len(table["columns"]), len(rows),
+                     len(rows) * len(table["columns"]), table["status"]))
         for col in table["columns"]:
             cur.execute("""
                 INSERT INTO document_table_column (id, table_id, col_index, header_text,
@@ -318,6 +230,88 @@ def percentile(values, pct):
     return round(ordered[lo] + (ordered[hi] - ordered[lo]) * (k - lo), 3)
 
 
+def rejudge(jsonl_path, dataset, tol, out_path, report_path):
+    """用当前严格口径重判历史答案（不连实例）。用于对比「宽松 2/5」与「严格 N/5」。"""
+    all_q = {q["id"]: q for q in
+             list(dataset["table_questions"]) + list(dataset["normal_questions"])}
+    rows = []
+    # 历史 JSONL 可能带 BOM（曾用 PowerShell 拼装），utf-8-sig 兼容两者
+    for line in Path(jsonl_path).read_text(encoding="utf-8-sig").splitlines():
+        if not line.strip():
+            continue
+        raw = json.loads(line)
+        q = all_q.get(raw.get("id"))
+        if not q:
+            continue
+        ok, reason, extras = judge_ex(q["expected"], raw.get("answer"), tol)
+        # 选表错误仍优先判 FAIL（保持与在线判分一致）
+        accept = _accepted_tables(q)
+        tids = [str(x) for x in (raw.get("tableIds") or [])]
+        if q.get("expectedRoute") == "tool" and accept and tids \
+                and not set(accept) & set(tids):
+            ok, reason = False, "选表错误 want=%s got=%s" % (accept, tids)
+        row = dict(raw)
+        row.update({"ok": ok, "reason": reason, "extras": extras,
+                    "judgeMode": "strict-D1.1b",
+                    "acceptTableIds": _accepted_tables(q),
+                    "filterProbe": bool(q.get("filterProbe")),
+                    "filterBypass": bool(
+                        q.get("filterProbe") and tids
+                        and str(q.get("tableId")) not in tids)})
+        rows.append(row)
+    table_rows = [r for r in rows if r.get("expectedRoute") == "tool"]
+    normal_rows = [r for r in rows if r.get("expectedRoute") == "rag"]
+    by_category = {}
+    for r in table_rows:
+        b = by_category.setdefault(r.get("category"), {"total": 0, "correct": 0})
+        b["total"] += 1
+        b["correct"] += 1 if r["ok"] else 0
+    elapsed = [r["elapsed"] for r in rows if r.get("elapsed")]
+
+    def pct(vals, p):
+        if not vals:
+            return None
+        vals = sorted(vals)
+        k = max(1, int(round(p / 100.0 * len(vals))))
+        return round(vals[min(k, len(vals)) - 1], 3)
+
+    summary = {
+        "dataset": "rejudge:" + str(jsonl_path),
+        "judgeMode": "strict-D1.1b",
+        "total": len(rows),
+        "correct": sum(1 for r in rows if r["ok"]),
+        "tableTotal": len(table_rows),
+        "tableCorrect": sum(1 for r in table_rows if r["ok"]),
+        "normalTotal": len(normal_rows),
+        "normalCorrect": sum(1 for r in normal_rows if r["ok"]),
+        "byCategory": by_category,
+        "filterProbe": _probe_stats(rows),
+        "failed": [{"id": r["id"], "reason": r["reason"], "answer": (r.get("answer") or "")[:120],
+                    "toolNames": r.get("toolNames"), "tableIds": r.get("tableIds")}
+                   for r in rows if not r["ok"]],
+        "withExtras": [r["id"] for r in rows if r.get("extras")],
+        "p50": pct(elapsed, 50),
+        "p95": pct(elapsed, 95),
+    }
+    out = Path(out_path) if out_path else Path(jsonl_path).with_suffix(".strict.jsonl")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    rep = Path(report_path) if report_path else out.with_name(out.stem + "-summary.json")
+    rep.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    for r in rows:
+        print("%s %-4s %-9s ok=%s  %s" % ("PASS" if r["ok"] else "FAIL", r["id"],
+                                          r.get("category"), r["ok"], r["reason"]))
+    print("\nREJUDGE " + json.dumps(
+        {k: summary[k] for k in ("total", "correct", "tableCorrect", "tableTotal",
+                                 "normalCorrect", "normalTotal", "withExtras")},
+        ensure_ascii=False))
+    print("JSONL=" + str(out))
+    print("SUMMARY_FILE=" + str(rep))
+    return 0
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:8097")
@@ -330,13 +324,22 @@ def main(argv):
     ap.add_argument("--out", default="target/d1-tool-e2e.jsonl")
     ap.add_argument("--report", default=None, help="汇总 JSON（默认与 --out 同目录）")
     ap.add_argument("--tolerance", type=float, default=0.01)
+    ap.add_argument("--profile", default="default", choices=["default", "full", "compact"],
+                    help="只打标签，用于 S2 full/compact A/B 区分 JSONL 来源；不改服务端配置")
     ap.add_argument("--username", default="admin")
     ap.add_argument("--password", default="admin123")
     ap.add_argument("--sleep", type=float, default=0.4, help="题间间隔，避免压垮实例")
+    ap.add_argument("--no-reset-session", action="store_true",
+                    help="不逐题清会话（默认每题前 reset，保证题间无上下文污染）")
+    ap.add_argument("--rejudge", default=None,
+                    help="离线重判：给定历史 JSONL（不连实例、不花模型钱），用当前严格口径重算")
     args = ap.parse_args(argv)
 
     dataset = json.loads(Path(args.dataset).read_text(encoding="utf-8"))
     tol = args.tolerance
+
+    if args.rejudge:
+        return rejudge(args.rejudge, dataset, tol, args.out, args.report)
 
     # 先做数据集/题号校验，再连实例：非法题号不该先撞一次登录失败
     all_questions = list(dataset["table_questions"]) + list(dataset["normal_questions"])
@@ -371,6 +374,8 @@ def main(argv):
         for q in questions:
             started = time.time()
             try:
+                if not args.no_reset_session:
+                    reset_session(args.base_url, token, q["kbId"])
                 res = sse_ask(args.base_url, token, q["kbId"], q["question"])
             except Exception as exc:  # 网络/实例异常都落一条 error 记录
                 res = {"httpStatus": None, "elapsed": round(time.time() - started, 3),
@@ -383,6 +388,7 @@ def main(argv):
             table_ids = [str(x) for x in tool_agent.get("tableIds") or []]
             usage = done.get("usage") or {}
             expected_route = q.get("expectedRoute")
+            extras = []   # D3-fix: 非 tool 路由/异常分支不经过 judge_ex，避免 UnboundLocal
 
             route_ok = route == expected_route
             if expected_route == "rag":
@@ -391,21 +397,32 @@ def main(argv):
                 if not route_ok:
                     ok, reason = False, "route=%s 非 tool" % route
                 else:
-                    want_table = str(q.get("tableId")) if q.get("tableId") else None
-                    table_ok = want_table is None or want_table in table_ids or not table_ids
-                    ok, reason = judge(q["expected"], res.get("answer"), tol)
+                    accept = _accepted_tables(q)
+                    table_ok = (not accept) or bool(set(accept) & set(table_ids)) \
+                        or not table_ids
+                    ok, reason, extras = judge_ex(q["expected"], res.get("answer"), tol)
                     if not table_ok:
-                        ok, reason = False, "选表错误 want=%s got=%s" % (want_table, table_ids)
+                        ok, reason = False, "选表错误 want=%s got=%s" % (accept, table_ids)
                     elif ok:
                         reason = reason + ("；表=%s" % (table_ids or "未给"))
+            filter_bypass = bool(
+                q.get("filterProbe") and table_ids
+                and str(q.get("tableId")) not in table_ids)
             row = {
                 "id": q["id"], "category": q.get("category", "normal"),
+                "profile": args.profile,
                 "question": q["question"], "expectedRoute": expected_route,
                 "route": route, "rule": tool_agent.get("rule"),
                 "calls": tool_agent.get("calls"),
                 "toolNames": tool_agent.get("toolNames"),
+                "rounds": tool_agent.get("rounds"),
+                "singleRound": tool_agent.get("singleRound"),
+                "stage1Ms": tool_agent.get("stage1Ms"),
                 "tableIds": table_ids, "expectedTableId": q.get("tableId"),
-                "ok": ok, "reason": reason,
+                "acceptTableIds": _accepted_tables(q),
+                "filterProbe": bool(q.get("filterProbe")),
+                "filterBypass": filter_bypass,
+                "ok": ok, "reason": reason, "extras": extras,
                 "answer": res.get("answer"),
                 "elapsed": res.get("elapsed"), "firstDelta": res.get("firstDelta"),
                 "httpStatus": res.get("httpStatus"),
@@ -430,11 +447,13 @@ def main(argv):
         bucket["total"] += 1
         bucket["correct"] += 1 if r["ok"] else 0
     select_errors = [r["id"] for r in table_rows
-                     if r["route"] == "tool" and r["expectedTableId"]
-                     and r["tableIds"] and str(r["expectedTableId"]) not in r["tableIds"]]
+                     if r["route"] == "tool" and r["acceptTableIds"]
+                     and r["tableIds"]
+                     and not set(map(str, r["acceptTableIds"])) & set(r["tableIds"])]
     false_triggers = [r["id"] for r in normal_rows if r["route"] == "tool"]
     summary = {
         "dataset": args.dataset,
+        "profile": args.profile,
         "db": args.db,
         "startedAt": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "total": len(rows),
@@ -445,9 +464,11 @@ def main(argv):
         "normalCorrect": sum(1 for r in normal_rows if r["ok"]),
         "byCategory": by_category,
         "selectErrors": select_errors,
+        "filterProbe": _probe_stats(rows),
         "selectErrorRate": (round(len(select_errors) / len(table_rows), 4)
                             if table_rows else None),
         "falseTriggers": false_triggers,
+        "withExtras": [r["id"] for r in rows if r.get("extras")],
         "p50": percentile(elapsed, 50),
         "p95": percentile(elapsed, 95),
         "firstDeltaP50": percentile([r["firstDelta"] for r in rows if r["firstDelta"]], 50),
