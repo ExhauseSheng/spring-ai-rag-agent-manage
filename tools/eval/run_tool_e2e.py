@@ -244,6 +244,9 @@ def rejudge(jsonl_path, dataset, tol, out_path, report_path):
         if not q:
             continue
         ok, reason, extras = judge_ex(q["expected"], raw.get("answer"), tol)
+        # D3-fix：rag 题 route=None 等价 rag（toolAgent 只在 tool 路由下发）
+        if q.get("expectedRoute") == "rag" and raw.get("route") in (None, "rag"):
+            ok, reason = True, "route=rag"
         # 选表错误仍优先判 FAIL（保持与在线判分一致）
         accept = _accepted_tables(q)
         tids = [str(x) for x in (raw.get("tableIds") or [])]
@@ -251,7 +254,8 @@ def rejudge(jsonl_path, dataset, tol, out_path, report_path):
                 and not set(accept) & set(tids):
             ok, reason = False, "选表错误 want=%s got=%s" % (accept, tids)
         row = dict(raw)
-        row.update({"ok": ok, "reason": reason, "extras": extras,
+        row.update({"preferredTool": q["expected"].get("preferredTool"),
+                    "ok": ok, "reason": reason, "extras": extras,
                     "judgeMode": "strict-D1.1b",
                     "acceptTableIds": _accepted_tables(q),
                     "filterProbe": bool(q.get("filterProbe")),
@@ -390,7 +394,10 @@ def main(argv):
             expected_route = q.get("expectedRoute")
             extras = []   # D3-fix: 非 tool 路由/异常分支不经过 judge_ex，避免 UnboundLocal
 
-            route_ok = route == expected_route
+            # D3-fix：产品只在 tool 路由下发 meta.toolAgent，rag 时整块省略 →
+            # SSE 侧 route=None 等价于 rag（服务端 event=tool_agent 记 route=rag）。
+            route_ok = route == expected_route or (
+                expected_route == "rag" and route in (None, "rag"))
             if expected_route == "rag":
                 ok, reason = route_ok, ("route=rag" if route_ok else "误触发 route=%s" % route)
             else:
@@ -420,6 +427,7 @@ def main(argv):
                 "stage1Ms": tool_agent.get("stage1Ms"),
                 "tableIds": table_ids, "expectedTableId": q.get("tableId"),
                 "acceptTableIds": _accepted_tables(q),
+                "preferredTool": q["expected"].get("preferredTool"),
                 "filterProbe": bool(q.get("filterProbe")),
                 "filterBypass": filter_bypass,
                 "ok": ok, "reason": reason, "extras": extras,

@@ -740,12 +740,18 @@
       "expected": {
         "kind": "record",
         "fields": {
-          "姓名": "王五",
           "金额": 120.5
         },
-        "excludeValues": [
-          "赵六"
-        ]
+        "excludeValues": [],
+        "contextFields": {
+          "姓名": "王五"
+        },
+        "contextExcludeValues": {
+          "姓名": [
+            "赵六"
+          ]
+        },
+        "note": "fields=题面请求字段（判定条件）；contextFields=同行旁证字段（只用于识别张冠李戴，不要求答案出现）"
       },
       "acceptTableIds": [
         5007,
@@ -763,13 +769,20 @@
       "expected": {
         "kind": "record",
         "fields": {
-          "姓名": "赵六",
           "日期": "2024-04-02"
         },
         "excludeValues": [
-          "王五",
           "2024-04-01"
-        ]
+        ],
+        "contextFields": {
+          "姓名": "赵六"
+        },
+        "contextExcludeValues": {
+          "姓名": [
+            "王五"
+          ]
+        },
+        "note": "fields=题面请求字段（判定条件）；contextFields=同行旁证字段（只用于识别张冠李戴，不要求答案出现）"
       },
       "acceptTableIds": [
         5007,
@@ -1099,7 +1112,8 @@
           "人60"
         ],
         "mayTruncateAt": 50,
-        "note": "distinct 默认 limit=50；允许答案只含前 50 条并声明已达上限"
+        "preferredTool": "distinct_values",
+        "note": "题面要求列出全部 60 项：期望 distinct_values 全量返回（maxDistinct=200 ≥ 60）；允许退化为前 50 条并声明截断；答案为空或只给前 20 条（get_table_rows 默认 limit）判 FAIL"
       }
     },
     {
@@ -1238,7 +1252,8 @@
           "人60"
         ],
         "mayTruncateAt": 50,
-        "note": "distinct 默认 limit=50；允许答案只含前 50 条并声明已达上限"
+        "preferredTool": "distinct_values",
+        "note": "题面要求列出全部 60 项：期望 distinct_values 全量返回（maxDistinct=200 ≥ 60）；允许退化为前 50 条并声明截断；答案为空或只给前 20 条（get_table_rows 默认 limit）判 FAIL"
       }
     },
     {

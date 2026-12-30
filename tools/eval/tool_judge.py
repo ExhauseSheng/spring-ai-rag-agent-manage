@@ -180,6 +180,10 @@ def _short_token_guard(answer, allowed):
             continue
         if seg_n in ok_tokens:
             continue
+        # D3-fix：token 内含白名单值（如「家：丙公司」「赵六（学号006）」）只是表述形态，
+        # 不算幻觉；否则「共 3 家：丙公司、乙公司、甲公司」「王五（学号005）」会被误判多值。
+        if any(v and v in seg_n for v in ok_tokens):
+            continue
         if any(w in seg_n for w in STRUCT_WORDS):
             continue
         bad.append(token)
@@ -211,7 +215,11 @@ def _unknown_entities(answer, candidates):
 
 
 def judge_ex(expected, answer, tol=0.01):
-    """返回 (ok, reason, extras)。extras = 答案里出现的期望外关键值（用于记录）。"""
+    """返回 (ok, reason, extras)。extras = 答案里出现的期望外关键值（用于记录）。
+
+    D1.5：expected.contextFields 只做旁证校验（不许串值），expected.preferredTool
+    由 runner 记录到行里供「工具选择」诊断，不改变判定。
+    """
     kind = expected.get("kind")
     ans = answer or ""
     extras = []
@@ -259,6 +267,10 @@ def judge_ex(expected, answer, tol=0.01):
         return True, "成员 %s + 数值全部命中" % names, extras
     if kind == "record":
         fields = expected.get("fields") or {}
+        # D1.5：contextFields 是「同一行的旁证字段」，只做记录，不作为通过条件
+        #   —— 产品口径「只回问到的值」，题面没问姓名就不要求答案里出现姓名。
+        #   这里只用它做「串值」负向校验：答案里出现旁证字段的**其他同列值** → 张冠李戴。
+        context_fields = expected.get("contextFields") or {}
         missing = []
         for name, want in fields.items():
             if isinstance(want, (int, float)):
@@ -274,9 +286,19 @@ def judge_ex(expected, answer, tol=0.01):
                  if v not in fields.values() and _mentioned(ans, v)]
         if other:
             return False, "答案出现同列其他值 %s" % other, extras
+        # D1.5：contextFields 只做「不许张冠李戴」的负向校验，**不作为通过条件**；
+        #   产品口径是「只回问到的值」，题面没问姓名就不该因缺姓名判 FAIL。
+        for name in context_fields:
+            ctx_other = [v for v in (expected.get("contextExcludeValues") or {}).get(name, [])
+                         if _mentioned(ans, str(v))]
+            if ctx_other:
+                return False, ("旁证字段 %s 出现同列其他值 %s（张冠李戴）"
+                               % (name, ctx_other)), extras
         return True, "关键字段命中", extras
     if kind == "enum":
         want = list(expected.get("values") or [])
+        # D1.5：mayTruncateAt 现语义 = 允许「恰好前 at 条」或「全量」，二选一都可
+        #  （前置是 products 必须支持 distinct_values maxDistinct=200 > 60，所以「全量」是本轮期望）
         at = expected.get("mayTruncateAt")
         candidates = list(expected.get("candidates") or want)
         if at:
@@ -293,6 +315,9 @@ def judge_ex(expected, answer, tol=0.01):
                 extra = _short_token_guard(ans, allow)
             if extra:
                 return False, "出现期望外值 %s（截断题也不许幻觉）" % extra, extras
+            full = [v for v in want if not _mentioned(ans, v)]
+            if not full:
+                return True, "全量 %d 项命中（未截断）" % len(want), extras
             truncated_hint = any(k in ans for k in ("截断", "上限", "仅列出", "前 50", "只列"))
             reason = "前 %d 条命中（允许截断）" % at
             if not truncated_hint:

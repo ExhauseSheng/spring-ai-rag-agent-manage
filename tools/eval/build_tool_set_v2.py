@@ -189,7 +189,14 @@ def rank(table, order_column, direction, limit, name_column=None, unit="元",
     return out
 
 
-def record(table, match_column, value, want_columns):
+def record(table, match_column, value, want_columns, context_columns=None):
+    """record 期望。
+
+    D1.5：`want_columns` = **题面真正问到的字段**（判定通过条件）；`context_columns`
+    是同一行的旁证字段（姓名等），只落进 `expected.contextFields` 常量与
+    `contextExcludeValues`（该字段同列其他值），用于抓「张冠李戴」，**不要求答案出现**。
+    依据产品 ANSWER_RULES「只回用户问到的值，不扩散未请求列」。
+    """
     idx = col_index(table, match_column)
     hit = [r for r in rows_of(table) if r[idx] == value]
     if not hit:
@@ -209,10 +216,29 @@ def record(table, match_column, value, want_columns):
         for x in others:
             if x not in exclude:
                 exclude.append(x)
-    return {"kind": "record", "fields": fields, "excludeValues": exclude}
+    out = {"kind": "record", "fields": fields, "excludeValues": exclude}
+    if context_columns:
+        ctx, ctx_exclude = {}, {}
+        for h in context_columns:
+            if h in fields:
+                continue
+            v = row[col_index(table, h)]
+            ctx[h] = float(num(v)) if types[h] in ("MONEY", "NUMBER") else v
+            if types[h] not in ("MONEY", "NUMBER"):
+                others = [x for x in col_values(table, h) if x != v]
+                if others:
+                    ctx_exclude[h] = others
+        if ctx:
+            out["contextFields"] = ctx
+        if ctx_exclude:
+            out["contextExcludeValues"] = ctx_exclude
+        out["note"] = ("fields=题面请求字段（判定条件）；contextFields=同行旁证字段"
+                       "（只用于识别张冠李戴，不要求答案出现）")
+    return out
 
 
-def enum(table, header, may_truncate=False, rows=None, candidates=None):
+def enum(table, header, may_truncate=False, rows=None, candidates=None,
+         preferred_tool=None, all_requested=False):
     seen = []
     for v in (col_values_of(rows, table, header) if rows is not None
               else col_values(table, header)):
@@ -225,8 +251,17 @@ def enum(table, header, may_truncate=False, rows=None, candidates=None):
     # D1.1b：方案 A 拆表后所有 enum 题都是单班表 / 无班级列，不再需要 strict:false（保留参数备用）
     if may_truncate:
         out["mayTruncateAt"] = DISTINCT_DEFAULT_LIMIT
-        out["note"] = ("distinct 默认 limit=%d；允许答案只含前 %d 条并声明已达上限"
-                       % (DISTINCT_DEFAULT_LIMIT, DISTINCT_DEFAULT_LIMIT))
+        if all_requested:
+            # D1.5：题面要“全部”时，正确工具是 distinct_values（maxDistinct=200），
+            #   get_table_rows 默认 limit=20 / 上限 50 物理上拿不全。preferredTool 只记录不参与判定。
+            out["preferredTool"] = preferred_tool or "distinct_values"
+            out["note"] = ("题面要求列出全部 %d 项：期望 distinct_values 全量返回"
+                           "（maxDistinct=200 ≥ %d）；允许退化为前 %d 条并声明截断；"
+                           "答案为空或只给前 20 条（get_table_rows 默认 limit）判 FAIL"
+                           % (len(seen), len(seen), DISTINCT_DEFAULT_LIMIT))
+        else:
+            out["note"] = ("distinct 默认 limit=%d；允许答案只含前 %d 条并声明已达上限"
+                           % (DISTINCT_DEFAULT_LIMIT, DISTINCT_DEFAULT_LIMIT))
     return out
 
 
@@ -327,8 +362,11 @@ def build():
     # ---- lookup（8） ----
     by_id["t34"] = record(qt["t34"], "学号", "003", ["姓名"])
     by_id["t35"] = record(qt["t35"], "学号", "004", ["姓名"])
-    by_id["t36"] = record(qt["t36"], "学号", "005", ["姓名", "金额"])
-    by_id["t37"] = record(qt["t37"], "学号", "006", ["姓名", "日期"])
+    # D1.5：题面只问「金额」「日期」→ 判定条件只保留该字段；姓名降为 contextFields
+    #   （产品 ANSWER_RULES 明确「只回用户问到的值，不扩散未请求列」，旧期望同时要求姓名
+    #    等于逼产品违反自己的输出规则）。
+    by_id["t36"] = record(qt["t36"], "学号", "005", ["金额"], context_columns=["姓名"])
+    by_id["t37"] = record(qt["t37"], "学号", "006", ["日期"], context_columns=["姓名"])
     by_id["t38"] = record(contract, "合同编号", "C-1001", ["供应商"])
     by_id["t39"] = record(contract, "合同编号", "C-1002", ["金额"])
     by_id["t40"] = record(contract, "合同编号", "C-1003", ["签订日期"])
@@ -341,8 +379,10 @@ def build():
     by_id["t44"] = enum(contract, "供应商")
     by_id["t45"] = enum(contract, "供应商")
     by_id["t46"] = enum(types, "名称")
-    by_id["t47"] = enum(long60, "姓名", may_truncate=True)   # 60 个值 > 默认 50
-    by_id["t48"] = enum(long60, "姓名", may_truncate=True)
+    # D1.5：题面要“列出/**所有**姓名”→首选 distinct_values（60 < maxDistinct=200 可全量）；
+    #   get_table_rows 上限 50 拿不全，因此“前 50 条 + 声明截断”也算过（仅记录）。
+    by_id["t47"] = enum(long60, "姓名", may_truncate=True, all_requested=True)   # 60 个值 > 默认 50
+    by_id["t48"] = enum(long60, "姓名", may_truncate=True, all_requested=True)
 
     # ---- column（7） ----
     for q in v1["table_questions"]:
